@@ -850,3 +850,48 @@ body.dark-mode .test-rubric-note {
   background-image: none !important;
   position: static !important;
 }
+
+/* ============================================================
+   Audit tables always fit the screen: long criteria wrap onto
+   extra lines instead of forcing horizontal scrolling.
+   (Overrides the shared .table-scroll-wrap rules in style.css.)
+   ============================================================ */
+#rubricFormContainer .table-scroll-wrap {
+  overflow: visible;
+  max-height: none;
+}
+
+#rubricFormContainer .table-scroll-wrap > .test-rubric-table {
+  min-width: 0;
+  width: 100%;
+  table-layout: auto;
+}
+
+#rubricFormContainer .table-scroll-wrap table thead th,
+#rubricFormContainer .table-scroll-wrap table thead td {
+  position: static;
+}
+
+#rubricFormContainer .test-rubric-table td,
+#rubricFormContainer .test-rubric-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#rubricFormContainer .test-rubric-table .test-checks-cell {
+  width: 140px;
+}
+
+.test-criterion-text strong,
+.test-criterion-answer strong { font-weight: 700; }
+.test-criterion-text em,
+.test-criterion-answer em { font-style: italic; }
+.test-criterion-text u,
+.test-criterion-answer u { text-decoration: underline; }
+
+@media (max-width: 768px) {
+  #rubricFormContainer .test-rubric-table .test-checks-cell {
+    width: 100%;
+  }
+}

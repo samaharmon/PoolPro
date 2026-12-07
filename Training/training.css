@@ -4814,3 +4814,239 @@ table thead td {
     width: 100%;
   }
 }
+
+/* ============================================================
+   Settings → Roles and Permissions: single filtered table
+   (search + Market / Home Pool / Role filters, 10 per page)
+   ============================================================ */
+.roles-filter-bar {
+  margin: 20px 0 4px;
+}
+
+#roleMembersTableSection {
+  margin-top: 12px;
+  margin-bottom: 14px;
+  overflow: visible;
+}
+
+#roleMembersTableSection .table-scroll-shell {
+  width: 100%;
+}
+
+/* Paginated to 10 rows, so show every row — no height cap or vertical scrolling */
+#roleMembersTableSection .table-scroll-wrap,
+#settingsModal .roles-permissions-section #roleMembersTableSection .table-scroll-wrap {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+#roleMembersTableSection .roles-members-table {
+  margin-top: 0;
+  table-layout: auto;
+  width: max(100%, var(--table-min-width, 640px));
+}
+
+#roleMembersTableSection .roles-members-table th:nth-child(1),
+#roleMembersTableSection .roles-members-table td:nth-child(1) {
+  width: 22%;
+  min-width: 170px;
+  vertical-align: top;
+}
+
+#roleMembersTableSection .roles-members-table th:nth-child(2),
+#roleMembersTableSection .roles-members-table td:nth-child(2) {
+  min-width: 440px;
+  white-space: normal;
+  vertical-align: top;
+}
+
+.roles-member-name {
+  font-weight: 700;
+}
+
+.roles-member-role {
+  margin-top: 3px;
+  font-size: 0.8rem;
+  color: #bbb;
+}
+
+.roles-permissions-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.roles-permissions-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #777;
+  border-radius: 0;
+  background: #3a3a3a;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.roles-permissions-expand:hover {
+  background: #69140e;
+  border-color: #69140e;
+}
+
+.roles-permissions-expand span {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.roles-permissions-expand.expanded span {
+  transform: rotate(180deg);
+}
+
+/* Collapsed: show only the first 2 rows (3 permissions per row) */
+.roles-permission-summary--collapsed .roles-permission-pill:nth-child(n+7) {
+  display: none;
+}
+
+.roles-permission-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 24px 24px;
+}
+
+/* Inline permission editing (Edit Permissions → Save Permissions) */
+.roles-permission-pill.editable {
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  text-align: left;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.roles-permission-pill.editable.enabled {
+  background: rgba(127, 191, 127, 0.18);
+}
+
+.roles-permission-pill.editable.disabled {
+  background: rgba(163, 90, 82, 0.22);
+}
+
+.roles-permission-pill.editable:hover {
+  filter: brightness(1.25);
+}
+
+.roles-permission-pill.editable:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.roles-row-editing td {
+  background-color: #3a2a2a !important;
+}
+
+.roles-edit-hint {
+  font-size: 0.78rem;
+  color: #ccc;
+}
+
+.roles-permissions-controls {
+  flex-wrap: wrap;
+}
+
+.roles-permissions-controls .roles-remove-btn {
+  margin-left: auto;
+}
+
+.roles-permissions-expand[hidden] {
+  display: none;
+}
+
+/* Permission editing: Save (greyed when nothing changed) with Reset underneath */
+.roles-edit-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.roles-permissions-btn.roles-save-idle {
+  background: #555 !important;
+  background-image: none !important;
+  color: #bbb !important;
+  box-shadow: none;
+}
+
+.roles-reset-btn {
+  padding: 4px 10px;
+  font-size: 0.82rem;
+  background: #3a3a3a !important;
+  background-image: none !important;
+  border: 1px solid #777;
+  color: #fff;
+}
+
+.roles-reset-btn:hover:not(:disabled) {
+  background: #69140e !important;
+  border-color: #69140e;
+}
+
+.roles-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.roles-permissions-controls {
+  align-items: flex-start;
+}
+
+/* "Saved" banner pinned to the top of the Settings window */
+.settings-saved-toast {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  background: #1f5f2a;
+  border: 1px solid #7fbf7f;
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.settings-saved-toast.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+/* Styled prompt (password / type-to-confirm) */
+.poolpro-prompt-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px solid #555;
+  border-bottom: 2px solid #69140e;
+  border-radius: 0;
+  background: #3a3a3a;
+  color: #fff;
+  font-size: 15px;
+}
+
+.poolpro-prompt-input:focus {
+  outline: 2px solid #ff8080;
+  outline-offset: 1px;
+}

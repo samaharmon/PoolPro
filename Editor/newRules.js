@@ -90,26 +90,16 @@ function escapeHtmlUnsafe(str) {
 }
 
 function showMessage(message, type = 'info') {
-  const auditPanel = document.getElementById('auditsInspectionsPanel');
-  const isAuditTab = auditPanel && !auditPanel.classList.contains('hidden');
-  const targetAnchor = isAuditTab
-    ? document.getElementById('auditModeRow')
-    : document.getElementById('editorModeRow');
-  const content = isAuditTab
-    ? (document.getElementById('auditTopControls') || auditPanel || document.body)
-    : (document.getElementById('ruleEditorContent') || document.body);
-
+  // Pinned to the top of the browser window (not the page) so it's always visible, wherever the user has scrolled.
   let messageEl = document.getElementById('editorMessage');
   if (!messageEl) {
     messageEl = document.createElement('div');
     messageEl.id = 'editorMessage';
     messageEl.className = 'editor-message';
+    messageEl.setAttribute('role', 'status');
+    messageEl.setAttribute('aria-live', 'polite');
   }
-  if (targetAnchor?.parentNode) {
-    targetAnchor.parentNode.insertBefore(messageEl, targetAnchor.nextSibling);
-  } else if (!messageEl.parentNode) {
-    content.prepend(messageEl);
-  }
+  if (messageEl.parentNode !== document.body) document.body.appendChild(messageEl);
 
   const normalizedType = type === true ? 'error' : (type || 'info');
   messageEl.textContent = String(message || '');
@@ -3718,7 +3708,10 @@ function readAuditEditorToObject() {
     sections.push(section);
   });
 
-  const data = { title, sections, passScore: passPercent };
+  const notesEl = document.getElementById('auditEditorNotes');
+  const notes = notesEl ? sanitizeRuleMarkup(notesEl.innerHTML.trim()) : '';
+
+  const data = { title, sections, passScore: passPercent, notes };
   return data;
 }
 
@@ -3976,6 +3969,9 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0) {
 function loadAuditIntoEditor(auditData) {
   document.getElementById('auditEditorTitle').value = auditData.title || '';
   document.getElementById('auditEditorOverallPassScore').value = auditData.passScore != null ? auditData.passScore : 80;
+  setupAuditNotesEditor();
+  const notesEl = document.getElementById('auditEditorNotes');
+  if (notesEl) notesEl.innerHTML = sanitizeRuleMarkup(auditData.notes || '');
 
   const container = document.getElementById('auditSectionsContainer');
   container.innerHTML = '';
@@ -4000,7 +3996,18 @@ function setAuditSectionLocked(sectionId, locked) {
   });
 }
 
-const AUDIT_SECTION_IDS = ['auditGeneralInfoSection', 'auditFormatSection', 'auditScoringSection'];
+const AUDIT_SECTION_IDS = ['auditGeneralInfoSection', 'auditFormatSection', 'auditScoringSection', 'auditNotesSection'];
+
+// Notes box: same B / I / U toolbar as the audit requirement fields, styled like Training Setup's Notes.
+function setupAuditNotesEditor() {
+  const notesEl = document.getElementById('auditEditorNotes');
+  const slot = document.getElementById('auditNotesToolbarSlot');
+  if (!notesEl || !slot || slot.dataset.ready === 'true') return;
+  slot.dataset.ready = 'true';
+  const toolbar = buildAuditRowFormattingToolbar(notesEl);
+  toolbar.classList.add('audit-notes-toolbar');
+  slot.replaceWith(toolbar);
+}
 
 function lockAllAuditSections() {
   AUDIT_SECTION_IDS.forEach(id => setAuditSectionLocked(id, true));
@@ -4090,6 +4097,7 @@ function wireAuditSectionButtons() {
     { editId: 'editAuditInfoBtn',    sectionId: 'auditGeneralInfoSection' },
     { editId: 'editAuditFormatBtn',  sectionId: 'auditFormatSection' },
     { editId: 'editAuditScoringBtn', sectionId: 'auditScoringSection' },
+    { editId: 'editAuditNotesBtn',   sectionId: 'auditNotesSection' },
   ];
 
   sectionDefs.forEach(({ editId, sectionId }) => {
@@ -4249,8 +4257,8 @@ function setupAuditModeButtons() {
   });
 
   // Set up accordion-style sections with wrapSectionAccordion
-  ['auditGeneralInfoSection', 'auditFormatSection', 'auditScoringSection'].forEach((id, i) => {
-    const titles = ['General Information', 'Format and Content', 'Scoring'];
+  ['auditGeneralInfoSection', 'auditFormatSection', 'auditScoringSection', 'auditNotesSection'].forEach((id, i) => {
+    const titles = ['General Information', 'Format and Content', 'Scoring', 'Notes'];
     wrapSectionAccordion(document.getElementById(id), titles[i]);
   });
 }

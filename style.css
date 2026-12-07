@@ -8518,3 +8518,88 @@ table.dashboard-compliance-table td {
 .roles-permissions-expand[hidden] {
   display: none;
 }
+
+/* Permission editing: Save (greyed when nothing changed) with Reset underneath */
+.roles-edit-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.roles-permissions-btn.roles-save-idle {
+  background: #555 !important;
+  background-image: none !important;
+  color: #bbb !important;
+  box-shadow: none;
+}
+
+.roles-reset-btn {
+  padding: 4px 10px;
+  font-size: 0.82rem;
+  background: #3a3a3a !important;
+  background-image: none !important;
+  border: 1px solid #777;
+  color: #fff;
+}
+
+.roles-reset-btn:hover:not(:disabled) {
+  background: #69140e !important;
+  border-color: #69140e;
+}
+
+.roles-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.roles-permissions-controls {
+  align-items: flex-start;
+}
+
+/* "Saved" banner pinned to the top of the Settings window */
+.settings-saved-toast {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  background: #1f5f2a;
+  border: 1px solid #7fbf7f;
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.settings-saved-toast.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+/* Styled prompt (password / type-to-confirm) */
+.poolpro-prompt-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px solid #555;
+  border-bottom: 2px solid #69140e;
+  border-radius: 0;
+  background: #3a3a3a;
+  color: #fff;
+  font-size: 15px;
+}
+
+.poolpro-prompt-input:focus {
+  outline: 2px solid #ff8080;
+  outline-offset: 1px;
+}

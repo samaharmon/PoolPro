@@ -526,6 +526,52 @@ function buildSection(section, rubric) {
   return wrap;
 }
 
+const AUDIT_FORMAT_TAGS = { B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', U: 'u' };
+
+// Turns stored rich text (bold/italic/underline/line breaks from the Site Editor)
+// into safe DOM nodes. Only those formats survive; every other tag or attribute is dropped.
+function buildFormattedText(markup) {
+  const fragment = document.createDocumentFragment();
+  if (!markup) return fragment;
+  const doc = new DOMParser().parseFromString(`<body>${String(markup)}</body>`, 'text/html');
+
+  const append = (source, target) => {
+    source.childNodes.forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        target.appendChild(document.createTextNode(node.textContent));
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toUpperCase();
+      if (tag === 'BR') {
+        target.appendChild(document.createElement('br'));
+        return;
+      }
+      if (tag === 'SCRIPT' || tag === 'STYLE') return;
+
+      // Inline styles from pasted text can carry formatting too.
+      const style = node.getAttribute('style') || '';
+      const wrappers = [];
+      if (AUDIT_FORMAT_TAGS[tag]) wrappers.push(AUDIT_FORMAT_TAGS[tag]);
+      if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(style) && !wrappers.includes('strong')) wrappers.push('strong');
+      if (/font-style\s*:\s*italic/i.test(style) && !wrappers.includes('em')) wrappers.push('em');
+      if (/text-decoration[^;]*underline/i.test(style) && !wrappers.includes('u')) wrappers.push('u');
+
+      let outer = target;
+      wrappers.forEach((name) => {
+        const el = document.createElement(name);
+        outer.appendChild(el);
+        outer = el;
+      });
+      append(node, outer);
+      if (tag === 'DIV' || tag === 'P' || tag === 'LI') target.appendChild(document.createElement('br'));
+    });
+  };
+
+  append(doc.body, fragment);
+  return fragment;
+}
+
 function buildRow(row, scenarioIdx) {
   const tr = document.createElement('tr');
   tr.className = 'test-row';
@@ -536,7 +582,7 @@ function buildRow(row, scenarioIdx) {
   const tdText = document.createElement('td');
   const textSpan = document.createElement('span');
   textSpan.className = 'test-criterion-text';
-  textSpan.textContent = row.text;
+  textSpan.appendChild(buildFormattedText(row.text));
 
   if (row.autoFail) {
     const badge = document.createElement('span');
@@ -551,7 +597,7 @@ function buildRow(row, scenarioIdx) {
   if (row.answer) {
     const ansSpan = document.createElement('span');
     ansSpan.className = 'test-criterion-answer';
-    ansSpan.textContent = row.answer;
+    ansSpan.appendChild(buildFormattedText(row.answer));
     tdText.appendChild(ansSpan);
   }
 
@@ -1029,8 +1075,10 @@ function buildQuestionResults() {
     const checks = Array.from(tr.querySelectorAll('.test-cb'));
     const earned = checks.filter((cb) => cb.checked).length;
     const total = checks.length;
-    const textNode = tr.querySelector('.test-criterion-text')?.childNodes?.[0];
-    const questionText = (textNode?.textContent || tr.querySelector('.test-criterion-text')?.textContent || '').trim();
+    const textClone = tr.querySelector('.test-criterion-text')?.cloneNode(true);
+    textClone?.querySelectorAll('.autofail-badge').forEach((badge) => badge.remove());
+    textClone?.querySelectorAll('br').forEach((br) => br.replaceWith(' '));
+    const questionText = (textClone?.textContent || '').replace(/\s+/g, ' ').trim();
     const sectionTitle = tr.closest('table')?.querySelector('.test-section-header th')?.textContent?.trim() || '';
     results.push({
       questionNumber,

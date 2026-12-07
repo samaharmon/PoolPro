@@ -1617,6 +1617,29 @@
                         </div>
                     </div>
                 </div>
+                <!-- Section 4: Notes -->
+                <div class="section" id="auditNotesSection">
+                    <div class="audit-notes-content">
+                        <div class="form-group">
+                            <label for="auditEditorNotes">Notes</label>
+                            <div id="auditNotesToolbarSlot"></div>
+                            <div
+                                id="auditEditorNotes"
+                                class="audit-notes-editor"
+                                contenteditable="false"
+                                role="textbox"
+                                aria-multiline="true"
+                                aria-label="Audit notes"
+                            ></div>
+                        </div>
+                    </div>
+                    <div class="form-row metadata-actions-row" style="gap: 10px; margin-top: 10px;">
+                        <div class="rule-buttons audit-rule-buttons">
+                            <button type="button" class="pool-edit-btn editAndSave" id="editAuditNotesBtn" style="display:none;">Edit</button>
+                            <button type="button" class="pool-save-btn editAndSave" id="saveAuditNotesBtn" style="display:none;" disabled>Save</button>
+                        </div>
+                    </div>
+                </div>
                 <div class="audit-bottom-actions" id="auditBottomActions">
                     <button type="button" id="auditSaveAllBtn" class="editAndSave">Save</button>
                     <button type="button" id="auditPublishBtn" class="editAndSave audit-publish-btn" hidden>Publish</button>

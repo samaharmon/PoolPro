@@ -1138,11 +1138,24 @@ async function handleDeleteCurrentAccount() {
     return;
   }
 
-  const confirmation = prompt(`Type DELETE to permanently delete the ${role} account for ${email}.`);
+  const confirmation = await showPoolProPrompt({
+    title: 'Delete Account',
+    message: `Type DELETE to permanently delete the ${role} account for ${email}.`,
+    confirmText: 'Delete Account',
+    placeholder: 'DELETE',
+  });
   if (confirmation !== 'DELETE') return;
 
   const passwordRequired = role !== 'lifeguard';
-  const password = passwordRequired ? prompt('Enter your password to confirm account deletion:') : '';
+  const password = passwordRequired
+    ? await showPoolProPrompt({
+      title: 'Confirm Account Deletion',
+      message: 'Enter your password to confirm account deletion.',
+      confirmText: 'Confirm',
+      inputType: 'password',
+      autocomplete: 'current-password',
+    })
+    : '';
   if (passwordRequired && !password) return;
 
   if (role === 'lifeguard' && !username) {
@@ -2236,7 +2249,7 @@ const ROLE_PERMISSIONS_DOC_ID = 'rolesPermissions';
 const DELETE_AUTH_USER_FUNCTION_URL = 'https://us-central1-chemlog-43c08.cloudfunctions.net/deleteAuthUserByEmail';
 const ROLE_DEFINITIONS = [
   { key: 'lifeguard', label: 'Lifeguard' },
-  { key: 'attendant', label: 'Attendant' },
+  { key: 'attendant', label: 'Pool Attendant' },
   { key: 'poolManager', label: 'Pool Manager' },
   { key: 'supervisor', label: 'Supervisor' },
 ];
@@ -3994,6 +4007,65 @@ function setupAlertsRemindersUI() {
 }
 
 window.showPoolProConfirmation = (options) => showPoolProConfirmation(options);
+
+// Styled replacement for the browser's prompt(): resolves to the typed text, or null if cancelled.
+function showPoolProPrompt({
+  title = 'Confirm',
+  message = '',
+  confirmText = 'Confirm',
+  inputType = 'text',
+  placeholder = '',
+  autocomplete = 'off',
+} = {}) {
+  return new Promise((resolve) => {
+    let modal = document.getElementById('poolproPromptModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'poolproPromptModal';
+      modal.className = 'poolpro-confirm-modal';
+      document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+      <form class="poolpro-confirm-card poolpro-prompt-card" role="dialog" aria-modal="true" aria-labelledby="poolproPromptTitle" novalidate>
+        <h3 id="poolproPromptTitle">${escapeHtml(title)}</h3>
+        <p>${escapeHtml(message)}</p>
+        <input class="poolpro-prompt-input" type="${inputType === 'password' ? 'password' : 'text'}" placeholder="${escapeHtml(placeholder)}" autocomplete="${escapeHtml(autocomplete)}" aria-label="${escapeHtml(message || title)}">
+        <div class="poolpro-confirm-actions">
+          <button type="button" class="submit-btn" data-prompt-cancel>Cancel</button>
+          <button type="submit" class="submit-btn danger-button" data-prompt-ok>${escapeHtml(confirmText)}</button>
+        </div>
+      </form>
+    `;
+    const form = modal.querySelector('form');
+    const input = modal.querySelector('.poolpro-prompt-input');
+    let settled = false;
+    const close = (value) => {
+      if (settled) return;
+      settled = true;
+      modal.removeEventListener('click', handleBackdropClick);
+      document.removeEventListener('keydown', handleKeydown, true);
+      closePoolProModal(modal);
+      setTimeout(() => resolve(value), 280);
+    };
+    const handleBackdropClick = (event) => {
+      if (event.target === modal) close(null);
+    };
+    const handleKeydown = (event) => {
+      if (event.key === 'Escape') close(null);
+    };
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      close(input.value);
+    });
+    modal.querySelector('[data-prompt-cancel]')?.addEventListener('click', () => close(null), { once: true });
+    modal.addEventListener('click', handleBackdropClick);
+    document.addEventListener('keydown', handleKeydown, true);
+    openPoolProModal(modal);
+    setTimeout(() => input.focus(), 60);
+  });
+}
+
+window.showPoolProPrompt = (options) => showPoolProPrompt(options);
 
 function showPoolProConfirmation({ title = 'Confirm Action', message = '', confirmText = 'Confirm' } = {}) {
   return new Promise((resolve) => {
@@ -8467,7 +8539,13 @@ function setupDeleteAllEmployees() {
     if (!(await showPoolProConfirmation({ title: 'Delete All Employees', message: 'Delete ALL employees? This cannot be undone.', confirmText: 'Delete All' }))) return;
 
     if (securitySettings.requirePasswordConfirm !== false) {
-      const password = prompt('Enter your password to confirm:');
+      const password = await showPoolProPrompt({
+        title: 'Confirm Deletion',
+        message: 'Enter your password to confirm.',
+        confirmText: 'Confirm',
+        inputType: 'password',
+        autocomplete: 'current-password',
+      });
       if (!password) return;
 
       try {
@@ -8563,6 +8641,34 @@ const roleTableExpandedRows = new Set();
 // Rows in "Edit Permissions" mode: rowKey -> { roleKey, memberKey, overrides, dirty }
 const roleTableEditing = new Map();
 
+function normalizeOverridesForCompare(overrides = {}) {
+  return JSON.stringify(Object.keys(overrides).sort().map((key) => [key, !!overrides[key]]));
+}
+
+function isRoleEditDirty(entry) {
+  return !!entry && normalizeOverridesForCompare(entry.overrides) !== normalizeOverridesForCompare(entry.original);
+}
+
+// "Saved" banner pinned to the top of the Settings window
+function showSettingsSavedMessage(text = 'Saved') {
+  const scroll = document.querySelector('#settingsModal .settings-modal-scroll')
+    || document.querySelector('#settingsModal .modal-content');
+  if (!scroll) return;
+  let toast = document.getElementById('settingsSavedToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'settingsSavedToast';
+    toast.className = 'settings-saved-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+  }
+  if (toast.parentElement !== scroll) scroll.prepend(toast);
+  toast.textContent = `✓ ${text}`;
+  toast.classList.add('visible');
+  clearTimeout(showSettingsSavedMessage.timer);
+  showSettingsSavedMessage.timer = setTimeout(() => toast.classList.remove('visible'), 2600);
+}
+
 function getRoleEditValue(entry, permissionKey) {
   return Object.prototype.hasOwnProperty.call(entry.overrides, permissionKey)
     ? entry.overrides[permissionKey]
@@ -8572,7 +8678,7 @@ function getRoleEditValue(entry, permissionKey) {
 async function saveRoleTableEdit(rowKey) {
   const entry = roleTableEditing.get(rowKey);
   if (!entry) return;
-  if (entry.dirty) {
+  if (isRoleEditDirty(entry)) {
     getPermissionStorageKeysForMember(entry.memberKey).forEach((identityKey) => {
       if (!identityKey) return;
       if (!rolesPermissionsData.individualPermissions) rolesPermissionsData.individualPermissions = {};
@@ -8587,8 +8693,10 @@ async function saveRoleTableEdit(rowKey) {
 // Saves every row still in edit mode. Runs automatically before changing pages, filters or closing Settings.
 async function flushRoleTableEdits() {
   const keys = [...roleTableEditing.keys()];
+  let savedAny = false;
   for (const rowKey of keys) {
     try {
+      if (isRoleEditDirty(roleTableEditing.get(rowKey))) savedAny = true;
       await saveRoleTableEdit(rowKey);
     } catch (err) {
       console.error('[PoolPro] Unable to auto-save permissions:', err);
@@ -8596,12 +8704,13 @@ async function flushRoleTableEdits() {
       return false;
     }
   }
+  if (savedAny) showSettingsSavedMessage('Permissions saved');
   return true;
 }
 
 // Leaving the site page with unsaved permission changes: ask first.
 window.addEventListener('beforeunload', (event) => {
-  const hasUnsaved = [...roleTableEditing.values()].some((entry) => entry.dirty);
+  const hasUnsaved = [...roleTableEditing.values()].some(isRoleEditDirty);
   if (!hasUnsaved) return;
   event.preventDefault();
   event.returnValue = '';
@@ -8628,7 +8737,7 @@ function ensureRolesPermissionsSettingsSection() {
         <label for="roleAssignmentSelect">Role</label>
         <select id="roleAssignmentSelect">
           <option value="lifeguard">Lifeguard</option>
-          <option value="attendant">Attendant</option>
+          <option value="attendant">Pool Attendant</option>
           <option value="poolManager">Pool Manager</option>
           <option value="supervisor">Supervisor</option>
         </select>
@@ -9183,7 +9292,14 @@ function renderRoleMembersTable() {
           const override = getMergedIndividualPermissionOverride(row.memberKey, key);
           if (override !== undefined) overrides[key] = override;
         });
-        roleTableEditing.set(rowKey, { roleKey: row.roleKey, memberKey: row.memberKey, overrides, dirty: false });
+        roleTableEditing.set(rowKey, { roleKey: row.roleKey, memberKey: row.memberKey, overrides, original: { ...overrides } });
+        renderRoleMembersTable();
+        return;
+      }
+      const entry = roleTableEditing.get(rowKey);
+      if (!isRoleEditDirty(entry)) {
+        // Nothing to save: the greyed-out button just ends editing.
+        roleTableEditing.delete(rowKey);
         renderRoleMembersTable();
         return;
       }
@@ -9191,13 +9307,53 @@ function renderRoleMembersTable() {
       editButton.textContent = 'Saving...';
       try {
         await saveRoleTableEdit(rowKey);
+        showSettingsSavedMessage('Permissions saved');
       } catch (err) {
         console.error('[PoolPro] Unable to save individual permissions:', err);
         alert('Unable to save permission changes. Please try again.');
       }
       renderRoleMembersTable();
     });
-    controls.appendChild(editButton);
+
+    // Save button with "Reset to Role Default" underneath it while editing
+    let resetButton = null;
+    if (editing) {
+      const actionStack = document.createElement('div');
+      actionStack.className = 'roles-edit-actions';
+      actionStack.appendChild(editButton);
+      resetButton = document.createElement('button');
+      resetButton.type = 'button';
+      resetButton.className = 'submit-btn roles-reset-btn';
+      resetButton.textContent = 'Reset to Role Default';
+      resetButton.title = `Use the ${row.roleLabel} role's default permissions for this person`;
+      actionStack.appendChild(resetButton);
+      controls.appendChild(actionStack);
+    } else {
+      controls.appendChild(editButton);
+    }
+
+    const pillPainters = [];
+    const refreshEditButtons = () => {
+      if (!editing) return;
+      const dirty = isRoleEditDirty(editEntry);
+      editButton.classList.toggle('roles-save-idle', !dirty);
+      editButton.setAttribute('aria-disabled', dirty ? 'false' : 'true');
+      editButton.title = dirty ? 'Save permission changes' : 'No changes to save (click to stop editing)';
+      if (resetButton) {
+        const atDefaults = Object.keys(editEntry.overrides).length === 0;
+        resetButton.disabled = atDefaults;
+        resetButton.title = atDefaults
+          ? `Already using the ${row.roleLabel} role defaults`
+          : `Use the ${row.roleLabel} role's default permissions for this person`;
+      }
+    };
+    if (resetButton) {
+      resetButton.addEventListener('click', () => {
+        editEntry.overrides = {};
+        pillPainters.forEach((repaint) => repaint());
+        refreshEditButtons();
+      });
+    }
 
     const expandButton = document.createElement('button');
     expandButton.type = 'button';
@@ -9254,17 +9410,19 @@ function renderRoleMembersTable() {
       paint(value);
       if (editing) {
         status.type = 'button';
+        pillPainters.push(() => paint(getRoleEditValue(editEntry, key)));
         status.addEventListener('click', () => {
           const next = !getRoleEditValue(editEntry, key);
           if (next === getRoleDefaultPermission(row.roleKey, key)) delete editEntry.overrides[key];
           else editEntry.overrides[key] = next;
-          editEntry.dirty = true;
           paint(next);
+          refreshEditButtons();
         });
       }
       summary.appendChild(status);
     });
     cell.appendChild(summary);
+    refreshEditButtons();
 
     expandButton.addEventListener('click', () => {
       const nowExpanded = !roleTableExpandedRows.has(rowKey);

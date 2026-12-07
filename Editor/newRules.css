@@ -316,12 +316,21 @@
 
 .editor-message {
   display: none;
-  margin: 14px 0;
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20000;
+  width: min(640px, calc(100vw - 32px));
+  box-sizing: border-box;
+  margin: 0;
   padding: 12px 14px;
   border: 1px solid #666;
   background: #202834;
   color: #fff;
   font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 
 .editor-message.visible {
@@ -1413,20 +1422,23 @@ body.dark-mode .pool-rule-block {
 /* Audit section overlays — locks content area while sticky actions remain clickable */
 #auditGeneralInfoSection,
 #auditFormatSection,
-#auditScoringSection {
+#auditScoringSection,
+#auditNotesSection {
   position: relative;
 }
 
 #auditGeneralInfoSection.overlay-disabled .editor-section-accordion-content,
 #auditFormatSection.overlay-disabled .editor-section-accordion-content,
-#auditScoringSection.overlay-disabled .editor-section-accordion-content {
+#auditScoringSection.overlay-disabled .editor-section-accordion-content,
+#auditNotesSection.overlay-disabled .editor-section-accordion-content {
   position: relative;
   opacity: 0.85;
 }
 
 #auditGeneralInfoSection.overlay-disabled .editor-section-accordion-content::after,
 #auditFormatSection.overlay-disabled .editor-section-accordion-content::after,
-#auditScoringSection.overlay-disabled .editor-section-accordion-content::after {
+#auditScoringSection.overlay-disabled .editor-section-accordion-content::after,
+#auditNotesSection.overlay-disabled .editor-section-accordion-content::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1438,7 +1450,8 @@ body.dark-mode .pool-rule-block {
 
 #auditGeneralInfoSection.overlay-disabled .editor-section-accordion-content > *,
 #auditFormatSection.overlay-disabled .editor-section-accordion-content > *,
-#auditScoringSection.overlay-disabled .editor-section-accordion-content > * {
+#auditScoringSection.overlay-disabled .editor-section-accordion-content > *,
+#auditNotesSection.overlay-disabled .editor-section-accordion-content > * {
   position: relative;
   z-index: 1;
 }
@@ -1741,14 +1754,16 @@ table thead td {
 /* Dark background for audit editor sections (matches pool metadata sections) */
 #auditGeneralInfoSection,
 #auditFormatSection,
-#auditScoringSection {
+#auditScoringSection,
+#auditNotesSection {
   background: #464646;
   margin-bottom: 16px;
 }
 
 #auditGeneralInfoSection h3,
 #auditFormatSection h3,
-#auditScoringSection h3 {
+#auditScoringSection h3,
+#auditNotesSection h3 {
   margin-top: 0;
 }
 
@@ -1756,18 +1771,21 @@ table thead td {
    causes the toggle to snap to the viewport top (74px) and leave a gap above it.
    Override to static so both Add New and Edit Existing lay out identically. */
 #auditGeneralInfoSection .editor-section-accordion-toggle,
-#auditScoringSection .editor-section-accordion-toggle {
+#auditScoringSection .editor-section-accordion-toggle,
+#auditNotesSection .editor-section-accordion-toggle {
   position: static;
 }
 #auditGeneralInfoSection .editor-section-sticky-actions,
-#auditScoringSection .editor-section-sticky-actions {
+#auditScoringSection .editor-section-sticky-actions,
+#auditNotesSection .editor-section-sticky-actions {
   position: static;
 }
 
 /* Padding inside the accordion content areas so nothing butts up against an edge */
 #auditGeneralInfoSection .editor-section-accordion-content,
 #auditFormatSection .editor-section-accordion-content,
-#auditScoringSection .editor-section-accordion-content {
+#auditScoringSection .editor-section-accordion-content,
+#auditNotesSection .editor-section-accordion-content {
   padding: 16px 20px 20px;
 }
 
@@ -1832,7 +1850,8 @@ body.dark-mode #auditScoringSection select:enabled {
 /* Labels inside audit editor sections */
 body.dark-mode #auditGeneralInfoSection label,
 body.dark-mode #auditFormatSection label,
-body.dark-mode #auditScoringSection label {
+body.dark-mode #auditScoringSection label,
+body.dark-mode #auditNotesSection label {
   color: #ccc;
 }
 
@@ -2135,4 +2154,60 @@ body.dark-mode .audit-scenarios-descriptor {
 
 .audit-scenario-scoring-row input {
   width: 80px;
+}
+
+
+/* Audit Notes box — matches the Training Setup form's Notes field */
+.formatting-toolbar.audit-notes-toolbar {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 3px;
+}
+
+.formatting-toolbar.audit-notes-toolbar .format-btn {
+  background-color: #555;
+  color: white;
+  border: 1px solid #777;
+  border-radius: 0;
+  padding: 2px 8px;
+  font-size: 13px;
+  cursor: pointer;
+  line-height: 1.4;
+  font-family: Georgia, serif;
+  margin-right: 3px;
+}
+
+.formatting-toolbar.audit-notes-toolbar .format-btn:not(:disabled):hover,
+.formatting-toolbar.audit-notes-toolbar .format-btn.active {
+  background-color: #69140e;
+  border-color: #69140e;
+}
+
+#auditEditorNotes,
+body.dark-mode #auditEditorNotes {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px;
+  border: none;
+  border-bottom: 2px solid #69140e;
+  border-radius: 0;
+  background-color: #c8c8c8;
+  color: #333;
+  font-family: "Franklin Gothic Medium", Arial, sans-serif;
+  font-size: 14px;
+  font-weight: normal;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  outline: none;
+  text-align: left;
+}
+
+#auditEditorNotes:empty::before {
+  content: "Add notes...";
+  color: #777;
+}
+
+#auditEditorNotes[contenteditable="false"] {
+  cursor: not-allowed;
 }
