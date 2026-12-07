@@ -180,7 +180,7 @@ p {
   font-weight: bold;
   font-style: italic;
   text-transform: uppercase;
-  border-bottom: 2px solid #69140e;
+  border-bottom: none;
   padding-bottom: 6px;
   margin: 20px auto 12px;
   text-align: center;
@@ -500,7 +500,7 @@ body.dark-mode .dropdown-item {
 }
 
 .dropdown-item.supervisor-only {
-    border-bottom: none;
+    border-bottom: 1px solid #ccc; /* light grey line between supervisor tools, like the links above */
     border-top: none;
     border-left: 3px solid var(--supervisor-tools-grey);
     border-right: 3px solid var(--supervisor-tools-grey);
@@ -2691,7 +2691,7 @@ body.dark-mode #trainingNotesInput {
   display: flex;
   gap: 0;
   margin-bottom: 0;
-  border-bottom: 2px solid #69140e;
+  border-top: 2px solid #69140e;
   width: fit-content;
 }
 
@@ -2751,8 +2751,8 @@ body.dark-mode .emp-page-tabs {
     flex-wrap: nowrap;
     gap: 6px;
     border-bottom: 0;
-    border-left: 2px solid #ff8080;
-    padding-left: 8px;
+    border-top: 2px solid #ff8080;
+    padding-top: 8px;
   }
 
   #supervisorDashTabs .emp-page-tab {
@@ -6307,7 +6307,7 @@ body > canvas {
   flex-wrap: wrap;
   gap: 0;
   margin: 12px 0 18px;
-  border-bottom: 3px solid rgba(255, 128, 128, 0.9);
+  border-top: 3px solid rgba(255, 128, 128, 0.9);
 }
 
 .dashboard-report-shift-tabs .dashboard-tab-btn {
@@ -7347,28 +7347,38 @@ body.dark-mode .dash-value-popover {
   white-space: nowrap;
 }
 
-/* Supervisor dashboard filter bars: "Filter By:" on its own row, equal-width options below */
-#supervisorDashboard .filter-by-label {
-  flex: 0 0 100%;
-  font-size: 1.4rem;
-  font-weight: bold;
-  white-space: nowrap;
+/* Operations Dashboard filter bars match the Performance Dashboard:
+   "Filter By:" inline, then fixed-width dropdowns; the Date picker (with arrows) comes last */
+#supervisorDashboard .dashboard-filter-bar,
+#supervisorDashboard .emp-global-filter-bar {
+  gap: 10px;
 }
 
 #supervisorDashboard .dashboard-filter-field {
-  flex: 1 1 150px;
-  max-width: 280px;
+  flex: 0 0 auto;
+  gap: 0;
 }
 
-#supervisorDashboard .dashboard-filter-field .training-filter-select {
-  width: 100%;
+/* The dropdowns describe themselves ("All Facilities", the date), like the Performance Dashboard */
+#supervisorDashboard .dashboard-filter-field > .dashboard-filter-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
+#supervisorDashboard .dashboard-filter-field .training-filter-select,
 #supervisorDashboard .training-filter-bar > .training-filter-select,
 #supervisorDashboard .emp-global-filter-bar > .training-filter-select {
-  flex: 1 1 150px;
-  max-width: 280px;
-  width: auto;
+  flex: 0 0 auto;
+  width: 150px;
+  max-width: 100%;
+}
+
+#supervisorDashboard .dashboard-filter-field .dashboard-date-input {
+  width: 150px !important;
 }
 
 .training-filter-select {
@@ -8698,4 +8708,12 @@ body.poolpro-session-login-open {
 
 .poolpro-session-login-actions .poolpro-session-login-home {
   background: #555;
+}
+
+
+/* "Filter By:" labels are always white */
+.filter-by-label,
+body.dark-mode .filter-by-label,
+body.dark-mode .emp-global-filter-bar .filter-by-label {
+  color: #fff !important;
 }

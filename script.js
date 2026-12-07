@@ -6659,13 +6659,14 @@ function renderDashboardFilterBar(container, onChange, { includeDate = true } = 
   const poolField = document.createElement('label');
   poolField.className = 'dashboard-filter-field';
   const poolLabel = document.createElement('span');
+  poolLabel.className = 'dashboard-filter-caption';
   poolLabel.textContent = 'Facility';
   const poolSelect = document.createElement('select');
   poolSelect.className = 'training-filter-select';
   poolSelect.setAttribute('aria-label', 'Filter dashboard by facility');
   const allOption = document.createElement('option');
   allOption.value = 'all';
-  allOption.textContent = 'All';
+  allOption.textContent = 'All Facilities';
   poolSelect.appendChild(allOption);
 
   getDashboardPoolOptions().forEach(({ market, pools }) => {
@@ -6688,6 +6689,7 @@ function renderDashboardFilterBar(container, onChange, { includeDate = true } = 
   const dateField = document.createElement('div');
   dateField.className = 'dashboard-filter-field';
   const dateLabel = document.createElement('span');
+  dateLabel.className = 'dashboard-filter-caption';
   dateLabel.textContent = 'Date';
   const dateNav = document.createElement('div');
   dateNav.className = 'dashboard-date-nav';
@@ -7202,8 +7204,9 @@ function renderDashboard(logs) {
           concern: closureLog?.closureStatus === 'Closed' ? 'major' : 'none',
           extraRows: [['Type', closureLog?.closureReason || '—']],
         });
-        cells[6].textContent = backwashDone ? '✓' : '✗';
-        cells[6].style.color = backwashDone ? '#2e7d32' : '#c62828';
+        // Blank until weekly backwashing is marked complete on the System Maintenance Log
+        cells[6].textContent = backwashDone ? '✓' : '';
+        cells[6].style.color = backwashDone ? '#2e7d32' : '';
 
         tbody.appendChild(tr);
         renderedRows += 1;

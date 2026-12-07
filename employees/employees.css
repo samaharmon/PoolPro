@@ -100,7 +100,7 @@ body.dark-mode .emp-page-header h2 {
   display: flex;
   gap: 0;
   margin-bottom: 0;
-  border-bottom: 2px solid #ff8080;
+  border-top: 2px solid #ff8080;
   width: 100%;
   flex-direction: row;
   flex-wrap: wrap;
@@ -1044,4 +1044,12 @@ body.dark-mode .emp-set-cell {
 
 .table-scroll-shell:has(> .table-scroll-wrap > table.emp-table) {
   outline: none;
+}
+
+/* Tab title headers (Training Completion, Audit Performance, Audit Metrics, Facility Compliance):
+   slightly larger than the subheaders below them */
+.emp-market-heading.emp-tab-title {
+  font-size: 1.65rem;
+  margin-top: 0;
+  margin-bottom: 18px;
 }

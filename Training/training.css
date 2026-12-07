@@ -200,7 +200,7 @@ p {
   font-weight: bold;
   font-style: italic;
   text-transform: uppercase;
-  border-bottom: 2px solid #ff8080;
+  border-bottom: none;
   padding-bottom: 6px;
   margin: 20px auto 12px;
   text-align: center;
@@ -221,7 +221,7 @@ p {
   font-weight: bold;
   font-style: italic;
   text-transform: uppercase;
-  border-bottom: 2px solid #ff8080;
+  border-bottom: none;
   padding-bottom: 6px;
   margin: 20px auto 12px;
   text-align: center;
@@ -941,7 +941,7 @@ button:active,
 }
 
 .dropdown-item.supervisor-only {
-  border-bottom: none;
+  border-bottom: 1px solid #ccc; /* light grey line between supervisor tools, like the links above */
   border-top: none;
   border-left: 3px solid white;
   border-right: 3px solid white;
