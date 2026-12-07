@@ -476,8 +476,15 @@ function renderRubric(rubric) {
     });
   });
 
-  // Initialize score display for non-scenario rubrics
-  if (!hasScenarios) updateScore(rubric);
+  // Audits with scenarios start on the first scenario
+  const firstScenarioRadio = container.querySelector('.test-scenario-radio');
+  if (firstScenarioRadio) {
+    firstScenarioRadio.checked = true;
+    showScenario(parseInt(firstScenarioRadio.value, 10), rubric);
+  }
+
+  // Initialize score display
+  updateScore(rubric);
 }
 
 function buildSection(section, rubric) {

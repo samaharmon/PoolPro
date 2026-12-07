@@ -2485,3 +2485,151 @@ body.audit-drag-active * {
   box-shadow: none !important;
   flex: 0 0 auto;
 }
+
+/* ================================================================
+   Site Editor: no rounded corners on any container or control
+   ================================================================ */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+/* While a requirement is being dragged, every "Requirement #" keeps its starting number */
+body.audit-numbers-frozen .audit-req-num-label[data-frozen-num]::before {
+  content: attr(data-frozen-num);
+}
+
+/* No shadow behind a scenario's X delete button */
+.audit-remove-scenario-btn,
+.audit-remove-scenario-btn:hover,
+.audit-remove-scenario-btn:active,
+.audit-remove-scenario-btn:focus {
+  box-shadow: none !important;
+}
+
+/* ---- Undo buttons (shown once an item has changed) ---- */
+.audit-undo-btn {
+  background: transparent;
+  border: 1px solid #c98a12;
+  color: #c98a12;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 2px 8px;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+
+body.dark-mode .audit-undo-btn {
+  color: #fff;
+}
+
+.audit-undo-btn[hidden] {
+  display: none !important;
+}
+
+.audit-undo-btn:not(:disabled):hover {
+  background: #c98a12;
+  color: #fff;
+}
+
+.audit-undo-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.audit-item-actions .audit-undo-btn {
+  margin-top: 3px;
+}
+
+.audit-section-header .audit-undo-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  margin: 0;
+  padding: 0 10px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.audit-sections-undo-btn {
+  height: 34px;
+  margin: 14px 0 0 8px;
+  padding: 0 12px;
+  vertical-align: bottom;
+}
+
+/* Room for Undo + Duplicate + X in the corner */
+.audit-item-head,
+.audit-scenario-header {
+  padding-right: 250px;
+}
+
+/* ---- Scenarios: third-level dropdowns inside each section ---- */
+.audit-scenario-header {
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+}
+
+.audit-scenario-accordion-toggle {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-bottom-width: 1px;
+  font-size: 13px;
+}
+
+.audit-scenario-accordion-toggle .editor-accordion-indicator {
+  width: 18px;
+  height: 18px;
+  font-size: 14px;
+}
+
+.audit-scenario-accordion-toggle .audit-scenario-label-text {
+  flex: none;
+  font-size: inherit;
+}
+
+.audit-scenario-title-preview {
+  font-weight: normal;
+  color: #ccc;
+}
+
+.audit-scenario-body {
+  padding-top: 10px;
+}
+
+@media (max-width: 600px) {
+  .audit-item-head,
+  .audit-scenario-header {
+    padding-right: 0;
+  }
+}
+
+/* Scenario corner buttons sit on the same line as the scenario dropdown bar */
+.audit-scenario-block {
+  padding-top: 10px;
+}
+
+.audit-scenario-block > .audit-item-actions {
+  top: 10px;
+  right: 10px;
+  min-height: 30px;
+}
+
+.audit-scenario-block > .audit-item-actions .audit-duplicate-btn,
+.audit-scenario-block > .audit-item-actions .audit-undo-btn {
+  margin-top: 0;
+}
+
+@media (max-width: 600px) {
+  .audit-scenario-block {
+    padding-top: 44px;
+  }
+}

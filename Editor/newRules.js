@@ -3800,6 +3800,7 @@ function moveAuditItemByKey(event, handle, kind) {
     sibling = event.key === 'ArrowUp' ? sibling.previousElementSibling : sibling.nextElementSibling;
   }
   if (!sibling) return;
+  pushAuditUndo(item, { type: 'moved', node: item, container: item.parentElement, index: getAuditItemIndex(item, selector), selector });
   if (event.key === 'ArrowUp') sibling.before(item);
   else sibling.after(item);
   handle.focus();
@@ -3813,6 +3814,10 @@ function startAuditDrag(event, handle, kind) {
   if (!item) return;
   event.preventDefault();
   handle.setPointerCapture?.(event.pointerId);
+  // Remember where the item started (for Undo) and freeze every "Requirement #" until the drop
+  const originContainer = item.parentElement;
+  const originIndex = getAuditItemIndex(item, config.item);
+  freezeAuditRequirementNumbers();
   item.classList.add('audit-dragging');
   document.body.classList.add('audit-drag-active');
 
@@ -3875,7 +3880,12 @@ function startAuditDrag(event, handle, kind) {
     window.removeEventListener('pointercancel', onEnd);
     item.classList.remove('audit-dragging');
     document.body.classList.remove('audit-drag-active');
-    if (moved) afterAuditItemMoved();
+    unfreezeAuditRequirementNumbers();
+    const reallyMoved = moved && (item.parentElement !== originContainer || getAuditItemIndex(item, config.item) !== originIndex);
+    if (reallyMoved) {
+      pushAuditUndo(item, { type: 'moved', node: item, container: originContainer, index: originIndex, selector: config.item });
+      afterAuditItemMoved();
+    }
   };
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onEnd);
@@ -3894,6 +3904,199 @@ function trackAuditFormatActionsHeight() {
   if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(bar);
   window.addEventListener('resize', update, { passive: true });
   update();
+}
+
+// While dragging, every "Requirement #" keeps the number it had when the drag started
+function freezeAuditRequirementNumbers() {
+  document.querySelectorAll('#auditSectionsContainer .audit-rows-container').forEach((container) => {
+    container.querySelectorAll(':scope > .audit-row-block').forEach((row, i) => {
+      const label = row.querySelector(':scope > .audit-item-head .audit-req-num-label');
+      if (label) label.dataset.frozenNum = `Requirement #${i + 1}`;
+    });
+  });
+  document.body.classList.add('audit-numbers-frozen');
+}
+
+function unfreezeAuditRequirementNumbers() {
+  document.body.classList.remove('audit-numbers-frozen');
+  document.querySelectorAll('#auditSectionsContainer .audit-req-num-label[data-frozen-num]')
+    .forEach((label) => { delete label.dataset.frozenNum; });
+}
+
+// --- Per-item Undo -----------------------------------------------------------
+// Each requirement, scenario and section keeps its own list of changes. Its Undo button
+// (beside Duplicate and X) appears once something has changed and steps back one change
+// at a time. Changes to the list of sections itself (add, duplicate, remove a section)
+// are undone with the Undo button next to "+ Add Section".
+const AUDIT_ITEM_SELECTOR = '.audit-row-block, .audit-scenario-block, .audit-section-block';
+const AUDIT_UNDO_LIMIT = 50;
+let auditTopUndoStack = [];
+let auditUndoReplaying = false;
+
+function getAuditItemIndex(item, selector) {
+  const parent = item.parentElement;
+  if (!parent) return -1;
+  return Array.from(parent.querySelectorAll(`:scope > ${selector}`)).indexOf(item);
+}
+
+function insertAuditItemAt(container, node, index, selector) {
+  const items = Array.from(container.querySelectorAll(`:scope > ${selector}`)).filter((n) => n !== node);
+  if (items[index]) items[index].before(node);
+  else if (items.length) items[items.length - 1].after(node);
+  else container.appendChild(node);
+}
+
+function getAuditUndoOwner(el) {
+  return el?.parentElement?.closest(AUDIT_ITEM_SELECTOR) || null;
+}
+
+function getAuditUndoStack(owner) {
+  if (!owner) return auditTopUndoStack;
+  if (!owner._auditUndoStack) owner._auditUndoStack = [];
+  return owner._auditUndoStack;
+}
+
+function getAuditUndoButton(owner) {
+  if (!owner) return document.getElementById('auditSectionsUndoBtn');
+  return owner.querySelector(':scope > .audit-item-actions > .audit-undo-btn, :scope > .audit-section-header > .audit-undo-btn');
+}
+
+function refreshAuditUndoButton(owner) {
+  const btn = getAuditUndoButton(owner);
+  if (btn) btn.hidden = getAuditUndoStack(owner).length === 0;
+}
+
+function pushAuditUndo(owner, entry) {
+  if (auditUndoReplaying) return;
+  const stack = getAuditUndoStack(owner);
+  stack.push(entry);
+  if (stack.length > AUDIT_UNDO_LIMIT) stack.shift();
+  refreshAuditUndoButton(owner);
+}
+
+function buildAuditUndoButton(owner) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'audit-undo-btn editAndSave';
+  btn.textContent = '↶ Undo';
+  btn.title = 'Undo the last change';
+  btn.hidden = true;
+  btn.addEventListener('click', () => undoAuditChange(owner));
+  return btn;
+}
+
+function refreshAuditNumbering() {
+  renumberAuditSections();
+  document.querySelectorAll('#auditSectionsContainer .audit-scenarios-wrap').forEach(renumberAuditScenarios);
+}
+
+// Applies one change in reverse; returns false if it no longer applies (e.g. its list was deleted)
+function applyAuditUndoEntry(entry) {
+  switch (entry.type) {
+    case 'field': {
+      if (!entry.el.isConnected) return false;
+      if (entry.el.getAttribute('contenteditable') !== null) entry.el.innerHTML = entry.prev;
+      else entry.el.value = entry.prev;
+      entry.el._auditUndoBase = entry.prev;
+      entry.el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    case 'check': {
+      if (!entry.el.isConnected) return false;
+      entry.el.checked = entry.prev;
+      entry.el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    case 'children': {
+      if (!entry.container.isConnected) return false;
+      if (entry.checkbox) entry.checkbox.checked = entry.prevChecked;
+      entry.container.replaceChildren(...entry.nodes);
+      return true;
+    }
+    case 'added': {
+      if (!entry.node.isConnected) return false;
+      entry.node.remove();
+      return true;
+    }
+    case 'removed':
+    case 'moved': {
+      if (!entry.container.isConnected) return false;
+      insertAuditItemAt(entry.container, entry.node, entry.index, entry.selector);
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+function undoAuditChange(owner) {
+  const stack = getAuditUndoStack(owner);
+  auditUndoReplaying = true;
+  try {
+    while (stack.length) {
+      const entry = stack.pop();
+      if (applyAuditUndoEntry(entry)) {
+        if (entry.node && entry.node.isConnected) entry.node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        break;
+      }
+    }
+  } finally {
+    auditUndoReplaying = false;
+  }
+  refreshAuditNumbering();
+  refreshAuditUndoButton(owner);
+  scheduleAuditAutoSave();
+}
+
+// Adds a new requirement / scenario / section to a list and records it on the list's owner
+function addAuditItem(container, node) {
+  container.appendChild(node);
+  pushAuditUndo(getAuditUndoOwner(node), { type: 'added', node });
+  refreshAuditNumbering();
+  scheduleAuditAutoSave();
+}
+
+function removeAuditItem(node) {
+  const selector = node.matches('.audit-row-block') ? '.audit-row-block'
+    : node.matches('.audit-scenario-block') ? '.audit-scenario-block' : '.audit-section-block';
+  const container = node.parentElement;
+  if (!container) return;
+  const owner = getAuditUndoOwner(node);
+  const index = getAuditItemIndex(node, selector);
+  node.remove();
+  pushAuditUndo(owner, { type: 'removed', node, container, index, selector });
+  refreshAuditNumbering();
+  scheduleAuditAutoSave();
+}
+
+// Typing, formatting and checkbox changes are recorded on the item that holds the field
+function setupAuditUndoTracking() {
+  const root = document.getElementById('auditSectionsContainer');
+  if (!root || root.dataset.undoBound === 'true') return;
+  root.dataset.undoBound = 'true';
+  const isTrackedField = (el) => el instanceof Element
+    && (el.matches('input[type="text"], input[type="number"]') || el.matches('.audit-row-text[contenteditable]'));
+  const readValue = (el) => (el.getAttribute('contenteditable') !== null ? el.innerHTML : el.value);
+  const commitField = (el) => {
+    if (!('_auditUndoBase' in el)) return;
+    const value = readValue(el);
+    if (value === el._auditUndoBase) return;
+    pushAuditUndo(el.closest(AUDIT_ITEM_SELECTOR), { type: 'field', el, prev: el._auditUndoBase });
+    el._auditUndoBase = value;
+  };
+  root.addEventListener('focusin', (event) => {
+    if (isTrackedField(event.target)) event.target._auditUndoBase = readValue(event.target);
+  });
+  root.addEventListener('focusout', (event) => {
+    if (isTrackedField(event.target)) commitField(event.target);
+  });
+  root.addEventListener('change', (event) => {
+    const el = event.target;
+    if (isTrackedField(el)) { commitField(el); return; }
+    if (el instanceof HTMLInputElement && el.type === 'checkbox' && !el.matches('.audit-section-has-scenarios')) {
+      pushAuditUndo(el.closest(AUDIT_ITEM_SELECTOR), { type: 'check', el, prev: !el.checked });
+    }
+  });
 }
 
 // --- Duplicate helpers ------------------------------------------------------
@@ -3917,11 +4120,14 @@ function renumberAuditScenarios(scenariosWrap) {
     block.dataset.scenarioIdx = i;
     const num = block.querySelector('.audit-scenario-label-text');
     if (num) num.textContent = `Scenario ${i + 1}`;
+    block._syncScenarioPreview?.();
   });
 }
 
 function insertDuplicateAfter(original, clone) {
   original.after(clone);
+  pushAuditUndo(getAuditUndoOwner(clone), { type: 'added', node: clone });
+  refreshAuditNumbering();
   clone.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   scheduleAuditAutoSave();
 }
@@ -4006,8 +4212,8 @@ function buildAuditRowBlock(rowData = {}) {
   removeBtn.className = 'audit-remove-row-btn editAndSave';
   removeBtn.title = 'Remove requirement';
   removeBtn.textContent = '×';
-  removeBtn.addEventListener('click', () => wrap.remove());
-  actions.append(duplicateBtn, removeBtn);
+  removeBtn.addEventListener('click', () => removeAuditItem(wrap));
+  actions.append(buildAuditUndoButton(wrap), duplicateBtn, removeBtn);
   wrap.appendChild(actions);
 
   // Drag handle + requirement label (number via CSS counter)
@@ -4072,9 +4278,9 @@ function buildAuditRowBlock(rowData = {}) {
   return wrap;
 }
 
-function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
+function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0, { collapsed = false } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = 'audit-scenario-block';
+  wrap.className = 'audit-scenario-block editor-accordion';
   wrap.dataset.scenarioIdx = scenarioIdx;
 
   // Duplicate + X buttons — top-right corner
@@ -4085,7 +4291,7 @@ function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
     const data = readScenarioFromBlock(wrap);
     data.label = withCopySuffix(data.label);
     const scenariosWrap = wrap.parentElement;
-    insertDuplicateAfter(wrap, buildAuditScenarioBlock(data, 0));
+    insertDuplicateAfter(wrap, buildAuditScenarioBlock(data, 0, { collapsed: scenarioBody.hidden }));
     renumberAuditScenarios(scenariosWrap);
   });
   const removeBtn = document.createElement('button');
@@ -4093,38 +4299,62 @@ function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
   removeBtn.className = 'audit-remove-scenario-btn editAndSave';
   removeBtn.title = 'Remove scenario';
   removeBtn.textContent = '×';
-  actions.append(duplicateBtn, removeBtn);
+  actions.append(buildAuditUndoButton(wrap), duplicateBtn, removeBtn);
   wrap.appendChild(actions);
 
+  // Header: drag handle + dropdown toggle ("Scenario N: title"), like the section headers
   const header = document.createElement('div');
   header.className = 'audit-scenario-header';
   header.innerHTML = `
-    <span class="audit-scenario-label-text">Scenario ${scenarioIdx + 1}</span>
+    <button type="button" class="editor-accordion-toggle editor-inline-accordion-toggle audit-scenario-accordion-toggle" aria-expanded="true">
+      <span class="editor-accordion-indicator" aria-hidden="true">-</span>
+      <span class="editor-accordion-title"><span class="audit-scenario-label-text">Scenario ${scenarioIdx + 1}</span><span class="audit-scenario-title-preview"></span></span>
+    </button>
+  `;
+  header.prepend(buildAuditDragHandle('scenario'));
+  wrap.appendChild(header);
+
+  const scenarioBody = document.createElement('div');
+  scenarioBody.className = 'editor-accordion-content audit-scenario-body';
+  scenarioBody.id = `auditScenarioBody_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  scenarioBody.innerHTML = `
     <div class="form-group audit-scenario-label-group">
       <label class="audit-field-label">Title</label>
       <input type="text" class="audit-scenario-label adjustment-feedback" value="${escapeHtmlUnsafe(scenarioData.label || `Scenario ${scenarioIdx + 1}`)}">
     </div>
   `;
-  header.prepend(buildAuditDragHandle('scenario'));
-  wrap.appendChild(header);
+  wrap.appendChild(scenarioBody);
+
+  const scenarioToggle = header.querySelector('.audit-scenario-accordion-toggle');
+  scenarioToggle.setAttribute('aria-controls', scenarioBody.id);
+  scenarioToggle.addEventListener('click', () => setEditorAccordionState(scenarioToggle, scenarioBody, !scenarioBody.hidden));
+  setEditorAccordionState(scenarioToggle, scenarioBody, collapsed);
+
+  // Show the scenario's title next to "Scenario N" (unless it is just "Scenario N")
+  const labelInput = scenarioBody.querySelector('.audit-scenario-label');
+  const labelText = header.querySelector('.audit-scenario-label-text');
+  const labelPreview = header.querySelector('.audit-scenario-title-preview');
+  const syncLabelPreview = () => {
+    const value = labelInput.value.trim();
+    labelPreview.textContent = value && value !== labelText.textContent.trim() ? `: ${value}` : '';
+  };
+  labelInput.addEventListener('input', syncLabelPreview);
+  wrap._syncScenarioPreview = syncLabelPreview;
+  syncLabelPreview();
 
   const rowsContainer = document.createElement('div');
   rowsContainer.className = 'audit-rows-container';
   (scenarioData.rows || []).forEach((r) => rowsContainer.appendChild(buildAuditRowBlock(r)));
-  wrap.appendChild(rowsContainer);
+  scenarioBody.appendChild(rowsContainer);
 
   const addRowBtn = document.createElement('button');
   addRowBtn.type = 'button';
   addRowBtn.className = 'audit-add-row-btn submit-btn secondary-btn';
   addRowBtn.textContent = '+ Add Requirement';
-  addRowBtn.addEventListener('click', () => rowsContainer.appendChild(buildAuditRowBlock()));
-  wrap.appendChild(addRowBtn);
+  addRowBtn.addEventListener('click', () => addAuditItem(rowsContainer, buildAuditRowBlock()));
+  scenarioBody.appendChild(addRowBtn);
 
-  removeBtn.addEventListener('click', () => {
-    const scenariosWrap = wrap.parentElement;
-    wrap.remove();
-    renumberAuditScenarios(scenariosWrap);
-  });
+  removeBtn.addEventListener('click', () => removeAuditItem(wrap));
   return wrap;
 }
 
@@ -4141,6 +4371,7 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = 
         <span class="editor-accordion-indicator" aria-hidden="true">-</span>
         <span class="editor-accordion-title"><span class="audit-section-num">Section ${sectionIdx + 1}</span><span class="audit-section-title-preview"></span></span>
       </button>
+      <span class="audit-section-undo-slot"></span>
       <button type="button" class="audit-duplicate-btn audit-duplicate-section-btn editAndSave">Duplicate Section</button>
       <button type="button" class="audit-remove-section-btn editAndSave">× Remove Section</button>
     </div>
@@ -4166,6 +4397,7 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = 
 
   const header = wrap.querySelector('.audit-section-header');
   header.prepend(buildAuditDragHandle('section'));
+  header.querySelector('.audit-section-undo-slot').replaceWith(buildAuditUndoButton(wrap));
   const sectionToggle = header.querySelector('.audit-section-accordion-toggle');
   const sectionBody = wrap.querySelector('.audit-section-body');
   sectionBody.id = `auditSectionBody_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -4193,7 +4425,7 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = 
       const scenariosWrap = document.createElement('div');
       scenariosWrap.className = 'audit-scenarios-wrap';
       (sectionData.scenarios || []).forEach((sc, i) =>
-        scenariosWrap.appendChild(buildAuditScenarioBlock(sc, i))
+        scenariosWrap.appendChild(buildAuditScenarioBlock(sc, i, { collapsed: scenariosStartCollapsed }))
       );
       rowsArea.appendChild(scenariosWrap);
 
@@ -4202,8 +4434,8 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = 
       addScenarioBtn.className = 'audit-add-scenario-btn submit-btn secondary-btn';
       addScenarioBtn.textContent = '+ Add Scenario';
       addScenarioBtn.addEventListener('click', () => {
-        const idx = scenariosWrap.querySelectorAll('.audit-scenario-block').length;
-        scenariosWrap.appendChild(buildAuditScenarioBlock({}, idx));
+        const idx = scenariosWrap.querySelectorAll(':scope > .audit-scenario-block').length;
+        addAuditItem(scenariosWrap, buildAuditScenarioBlock({}, idx));
       });
       rowsArea.appendChild(addScenarioBtn);
     } else {
@@ -4216,22 +4448,24 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = 
       addRowBtn.type = 'button';
       addRowBtn.className = 'audit-add-row-btn submit-btn secondary-btn';
       addRowBtn.textContent = '+ Add Requirement';
-      addRowBtn.addEventListener('click', () => rowsContainer.appendChild(buildAuditRowBlock()));
+      addRowBtn.addEventListener('click', () => addAuditItem(rowsContainer, buildAuditRowBlock()));
       rowsArea.appendChild(addRowBtn);
     }
   }
 
+  // Scenarios inside a section that loads closed also start closed
+  let scenariosStartCollapsed = collapsed;
   scenariosCb.addEventListener('change', () => {
+    // Switching between scenarios and plain requirements rebuilds this area; keep the old one for Undo
+    pushAuditUndo(wrap, { type: 'children', container: rowsArea, nodes: Array.from(rowsArea.childNodes), checkbox: scenariosCb, prevChecked: !scenariosCb.checked });
     sectionData = { ...sectionData };
+    scenariosStartCollapsed = false;
     renderRowsArea();
   });
 
   renderRowsArea();
 
-  wrap.querySelector('.audit-remove-section-btn').addEventListener('click', () => {
-    wrap.remove();
-    renumberAuditSections();
-  });
+  wrap.querySelector('.audit-remove-section-btn').addEventListener('click', () => removeAuditItem(wrap));
   wrap.querySelector('.audit-duplicate-section-btn').addEventListener('click', () => {
     const data = readSectionFromBlock(wrap);
     data.title = withCopySuffix(data.title);
@@ -4240,7 +4474,8 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = 
     const cloneCb = clone.querySelector('.audit-section-has-scenarios');
     if (data.scenarios && cloneCb && !cloneCb.checked) {
       cloneCb.checked = true;
-      cloneCb.dispatchEvent(new Event('change'));
+      auditUndoReplaying = true; // setting up the copy is not a change to undo
+      try { cloneCb.dispatchEvent(new Event('change')); } finally { auditUndoReplaying = false; }
     }
     insertDuplicateAfter(wrap, clone);
     renumberAuditSections();
@@ -4259,6 +4494,9 @@ function loadAuditIntoEditor(auditData) {
 
   const container = document.getElementById('auditSectionsContainer');
   container.innerHTML = '';
+  auditTopUndoStack = [];
+  refreshAuditUndoButton(null);
+  setupAuditUndoTracking();
   (auditData.sections || []).forEach((sec, i) =>
     container.appendChild(buildAuditSectionBlock(sec, i, { collapsed: true }))
   );
@@ -4273,7 +4511,7 @@ function setAuditSectionLocked(sectionId, locked) {
   if (!content) return;
   content.querySelectorAll('input, textarea, select, button').forEach(el => {
     if (el.closest('.editor-section-sticky-actions')) return;
-    if (el.classList.contains('audit-section-accordion-toggle')) return; // always allow open/close
+    if (el.classList.contains('audit-section-accordion-toggle') || el.classList.contains('audit-scenario-accordion-toggle')) return; // always allow open/close
     el.disabled = locked;
   });
   content.querySelectorAll('[contenteditable]').forEach(el => {
@@ -4334,7 +4572,7 @@ function setAuditEditorEnabled(enabled) {
     el.setAttribute('contenteditable', enabled ? 'true' : 'false');
     el.querySelectorAll && el.closest('.audit-row-block')?.querySelectorAll('.format-btn').forEach(btn => { btn.disabled = !enabled; });
   });
-  document.querySelectorAll('.audit-remove-section-btn, .audit-add-row-btn, .audit-remove-row-btn, .audit-add-scenario-btn, .audit-remove-scenario-btn, .audit-duplicate-btn, .audit-drag-handle').forEach((btn) => {
+  document.querySelectorAll('.audit-remove-section-btn, .audit-add-row-btn, .audit-remove-row-btn, .audit-add-scenario-btn, .audit-remove-scenario-btn, .audit-duplicate-btn, .audit-drag-handle, .audit-undo-btn').forEach((btn) => {
     btn.disabled = !enabled;
   });
 }
@@ -4439,10 +4677,15 @@ function wireAuditSectionButtons() {
     addSecBtn.dataset.addSectionBound = 'true';
     addSecBtn.addEventListener('click', () => {
       const container = document.getElementById('auditSectionsContainer');
-      const idx = container.querySelectorAll('.audit-section-block').length;
-      container.appendChild(buildAuditSectionBlock({}, idx));
-      scheduleAuditAutoSave();
+      const idx = container.querySelectorAll(':scope > .audit-section-block').length;
+      addAuditItem(container, buildAuditSectionBlock({}, idx));
     });
+    // Undo for adding, duplicating and removing whole sections
+    const topUndo = buildAuditUndoButton(null);
+    topUndo.id = 'auditSectionsUndoBtn';
+    topUndo.classList.add('audit-sections-undo-btn');
+    addSecBtn.after(topUndo);
+    refreshAuditUndoButton(null);
   }
 }
 
