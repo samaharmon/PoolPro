@@ -3673,6 +3673,15 @@ function buildPublishedAuditSnapshot(data = {}) {
   };
 }
 
+// Order-independent comparison (Firestore doesn't keep map key order)
+function stableAuditJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableAuditJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stableAuditJson(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
 async function saveAuditDoc(auditIdOrNull, data) {
   if (auditIdOrNull) {
     await setDoc(doc(db, 'audits', auditIdOrNull), data, { merge: true });
@@ -4155,6 +4164,11 @@ function setAuditEditorEnabled(enabled) {
 }
 
 async function saveAuditEditor(publish = false, { silent = false } = {}) {
+  // A manual save/publish covers any pending auto-save
+  if (!silent && auditAutoSaveTimer) {
+    clearTimeout(auditAutoSaveTimer);
+    auditAutoSaveTimer = null;
+  }
   const data = readAuditEditorToObject();
   if (!data.title) {
     showMessage('Audit title is required.', 'warning');
@@ -4172,8 +4186,10 @@ async function saveAuditEditor(publish = false, { silent = false } = {}) {
       // Older audits have no separate published copy yet, so preserve what's live now before overwriting.
       const existing = await getDoc(doc(db, 'audits', currentAuditId));
       const stored = existing.exists() ? existing.data() : null;
-      if (stored && !stored.publishedVersion) payload.publishedVersion = buildPublishedAuditSnapshot(stored);
-      payload.hasUnpublishedChanges = true;
+      const live = stored?.publishedVersion || (stored ? buildPublishedAuditSnapshot(stored) : null);
+      if (stored && !stored.publishedVersion) payload.publishedVersion = live;
+      payload.hasUnpublishedChanges = !live ||
+        stableAuditJson(buildPublishedAuditSnapshot(data)) !== stableAuditJson(buildPublishedAuditSnapshot(live));
     }
     const id = await saveAuditDoc(currentAuditId || null, payload);
     currentAuditId = id;
