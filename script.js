@@ -316,6 +316,32 @@ function updateDropdownMenuBounds(menu) {
   menu.style.setProperty('--poolpro-dropdown-max-height', `${maxHeight}px`);
 }
 
+// Shadows at the top/bottom of the menu show when there is more to scroll to
+function updateDropdownScrollShadows(menu) {
+  if (!menu) return;
+  const canScroll = menu.scrollHeight > menu.clientHeight + 2;
+  menu.classList.toggle('can-scroll-up', canScroll && menu.scrollTop > 2);
+  menu.classList.toggle('can-scroll-down', canScroll && menu.scrollTop + menu.clientHeight < menu.scrollHeight - 2);
+}
+
+function bindDropdownScrollShadows(menu) {
+  if (!menu || menu.dataset.scrollShadowBound === 'true') return;
+  menu.dataset.scrollShadowBound = 'true';
+  const refresh = () => updateDropdownScrollShadows(menu);
+  menu.addEventListener('scroll', refresh, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(refresh).observe(menu);
+  // Opening/closing and folding sections change what fits
+  new MutationObserver(() => requestAnimationFrame(refresh)).observe(menu, { attributes: true, attributeFilter: ['class', 'style'], childList: true });
+  refresh();
+}
+
+function bindAllDropdownScrollShadows() {
+  document.querySelectorAll('.dropdown-menu').forEach(bindDropdownScrollShadows);
+}
+bindAllDropdownScrollShadows();
+document.addEventListener('DOMContentLoaded', bindAllDropdownScrollShadows);
+window.addEventListener('resize', () => document.querySelectorAll('.dropdown-menu').forEach(updateDropdownScrollShadows), { passive: true });
+
 window.toggleMenu = function (btn) {
   const container = btn.closest('.menu-container');
   if (!container) return;
@@ -977,6 +1003,12 @@ async function deleteLinkedLifeguardAccessForEmployee(employee) {
   await Promise.all(
     linkedAccounts.map((account) => deleteDoc(doc(db, 'lifeguardAccounts', account.username)))
   );
+  // Keep the in-memory list (and the Unverified Account Attempts table) in step with Firestore
+  const deletedUsernames = new Set(linkedAccounts.map((account) => normalizeIdentityKey(account.username)).filter(Boolean));
+  if (deletedUsernames.size) {
+    lifeguardAccountsData = lifeguardAccountsData.filter((account) => !deletedUsernames.has(normalizeIdentityKey(account.username || account.id || '')));
+    if (document.getElementById('unverifiedAccountsTableBody')) renderUnverifiedAccountsTable();
+  }
   return { authDeleteError, linkedAccounts };
 }
 

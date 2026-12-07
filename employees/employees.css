@@ -1059,3 +1059,37 @@ body.dark-mode .emp-set-cell {
 #empPageContent .emp-tab-panel {
   padding-top: 15px;
 }
+
+/* ================================================================
+   Dropdown (expand/collapse) arrows: one look across the site,
+   matching the pink-ish triangles in the Settings modal
+   ================================================================ */
+.settings-section-caret,
+body.dark-mode .settings-section-caret,
+.emp-metrics-arrow,
+.scheduled-section .emp-metrics-arrow,
+.duties-manager-caret,
+.roles-table-caret,
+.supply-expand-btn,
+.roles-permissions-expand span,
+.dropdown-group-arrow {
+  color: #f0c9b6 !important;
+}
+
+.emp-metrics-arrow,
+.scheduled-section .emp-metrics-arrow {
+  width: auto;
+  min-width: 18px;
+  font-size: 1.5em;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.supply-expand-btn {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.roles-table-caret {
+  font-size: 1.3rem;
+}

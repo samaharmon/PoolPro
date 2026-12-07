@@ -1090,7 +1090,7 @@ function buildScheduleTableSection(sessions, isAdmin, el = null) {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'emp-metrics-toggle';
-    toggle.innerHTML = `<span class="emp-metrics-arrow">&gt;</span><span>${MONTH_LABELS[mIdx]}</span>`;
+    toggle.innerHTML = `<span class="emp-metrics-arrow">▸</span><span>${MONTH_LABELS[mIdx]}</span>`;
     section.appendChild(toggle);
 
     const contentWrap = document.createElement('div');
@@ -1098,7 +1098,7 @@ function buildScheduleTableSection(sessions, isAdmin, el = null) {
     const stateMap = isAdmin ? adminScheduleOpenState : publicScheduleOpenState;
     if (stateMap[mKey]) {
       contentWrap.classList.remove('hidden');
-      toggle.querySelector('.emp-metrics-arrow').textContent = 'v';
+      toggle.querySelector('.emp-metrics-arrow').textContent = '▾';
     }
 
     const monthEditable = !!adminScheduleEditState[mKey];
@@ -1230,7 +1230,7 @@ function buildScheduleTableSection(sessions, isAdmin, el = null) {
       contentWrap.classList.toggle('hidden');
       const open = !contentWrap.classList.contains('hidden');
       stateMap[mKey] = open;
-      toggle.querySelector('.emp-metrics-arrow').textContent = open ? 'v' : '>';
+      toggle.querySelector('.emp-metrics-arrow').textContent = open ? '▾' : '▸';
       if (open && isAdmin) {
         requestAnimationFrame(() => {
           tableShell.style.setProperty('--training-header-height', `${thead.offsetHeight || 44}px`);
