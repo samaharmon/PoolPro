@@ -278,6 +278,7 @@ async function loadPublishedAudits() {
         title: a.title || a.id,
         rescuerLabel: 'Employee',
         passPercent: typeof a.passScore === 'number' ? a.passScore : 80,
+        instructions: a.instructions || '',
         sections: Array.isArray(a.sections) ? a.sections : [],
       };
       firestoreRubrics.push(rubric);
@@ -359,6 +360,21 @@ function renderRubric(rubric) {
   titleRow.appendChild(titleEl);
   titleRow.appendChild(fields);
   form.appendChild(titleRow);
+
+  // --- Instructions (from the Site Editor), shown above the first section ---
+  const instructions = buildFormattedText(rubric.instructions || '');
+  if ((instructions.textContent || '').trim()) {
+    const instructionsBox = document.createElement('section');
+    instructionsBox.className = 'test-instructions';
+    const heading = document.createElement('h3');
+    heading.className = 'test-instructions-title';
+    heading.textContent = 'Instructions';
+    const body = document.createElement('div');
+    body.className = 'test-instructions-body';
+    body.appendChild(instructions);
+    instructionsBox.append(heading, body);
+    form.appendChild(instructionsBox);
+  }
 
   // --- Sections ---
   const hasScenarios = rubric.sections.some(s => s.scenarios);
@@ -610,6 +626,9 @@ function buildRow(row, scenarioIdx) {
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.className = 'test-cb';
+    // Numbered so the auditor can keep their place across multi-point rows
+    cb.dataset.num = String(i + 1);
+    cb.setAttribute('aria-label', `Point ${i + 1} of ${row.points}`);
     if (row.autoFail) cb.dataset.autofail = 'true';
     tdChecks.appendChild(cb);
   }

@@ -3682,54 +3682,103 @@ function readAuditEditorToObject() {
 
   const sections = [];
   document.querySelectorAll('#auditSectionsContainer .audit-section-block').forEach((secBlock) => {
-    const secTitle = secBlock.querySelector('.audit-section-title')?.value.trim() || '';
-    const subheading = secBlock.querySelector('.audit-section-subheading')?.value.trim() || 'Requirements and Questions';
-    const hasScenarios = secBlock.querySelector('.audit-section-has-scenarios')?.checked || false;
-
-    const section = {
-      title: secTitle,
-      subheading,
-      checkboxHeader: 'Correctly Demonstrated (✓)',
-    };
-
-    if (hasScenarios) {
-      section.scenarios = [];
-      secBlock.querySelectorAll('.audit-scenario-block').forEach((scenBlock) => {
-        const label = scenBlock.querySelector('.audit-scenario-label')?.value.trim() || '';
-        const passScore = parseInt(scenBlock.querySelector('.audit-scenario-pass-score')?.value, 10) || 0;
-        const rows = readRowsFromContainer(scenBlock.querySelector('.audit-rows-container'));
-        const maxScore = rows.reduce((s, r) => s + (r.points || 1), 0);
-        section.scenarios.push({ label, passScore, maxScore, rows });
-      });
-    } else {
-      section.rows = readRowsFromContainer(secBlock.querySelector('.audit-rows-container'));
-    }
-
-    sections.push(section);
+    sections.push(readSectionFromBlock(secBlock));
   });
 
   const notesEl = document.getElementById('auditEditorNotes');
   const notes = notesEl ? sanitizeRuleMarkup(notesEl.innerHTML.trim()) : '';
+  const instructionsEl = document.getElementById('auditEditorInstructions');
+  const instructions = instructionsEl ? sanitizeRuleMarkup(instructionsEl.innerHTML.trim()) : '';
 
-  const data = { title, sections, passScore: passPercent, notes };
+  const data = { title, instructions, sections, passScore: passPercent, notes };
   return data;
+}
+
+function readSectionFromBlock(secBlock) {
+  const secTitle = secBlock.querySelector('.audit-section-title')?.value.trim() || '';
+  const subheading = secBlock.querySelector('.audit-section-subheading')?.value.trim() || 'Requirements and Questions';
+  const hasScenarios = secBlock.querySelector('.audit-section-has-scenarios')?.checked || false;
+
+  const section = {
+    title: secTitle,
+    subheading,
+    checkboxHeader: 'Correctly Demonstrated (✓)',
+  };
+
+  if (hasScenarios) {
+    section.scenarios = [];
+    secBlock.querySelectorAll('.audit-scenario-block').forEach((scenBlock) => {
+      section.scenarios.push(readScenarioFromBlock(scenBlock));
+    });
+  } else {
+    section.rows = readRowsFromContainer(secBlock.querySelector('.audit-rows-container'));
+  }
+  return section;
+}
+
+function readScenarioFromBlock(scenBlock) {
+  const label = scenBlock.querySelector('.audit-scenario-label')?.value.trim() || '';
+  const passScore = parseInt(scenBlock.querySelector('.audit-scenario-pass-score')?.value, 10) || 0;
+  const rows = readRowsFromContainer(scenBlock.querySelector('.audit-rows-container'));
+  const maxScore = rows.reduce((s, r) => s + (r.points || 1), 0);
+  return { label, passScore, maxScore, rows };
+}
+
+function readRowFromBlock(rowBlock) {
+  const textEl = rowBlock.querySelector('.audit-row-text');
+  const text = textEl
+    ? (textEl.getAttribute('contenteditable') !== null ? textEl.innerHTML.trim() : textEl.value.trim())
+    : '';
+  const points = parseInt(rowBlock.querySelector('.audit-row-points')?.value, 10) || 1;
+  const autoFail = rowBlock.querySelector('.audit-row-autofail')?.checked || false;
+  const row = { text, points };
+  if (autoFail) row.autoFail = true;
+  return row;
 }
 
 function readRowsFromContainer(container) {
   if (!container) return [];
-  const rows = [];
-  container.querySelectorAll('.audit-row-block').forEach((rowBlock) => {
-    const textEl = rowBlock.querySelector('.audit-row-text');
-    const text = textEl
-      ? (textEl.getAttribute('contenteditable') !== null ? textEl.innerHTML.trim() : textEl.value.trim())
-      : '';
-    const points = parseInt(rowBlock.querySelector('.audit-row-points')?.value, 10) || 1;
-    const autoFail = rowBlock.querySelector('.audit-row-autofail')?.checked || false;
-    const row = { text, points };
-    if (autoFail) row.autoFail = true;
-    rows.push(row);
+  // :scope > keeps a section's rows separate from rows nested inside its scenarios
+  return Array.from(container.querySelectorAll(':scope > .audit-row-block')).map(readRowFromBlock);
+}
+
+// --- Duplicate helpers ------------------------------------------------------
+
+function withCopySuffix(label) {
+  const text = String(label || '').trim();
+  return text ? `${text} (Copy)` : '';
+}
+
+function renumberAuditSections() {
+  document.querySelectorAll('#auditSectionsContainer > .audit-section-block').forEach((block, i) => {
+    block.dataset.sectionIdx = i;
+    const num = block.querySelector('.audit-section-num');
+    if (num) num.textContent = `Section ${i + 1}`;
   });
-  return rows;
+}
+
+function renumberAuditScenarios(scenariosWrap) {
+  if (!scenariosWrap) return;
+  scenariosWrap.querySelectorAll(':scope > .audit-scenario-block').forEach((block, i) => {
+    block.dataset.scenarioIdx = i;
+    const num = block.querySelector('.audit-scenario-label-text');
+    if (num) num.textContent = `Scenario ${i + 1}`;
+  });
+}
+
+function insertDuplicateAfter(original, clone) {
+  original.after(clone);
+  clone.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  scheduleAuditAutoSave();
+}
+
+function buildAuditDuplicateButton(className, label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `audit-duplicate-btn ${className} editAndSave`;
+  btn.textContent = label;
+  btn.title = label;
+  return btn;
 }
 
 function buildAuditRowFormattingToolbar(editorEl) {
@@ -3791,14 +3840,21 @@ function buildAuditRowBlock(rowData = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'audit-row-block';
 
-  // X button — absolute top-right
+  // Duplicate + X buttons — top-right corner
+  const actions = document.createElement('div');
+  actions.className = 'audit-item-actions';
+  const duplicateBtn = buildAuditDuplicateButton('audit-duplicate-row-btn', 'Duplicate Requirement');
+  duplicateBtn.addEventListener('click', () => {
+    insertDuplicateAfter(wrap, buildAuditRowBlock(readRowFromBlock(wrap)));
+  });
   const removeBtn = document.createElement('button');
   removeBtn.type = 'button';
   removeBtn.className = 'audit-remove-row-btn editAndSave';
   removeBtn.title = 'Remove requirement';
   removeBtn.textContent = '×';
   removeBtn.addEventListener('click', () => wrap.remove());
-  wrap.appendChild(removeBtn);
+  actions.append(duplicateBtn, removeBtn);
+  wrap.appendChild(actions);
 
   // Requirement label (number via CSS counter)
   const reqLabel = document.createElement('span');
@@ -3852,13 +3908,24 @@ function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
   wrap.className = 'audit-scenario-block';
   wrap.dataset.scenarioIdx = scenarioIdx;
 
-  // X button — absolute top-right
+  // Duplicate + X buttons — top-right corner
+  const actions = document.createElement('div');
+  actions.className = 'audit-item-actions';
+  const duplicateBtn = buildAuditDuplicateButton('audit-duplicate-scenario-btn', 'Duplicate Scenario');
+  duplicateBtn.addEventListener('click', () => {
+    const data = readScenarioFromBlock(wrap);
+    data.label = withCopySuffix(data.label);
+    const scenariosWrap = wrap.parentElement;
+    insertDuplicateAfter(wrap, buildAuditScenarioBlock(data, 0));
+    renumberAuditScenarios(scenariosWrap);
+  });
   const removeBtn = document.createElement('button');
   removeBtn.type = 'button';
   removeBtn.className = 'audit-remove-scenario-btn editAndSave';
   removeBtn.title = 'Remove scenario';
   removeBtn.textContent = '×';
-  wrap.appendChild(removeBtn);
+  actions.append(duplicateBtn, removeBtn);
+  wrap.appendChild(actions);
 
   const header = document.createElement('div');
   header.className = 'audit-scenario-header';
@@ -3883,7 +3950,11 @@ function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
   addRowBtn.addEventListener('click', () => rowsContainer.appendChild(buildAuditRowBlock()));
   wrap.appendChild(addRowBtn);
 
-  removeBtn.addEventListener('click', () => wrap.remove());
+  removeBtn.addEventListener('click', () => {
+    const scenariosWrap = wrap.parentElement;
+    wrap.remove();
+    renumberAuditScenarios(scenariosWrap);
+  });
   return wrap;
 }
 
@@ -3897,6 +3968,7 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0) {
   wrap.innerHTML = `
     <div class="audit-section-header">
       <span class="audit-section-num">Section ${sectionIdx + 1}</span>
+      <button type="button" class="audit-duplicate-btn audit-duplicate-section-btn editAndSave">Duplicate Section</button>
       <button type="button" class="audit-remove-section-btn editAndSave">× Remove Section</button>
     </div>
     <div class="form-group">
@@ -3962,7 +4034,23 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0) {
 
   renderRowsArea();
 
-  wrap.querySelector('.audit-remove-section-btn').addEventListener('click', () => wrap.remove());
+  wrap.querySelector('.audit-remove-section-btn').addEventListener('click', () => {
+    wrap.remove();
+    renumberAuditSections();
+  });
+  wrap.querySelector('.audit-duplicate-section-btn').addEventListener('click', () => {
+    const data = readSectionFromBlock(wrap);
+    data.title = withCopySuffix(data.title);
+    const clone = buildAuditSectionBlock(data, 0);
+    // Keep "Multiple scenarios?" ticked even when the section has no scenarios yet
+    const cloneCb = clone.querySelector('.audit-section-has-scenarios');
+    if (data.scenarios && cloneCb && !cloneCb.checked) {
+      cloneCb.checked = true;
+      cloneCb.dispatchEvent(new Event('change'));
+    }
+    insertDuplicateAfter(wrap, clone);
+    renumberAuditSections();
+  });
   return wrap;
 }
 
@@ -3972,6 +4060,8 @@ function loadAuditIntoEditor(auditData) {
   setupAuditNotesEditor();
   const notesEl = document.getElementById('auditEditorNotes');
   if (notesEl) notesEl.innerHTML = sanitizeRuleMarkup(auditData.notes || '');
+  const instructionsEl = document.getElementById('auditEditorInstructions');
+  if (instructionsEl) instructionsEl.innerHTML = sanitizeRuleMarkup(auditData.instructions || '');
 
   const container = document.getElementById('auditSectionsContainer');
   container.innerHTML = '';
@@ -3998,15 +4088,19 @@ function setAuditSectionLocked(sectionId, locked) {
 
 const AUDIT_SECTION_IDS = ['auditGeneralInfoSection', 'auditFormatSection', 'auditScoringSection', 'auditNotesSection'];
 
-// Notes box: same B / I / U toolbar as the audit requirement fields, styled like Training Setup's Notes.
+// Instructions + Notes boxes: same B / I / U toolbar as the audit requirement fields,
+// styled like Training Setup's Notes.
 function setupAuditNotesEditor() {
-  const notesEl = document.getElementById('auditEditorNotes');
-  const slot = document.getElementById('auditNotesToolbarSlot');
-  if (!notesEl || !slot || slot.dataset.ready === 'true') return;
-  slot.dataset.ready = 'true';
-  const toolbar = buildAuditRowFormattingToolbar(notesEl);
-  toolbar.classList.add('audit-notes-toolbar');
-  slot.replaceWith(toolbar);
+  [['auditEditorNotes', 'auditNotesToolbarSlot'],
+   ['auditEditorInstructions', 'auditInstructionsToolbarSlot']].forEach(([editorId, slotId]) => {
+    const editorEl = document.getElementById(editorId);
+    const slot = document.getElementById(slotId);
+    if (!editorEl || !slot || slot.dataset.ready === 'true') return;
+    slot.dataset.ready = 'true';
+    const toolbar = buildAuditRowFormattingToolbar(editorEl);
+    toolbar.classList.add('audit-notes-toolbar');
+    slot.replaceWith(toolbar);
+  });
 }
 
 function lockAllAuditSections() {
@@ -4045,12 +4139,12 @@ function setAuditEditorEnabled(enabled) {
     el.setAttribute('contenteditable', enabled ? 'true' : 'false');
     el.querySelectorAll && el.closest('.audit-row-block')?.querySelectorAll('.format-btn').forEach(btn => { btn.disabled = !enabled; });
   });
-  document.querySelectorAll('.audit-remove-section-btn, .audit-add-row-btn, .audit-remove-row-btn, .audit-add-scenario-btn, .audit-remove-scenario-btn').forEach((btn) => {
+  document.querySelectorAll('.audit-remove-section-btn, .audit-add-row-btn, .audit-remove-row-btn, .audit-add-scenario-btn, .audit-remove-scenario-btn, .audit-duplicate-btn').forEach((btn) => {
     btn.disabled = !enabled;
   });
 }
 
-async function saveAuditEditor(publish = false) {
+async function saveAuditEditor(publish = false, { silent = false } = {}) {
   const data = readAuditEditorToObject();
   if (!data.title) {
     showMessage('Audit title is required.', 'warning');
@@ -4063,7 +4157,8 @@ async function saveAuditEditor(publish = false) {
     currentAuditId = id;
     if (publish) currentAuditPublished = true;
     document.getElementById('auditCurrentTitle').textContent = data.title;
-    showMessage(publish ? 'Audit published.' : 'Draft saved.', 'success');
+    // Auto-saves stay quiet; only manual saves / publishes show the green message.
+    if (!silent) showMessage(publish ? 'Audit published.' : 'Draft saved.', 'success');
     await populateAuditSelect();
     const auditSelect = document.getElementById('auditSelect');
     if (auditSelect && id) auditSelect.value = id;
@@ -4258,7 +4353,7 @@ function setupAuditModeButtons() {
 
   // Set up accordion-style sections with wrapSectionAccordion
   ['auditGeneralInfoSection', 'auditFormatSection', 'auditScoringSection', 'auditNotesSection'].forEach((id, i) => {
-    const titles = ['General Information', 'Format and Content', 'Scoring', 'Notes'];
+    const titles = ['General Information', 'Structure and Content', 'Scoring', 'Notes'];
     wrapSectionAccordion(document.getElementById(id), titles[i]);
   });
 }
@@ -4269,7 +4364,7 @@ function scheduleAuditAutoSave() {
     if (!currentAuditMode) return;
     const title = document.getElementById('auditEditorTitle')?.value.trim();
     if (!title) return;
-    await saveAuditEditor();
+    await saveAuditEditor(false, { silent: true });
   }, 10000);
 }
 

@@ -1577,6 +1577,18 @@
                             <label for="auditEditorTitle">Audit Rubric Title</label>
                             <input type="text" id="auditEditorTitle" class="adjustment-feedback" placeholder="e.g. Drop Test Rubric" disabled>
                         </div>
+                        <div class="form-group audit-instructions-group">
+                            <label for="auditEditorInstructions">Instructions</label>
+                            <div id="auditInstructionsToolbarSlot"></div>
+                            <div
+                                id="auditEditorInstructions"
+                                class="audit-notes-editor"
+                                contenteditable="false"
+                                role="textbox"
+                                aria-multiline="true"
+                                aria-label="Audit instructions"
+                            ></div>
+                        </div>
                     </div>
                     <div class="form-row metadata-actions-row" style="gap: 10px; margin-top: 10px;">
                         <div class="rule-buttons audit-rule-buttons">
@@ -1586,7 +1598,7 @@
                     </div>
                 </div>
 
-                <!-- Section 2: Format and Content -->
+                <!-- Section 2: Structure and Content -->
                 <div class="section" id="auditFormatSection">
                     <div class="audit-format-content">
                         <div id="auditSectionsContainer">

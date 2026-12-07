@@ -2184,7 +2184,9 @@ body.dark-mode .audit-scenarios-descriptor {
 }
 
 #auditEditorNotes,
-body.dark-mode #auditEditorNotes {
+body.dark-mode #auditEditorNotes,
+#auditEditorInstructions,
+body.dark-mode #auditEditorInstructions {
   width: 100%;
   min-height: 84px;
   padding: 8px;
@@ -2208,6 +2210,97 @@ body.dark-mode #auditEditorNotes {
   color: #777;
 }
 
-#auditEditorNotes[contenteditable="false"] {
+#auditEditorInstructions:empty::before {
+  content: "Add instructions...";
+  color: #777;
+}
+
+#auditEditorNotes[contenteditable="false"],
+#auditEditorInstructions[contenteditable="false"] {
   cursor: not-allowed;
+}
+
+/* Instructions box sits under the Audit Rubric Title in General Information */
+.audit-instructions-group {
+  margin-top: 14px;
+}
+
+/* ================================================================
+   Duplicate buttons — same shape as "Remove Section", green outline
+   ================================================================ */
+.audit-duplicate-btn {
+  background: transparent;
+  border: 1px solid #2e9e48;
+  color: #2e9e48;
+  font-size: 12px;
+  padding: 2px 8px;
+  line-height: 18px;
+  cursor: pointer;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+/* Dark mode: white text like "Remove Section" (the site forces white button text there) */
+body.dark-mode .audit-duplicate-btn {
+  color: #fff;
+}
+
+.audit-duplicate-btn:not(:disabled):hover {
+  background: #2e9e48;
+  color: #fff;
+}
+
+.audit-duplicate-btn:not(:disabled):active {
+  background-color: #237a37 !important;
+}
+
+.audit-duplicate-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Duplicate + X sit together in the top-right corner of scenarios and requirements */
+.audit-item-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
+}
+
+.audit-item-actions .audit-duplicate-btn {
+  margin-top: 3px;
+}
+
+.audit-item-actions .audit-remove-row-btn,
+.audit-item-actions .audit-remove-scenario-btn {
+  position: static;
+}
+
+/* No shadow behind a requirement's X delete button */
+.audit-remove-row-btn,
+.audit-remove-row-btn:active {
+  box-shadow: none !important;
+}
+
+/* Keep long titles clear of the corner buttons */
+.audit-req-num-label,
+.audit-scenario-header {
+  padding-right: 190px;
+}
+
+@media (max-width: 600px) {
+  .audit-req-num-label,
+  .audit-scenario-header {
+    padding-right: 0;
+  }
+  .audit-row-block,
+  .audit-scenario-block {
+    padding-top: 36px;
+  }
+  .audit-section-header {
+    flex-wrap: wrap;
+  }
 }

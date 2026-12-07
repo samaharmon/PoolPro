@@ -895,3 +895,53 @@ body.dark-mode .test-rubric-note {
     width: 100%;
   }
 }
+
+/* Numbered checkboxes: a white count inside each empty box (✓ replaces it once checked) */
+.test-cb:not(:checked)::after {
+  content: attr(data-num);
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* Light mode boxes are white, so give them a dark fill to keep the white number readable */
+body:not(.dark-mode) .test-cb:not(:checked) {
+  background-color: #555;
+}
+
+/* Instructions panel at the top of an audit */
+.test-instructions {
+  margin: 0 0 20px;
+  border: 1px solid #444;
+}
+
+.test-instructions-title {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--poolpro-accent-gradient, linear-gradient(90deg, #69140e, #202834));
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.test-instructions-body {
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #333;
+  background: #f4f4f4;
+  overflow-wrap: anywhere;
+}
+
+body.dark-mode .test-instructions-body {
+  color: #eee;
+  background: #2e2e2e;
+}
