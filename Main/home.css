@@ -100,11 +100,26 @@ body.page-exiting .home-header {
 }
 
 .home-main {
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 20px 20px;
+  padding: 12px 20px 0;
+}
+
+/* Logo + title + buttons as one group, centered vertically so the space above the logo
+   equals the space below the last button. */
+.home-center {
+  flex: 1 0 auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top, 0px)) 0 max(24px, env(safe-area-inset-bottom, 0px));
+}
+
+.home-center .home-header {
+  padding-top: 0;
 }
 
 .home-menu {
