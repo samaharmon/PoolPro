@@ -503,7 +503,7 @@ function getPoolName(pool) {
 function renderSelectOptions(selectEl, pools) {
   if (!selectEl) return;
   const previous = selectEl.value;
-  selectEl.innerHTML = '<option value="">Select an existing pool...</option>';
+  selectEl.innerHTML = '<option value="">Choose an existing facility to edit</option>';
 
   // Group pools by market (matching chem.html Pool Location style)
   const marketMap = {};
@@ -4625,7 +4625,7 @@ async function saveAuditEditor(publish = false, { silent = false } = {}) {
 async function populateAuditSelect() {
   const select = document.getElementById('auditSelect');
   if (!select) return;
-  select.innerHTML = '<option value="">Select an audit...</option>';
+  select.innerHTML = '<option value="">Choose an existing audit to edit</option>';
   try {
     const audits = await getAudits();
     audits.forEach((a) => {

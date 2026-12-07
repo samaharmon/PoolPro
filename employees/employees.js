@@ -96,7 +96,7 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   await user.reload().catch(() => {});
-  if (!auth.currentUser?.emailVerified) {
+  if (!(await isEmailVerificationAccepted())) {
     await signOut(auth).catch(() => {});
     showAuthGate();
     const errEl = document.getElementById('empAuthError');
@@ -113,6 +113,20 @@ onAuthStateChanged(auth, async (user) => {
     init();
   }
 });
+
+// A verified email, or a supervisor's manual verification (same rule as the home page; see script.js)
+async function isEmailVerificationAccepted() {
+  if (auth.currentUser?.emailVerified) return true;
+  for (let i = 0; i < 50 && typeof window.poolProIsEmailVerificationAccepted !== 'function'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  try {
+    return !!(await window.poolProIsEmailVerificationAccepted?.(auth.currentUser));
+  } catch (err) {
+    console.warn('[Employees] Could not check manual verification:', err);
+    return false;
+  }
+}
 
 function showPage() {
   document.getElementById('authGate').classList.add('hidden');
@@ -134,7 +148,7 @@ document.getElementById('empAuthLoginBtn')?.addEventListener('click', async () =
   try {
     await signInWithEmailAndPassword(auth, email, password);
     await auth.currentUser?.reload();
-    if (!auth.currentUser?.emailVerified) {
+    if (!(await isEmailVerificationAccepted())) {
       await sendEmailVerification(auth.currentUser, {
         url: window.location.href,
         handleCodeInApp: false,

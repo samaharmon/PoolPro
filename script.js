@@ -1554,6 +1554,15 @@ async function findLifeguardAccountForLogin(loginValue) {
   }) || null;
 }
 
+// Same rule as the home page: a verified email, or a supervisor's manual verification of the account
+async function isEmailVerificationAccepted(user = auth.currentUser) {
+  if (!user) return false;
+  if (user.emailVerified) return true;
+  const account = await findLifeguardAccountForLogin(user.email).catch(() => null);
+  return !!account && normalizeLifeguardAccountRecord(account, account.username || '').emailVerificationOverride === true;
+}
+window.poolProIsEmailVerificationAccepted = isEmailVerificationAccepted;
+
 function findEmployeeForLifeguardAccount(account = {}) {
   const normalizedAccount = normalizeLifeguardAccountRecord(account, account.username || '');
   const accountKeys = new Set(getLifeguardAccountIdentityKeys(normalizedAccount).map(normalizeIdentityKey));
@@ -3091,6 +3100,87 @@ function maybeShowImportantUpdatesNotice() {
   document.body.appendChild(overlay);
 }
 
+// Supervisor menu layout: "Supervisor Tools" first (with extra copies of a few everyday pages),
+// then a folded "Employee Tools" section holding every normal link, then Logout.
+// Everyone else keeps the original order.
+const SUPERVISOR_MENU_COPIES = ['operational-status', 'resources', 'todo-list'];
+
+function arrangeSupervisorMenuLayout(menu, sup) {
+  if (!menu) return;
+  if (!menu._poolProOriginalOrder) {
+    menu._poolProOriginalOrder = Array.from(menu.children).filter((el) => !el.matches('.supervisor-copy, .dropdown-group-toggle'));
+  }
+  // Links injected after the first run join the original order in their current position
+  Array.from(menu.children).forEach((el) => {
+    if (el.matches('.supervisor-copy, .dropdown-group-toggle') || menu._poolProOriginalOrder.includes(el)) return;
+    const prevOriginal = el.previousElementSibling;
+    const idx = menu._poolProOriginalOrder.indexOf(prevOriginal);
+    menu._poolProOriginalOrder.splice(idx >= 0 ? idx + 1 : menu._poolProOriginalOrder.length, 0, el);
+  });
+  const original = menu._poolProOriginalOrder.filter((el) => el.parentElement === menu);
+
+  if (!sup) {
+    menu.querySelectorAll('.supervisor-copy, .dropdown-group-toggle').forEach((el) => el.remove());
+    original.forEach((el) => { el.classList.remove('employee-tool'); menu.appendChild(el); });
+    menu.classList.remove('supervisor-layout', 'employee-tools-collapsed');
+    return;
+  }
+
+  const logout = original.filter((el) => el.matches('.logout'));
+  const supervisorItems = original.filter((el) => el.matches('.supervisor-only'));
+  const employeeItems = original.filter((el) => !el.matches('.supervisor-only, .logout'));
+
+  // Copies of System Maintenance Log, Resources and To Do List for the Supervisor Tools section
+  const copies = SUPERVISOR_MENU_COPIES.map((nav) => {
+    const source = employeeItems.find((el) => el.dataset.nav === nav);
+    if (!source) return null;
+    let copy = menu.querySelector(`.supervisor-copy[data-nav-copy="${nav}"]`);
+    if (!copy) {
+      copy = source.cloneNode(true);
+      delete copy.dataset.nav;
+      copy.dataset.navCopy = nav;
+      copy.classList.remove('lifeguard-only', 'attendant-only', 'attendant-supervisor-only');
+      copy.classList.add('supervisor-only', 'supervisor-copy');
+    }
+    copy.style.display = source.style.display;
+    return copy;
+  }).filter(Boolean);
+
+  let toggle = menu.querySelector('.dropdown-group-toggle');
+  if (!toggle) {
+    toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'dropdown-group-toggle';
+    toggle.innerHTML = '<span class="dropdown-group-label">Employee Tools</span><span class="dropdown-group-arrow" aria-hidden="true">▾</span>';
+    toggle.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const collapsed = menu.classList.toggle('employee-tools-collapsed');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      requestAnimationFrame(() => updateDropdownMenuBounds(menu));
+    });
+  }
+
+  // Settings stays last in Supervisor Tools; the copies go just before it
+  const settings = supervisorItems.filter((el) => el.dataset.nav === 'settings');
+  const otherSupervisor = supervisorItems.filter((el) => el.dataset.nav !== 'settings');
+  [...otherSupervisor, ...copies, ...settings, toggle, ...employeeItems, ...logout].forEach((el) => menu.appendChild(el));
+  employeeItems.forEach((el) => el.classList.add('employee-tool'));
+  menu.classList.add('supervisor-layout');
+  if (!menu.classList.contains('show')) menu.classList.add('employee-tools-collapsed');
+  toggle.setAttribute('aria-expanded', String(!menu.classList.contains('employee-tools-collapsed')));
+}
+
+// Each time a supervisor opens the menu, Employee Tools starts folded
+document.addEventListener('click', (event) => {
+  const btn = event.target.closest?.('.menu-btn');
+  if (!btn) return;
+  const menu = btn.closest('.menu-container')?.querySelector('.dropdown-menu') || document.getElementById('dropdownMenu');
+  if (!menu || menu.classList.contains('show') || !menu.classList.contains('supervisor-layout')) return;
+  menu.classList.add('employee-tools-collapsed');
+  menu.querySelector('.dropdown-group-toggle')?.setAttribute('aria-expanded', 'false');
+}, true);
+
 // Show/hide supervisor-only dropdown items based on login state.
 // Called on DOMContentLoaded and exported so training.js can re-call after login.
 window.setupDropdownVisibility = function () {
@@ -3126,6 +3216,7 @@ window.setupDropdownVisibility = function () {
   document.querySelectorAll('.attendant-supervisor-only').forEach((item) => {
     item.style.display = (attendant || sup) && hasPermission(item.dataset.nav === 'des-logbooks' ? 'desLogbooks' : 'settings') ? '' : 'none';
   });
+  document.querySelectorAll('.dropdown-menu').forEach((m) => arrangeSupervisorMenuLayout(m, sup));
   document.querySelectorAll('.dropdown-menu').forEach((m) => {
     m.classList.toggle('lifeguard-active', lifeguard);
     m.classList.toggle('attendant-active', attendant);

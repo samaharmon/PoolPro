@@ -8717,3 +8717,54 @@ body.dark-mode .filter-by-label,
 body.dark-mode .emp-global-filter-bar .filter-by-label {
   color: #fff !important;
 }
+
+/* Operations Dashboard: tabs sit 12px below the page title, like the Performance Dashboard
+   (cancels the container's 50px gap for this one pair) */
+#supervisorDashboard .container > .page-content-title + .emp-page-tabs {
+  margin-top: -50px;
+}
+
+/* ================================================================
+   Supervisor menu: "Employee Tools" fold-out section below Supervisor Tools
+   ================================================================ */
+.dropdown-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  margin: 0;
+  padding: 4px 15px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none !important;
+  background: var(--supervisor-tools-grey, #555);
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.dropdown-group-toggle:hover,
+.dropdown-group-toggle:focus-visible {
+  background: #666;
+}
+
+.dropdown-group-arrow {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.dropdown-menu:not(.employee-tools-collapsed) .dropdown-group-arrow {
+  transform: rotate(180deg);
+}
+
+.dropdown-menu.employee-tools-collapsed .employee-tool {
+  display: none !important;
+}
