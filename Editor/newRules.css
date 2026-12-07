@@ -2459,3 +2459,29 @@ body.audit-drag-active * {
     flex-basis: calc(100% - 40px);
   }
 }
+
+/* ================================================================
+   Section header buttons: "Duplicate Section" and "× Remove Section"
+   share one size, font and line height
+   ================================================================ */
+.audit-section-header .audit-duplicate-section-btn,
+.audit-section-header .audit-remove-section-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  min-width: 132px;
+  height: 26px;
+  margin: 0;
+  padding: 0 8px;
+  border-width: 1px;
+  border-style: solid;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: none !important;
+  flex: 0 0 auto;
+}
