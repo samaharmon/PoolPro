@@ -5259,3 +5259,50 @@ body.dark-mode .settings-section-caret,
 .dropdown-menu.can-scroll-down::after {
   opacity: 1;
 }
+
+/* ================================================================
+   Menu section headers: "Supervisor Tools" and "Employee Tools" are both 30px tall
+   ================================================================ */
+.dropdown-menu {
+  --supervisor-tools-grey: #555;
+  --menu-group-header-h: 30px;
+}
+
+.dropdown-item.supervisor-only {
+  border-left: 3px solid var(--supervisor-tools-grey);
+  border-right: 3px solid var(--supervisor-tools-grey);
+  position: relative;
+}
+
+.dropdown-item.supervisor-group-start {
+  border-top: var(--menu-group-header-h) solid var(--supervisor-tools-grey);
+}
+
+.dropdown-item.supervisor-group-end {
+  border-bottom: 3px solid var(--supervisor-tools-grey);
+}
+
+.dropdown-item.supervisor-group-start::before {
+  content: 'SUPERVISOR TOOLS';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(-1 * var(--menu-group-header-h));
+  height: var(--menu-group-header-h);
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  line-height: var(--menu-group-header-h);
+  text-align: center;
+  pointer-events: none;
+}
+
+.dropdown-group-toggle {
+  box-sizing: border-box;
+  height: var(--menu-group-header-h);
+  min-height: var(--menu-group-header-h);
+  padding: 0 15px;
+  line-height: 1;
+}
