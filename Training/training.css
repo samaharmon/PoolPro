@@ -3474,40 +3474,61 @@ body {
   margin: 12px 0 8px;
 }
 
-.training-month-controls {
-  min-width: 142px;
+/* Edit/Save toggle — matches the Performance Dashboard toggle (.emp-edit-save-controls) */
+.sanitation-controls.training-month-controls {
+  position: relative;
+  display: inline-flex;
   height: auto;
-  overflow: visible;
-  border: none;
-  background: none;
-  box-shadow: none;
-  gap: 8px;
+  border: 1px solid #444;
+  border-radius: 0;
+  overflow: hidden;
+  background-color: #1a1a1a;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
 }
 
 .training-month-controls .sanitation-controls-thumb {
-  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 50%;
+  height: 100%;
+  background-color: #69140e;
+  z-index: 0;
+  transition: transform 0.22s ease;
 }
 
-.training-month-controls .editAndSave {
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
-  color: #fff;
-  padding: 15px 30px;
-  font-size: 18px;
-  font-weight: bold;
+.sanitation-controls.training-month-controls .editAndSave {
+  flex: 1;
+  min-width: 72px;
   max-width: none;
-  min-width: 0;
-  opacity: 0.45;
-  position: static;
-  z-index: auto;
+  padding: 8px 20px;
+  border: none;
+  border-radius: 0;
+  background: #333;
+  color: #aaa !important;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: none;
+  transform: none;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
 }
 
-.training-month-controls .editAndSave.active {
+.sanitation-controls.training-month-controls .editAndSave.active {
+  background: #69140e;
+  color: #fff !important;
+}
+
+.sanitation-controls.training-month-controls .editAndSave:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sanitation-controls.training-month-controls .editAndSave.active:disabled {
   opacity: 1;
-  color: #fff;
-}
-
-.training-month-controls .editAndSave:disabled {
-  cursor: not-allowed;
+  cursor: default;
 }
 
 .training-edit-table-shell {

@@ -1109,8 +1109,14 @@ function buildScheduleTableSection(sessions, isAdmin, el = null) {
       `;
       const thumb = controlsRow.querySelector('.sanitation-controls-thumb');
       if (thumb) thumb.style.transform = monthEditable ? 'translateX(0%)' : 'translateX(100%)';
-      controlsRow.querySelector('[data-training-edit-month]')?.addEventListener('click', () => setAdminScheduleEditable(mKey, true, el));
-      controlsRow.querySelector('[data-training-save-month]')?.addEventListener('click', () => setAdminScheduleEditable(mKey, false, el));
+      // Slide the thumb first (same feel as the Performance Dashboard toggle), then re-render.
+      const switchMode = (editable) => {
+        if (thumb) thumb.style.transform = editable ? 'translateX(0%)' : 'translateX(100%)';
+        controlsRow.querySelectorAll('.editAndSave').forEach((b) => { b.disabled = true; });
+        setTimeout(() => setAdminScheduleEditable(mKey, editable, el), 220);
+      };
+      controlsRow.querySelector('[data-training-edit-month]')?.addEventListener('click', () => switchMode(true));
+      controlsRow.querySelector('[data-training-save-month]')?.addEventListener('click', () => switchMode(false));
       contentWrap.appendChild(controlsRow);
     }
 
@@ -2044,8 +2050,11 @@ function showSupervisorView() {
   if (adminPanel) {
     adminPanel.classList.remove('hidden');
     adminPanel.style.display = 'block';
-    adminPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  // Always start Training Setup at the very top of the page.
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (_) {}
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
   if (title) title.textContent = 'Training Setup';
 
@@ -2117,7 +2126,7 @@ function setupLogin(el) {
         if (typeof showSupervisorView === 'function') {
           showSupervisorView();
         } else {
-          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
         }
       } else {
         openModal();
@@ -2178,28 +2187,183 @@ function setupLogin(el) {
   });
 }
 
-function downloadSessionAttendance(session) {
-  if (!window.XLSX) { alert('Spreadsheet library not loaded. Please refresh and try again.'); return; }
-  const wb = window.XLSX.utils.book_new();
-  const sheetData = [
-    ['Training Type:', session.trainingType || ''],
-    ['Date & Time:', getTrainingSessionDateTimeText(session).replace(/\n/g, ' / ')],
-    ['Location:', getTrainingSessionLocationText(session).replace(/\n/g, ', ')],
-    [],
-    ['#', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number']
-  ];
+// ---------- Styled attendance spreadsheet (matches attendance_template.xlsx) ----------
+// Requires xlsx-js-style (loaded in training.html), which supports cell styles.
+
+const ATTENDANCE_XLSX_STYLE = {
+  font: 'Cambria',
+  red: 'FF760000',      // stripes, title, thick borders
+  dark: 'FF404040',     // label / header fill
+  mid: 'FF808080',      // middle stripe
+  light: 'FFF2F2F2',    // value fill, odd data rows, header text
+  band: 'FFD9D9D9',     // even data rows
+  white: 'FFFFFFFF',
+  black: 'FF000000',
+};
+
+// One section = one training session: label rows, a header row, then attendee rows.
+function buildAttendanceSection(session) {
+  const rows = [];
   if (Array.isArray(session.attendees) && session.attendees.length) {
     session.attendees.forEach((a, idx) => {
       const r = resolveRosterAttendee(a);
-      sheetData.push([idx + 1, a.attended ? 'Yes' : 'No', r.firstName || r.name || '', r.lastName || '', r.homePool || r.pool || '', r.phone || '']);
+      rows.push([idx + 1, a.attended ? 'Yes' : 'No', r.firstName || r.name || '', r.lastName || '', r.homePool || r.pool || '', r.phone || '']);
     });
-  } else {
-    sheetData.push(['', '', 'No attendees', '', '', '']);
   }
-  const ws = window.XLSX.utils.aoa_to_sheet(sheetData);
+  return {
+    trainingType: session.trainingType || '',
+    dateTime: getTrainingSessionDateTimeText(session).replace(/\n/g, ' / '),
+    location: getTrainingSessionLocationText(session).replace(/\n/g, ', '),
+    rows,
+  };
+}
+
+// Builds one worksheet: top stripes + title once, every section styled identically, bottom stripes once.
+function buildStyledAttendanceSheet(XLSX, sections) {
+  const C = ATTENDANCE_XLSX_STYLE;
+  const ws = {};
+  const rowHeights = [];
+  const merges = [];
+  const NCOLS = 6; // A–F
+  let r = 0;
+
+  const thick = { style: 'thick', color: { rgb: C.red } };
+  const font = (opts = {}) => ({ name: C.font, sz: 12, color: { rgb: C.black }, ...opts });
+  const fill = (rgb) => ({ patternType: 'solid', fgColor: { rgb } });
+  const put = (row, col, value, style) => {
+    const cell = { s: style };
+    if (value === null || value === undefined || value === '') {
+      // Empty text (not a stub) so the library still writes the cell's fill and borders
+      cell.t = 's'; cell.v = '';
+    } else if (typeof value === 'number') {
+      cell.t = 'n'; cell.v = value;
+    } else {
+      cell.t = 's'; cell.v = String(value);
+    }
+    ws[XLSX.utils.encode_cell({ r: row, c: col })] = cell;
+  };
+  const setHeight = (row, hpt) => { rowHeights[row] = { hpt }; };
+
+  const stripe = (rgb) => {
+    for (let c = 0; c < NCOLS; c++) {
+      put(r, c, null, { font: { name: C.font, sz: 2, color: { rgb } }, fill: fill(rgb) });
+    }
+    setHeight(r, 4);
+    r += 1;
+  };
+
+  // Top stripes + title
+  stripe(C.red);
+  stripe(C.dark);
+  stripe(C.mid);
+  put(r, 0, 'Training Attendance', { font: { name: C.font, sz: 24, bold: true, color: { rgb: C.red } } });
+  setHeight(r, 30);
+  r += 1;
+  setHeight(r, 17);
+  r += 1; // blank row
+
+  sections.forEach((section, sIdx) => {
+    if (sIdx > 0) {
+      // Two blank rows between sections
+      setHeight(r, 17); r += 1;
+      setHeight(r, 17); r += 1;
+    }
+
+    // Training Type / Date & Time / Location box
+    const info = [
+      ['Training Type:', section.trainingType],
+      ['Date & Time:', section.dateTime],
+      ['Location:', section.location],
+    ];
+    info.forEach(([label, value], i) => {
+      const top = i === 0 ? thick : undefined;
+      const bottom = i === info.length - 1 ? thick : undefined;
+      put(r, 0, label, {
+        font: font({ bold: true, color: { rgb: C.white } }),
+        fill: fill(C.dark),
+        border: { left: thick, right: thick, top, bottom },
+      });
+      for (let c = 1; c < NCOLS; c++) {
+        put(r, c, c === 1 ? value : null, {
+          font: font(),
+          fill: fill(C.light),
+          border: {
+            left: c === 1 ? thick : undefined,
+            right: c === NCOLS - 1 ? thick : undefined,
+            top,
+            bottom,
+          },
+        });
+      }
+      // Value spans B–F so long dates/addresses display in full
+      merges.push({ s: { r, c: 1 }, e: { r, c: NCOLS - 1 } });
+      setHeight(r, 17);
+      r += 1;
+    });
+
+    setHeight(r, 18);
+    r += 1; // blank row
+
+    // Column header row
+    ['', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number'].forEach((label, c) => {
+      put(r, c, label, {
+        font: font({ bold: true, color: { rgb: C.light } }),
+        fill: fill(C.dark),
+        border: {
+          left: c === 0 ? thick : undefined,
+          right: c === NCOLS - 1 ? thick : undefined,
+          top: thick,
+          bottom: thick,
+        },
+      });
+    });
+    setHeight(r, 18);
+    r += 1;
+
+    // Attendee rows (alternating bands)
+    const dataRows = section.rows.length ? section.rows : [['', '', 'No attendees', '', '', '']];
+    dataRows.forEach((values, i) => {
+      const isLast = i === dataRows.length - 1;
+      const bandFill = fill(i % 2 === 0 ? C.light : C.band);
+      values.forEach((value, c) => {
+        put(r, c, value, {
+          font: font({ bold: c === 0 }),
+          fill: bandFill,
+          alignment: c === 0 ? { horizontal: 'center' } : undefined,
+          border: {
+            left: c === 0 ? thick : undefined,
+            right: c === NCOLS - 1 ? thick : undefined,
+            top: i === 0 ? thick : undefined,
+            bottom: isLast ? thick : undefined,
+          },
+        });
+      });
+      setHeight(r, 17);
+      r += 1;
+    });
+  });
+
+  // Bottom stripes
+  setHeight(r, 17);
+  r += 1; // blank row
+  stripe(C.mid);
+  stripe(C.dark);
+  stripe(C.red);
+
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: r - 1, c: NCOLS - 1 } });
+  ws['!cols'] = [{ width: 15 }, { width: 9.6640625 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 15 }];
+  ws['!rows'] = rowHeights;
+  ws['!merges'] = merges;
+  return ws;
+}
+
+function downloadSessionAttendance(session) {
+  if (!window.XLSX) { alert('Spreadsheet library not loaded. Please refresh and try again.'); return; }
+  const wb = window.XLSX.utils.book_new();
+  const ws = buildStyledAttendanceSheet(window.XLSX, [buildAttendanceSection(session)]);
   window.XLSX.utils.book_append_sheet(wb, ws, 'Attendance');
   const safeName = (session.trainingType || 'training').replace(/[^a-z0-9]/gi, '_');
-  window.XLSX.writeFile(wb, `attendance_${safeName}_${session.date || 'date'}.xlsx`);
+  window.XLSX.writeFile(wb, `attendance_${safeName}_${session.date || 'date'}.xlsx`, { bookSST: true });
 }
 
 function downloadFilteredAttendance() {
@@ -2219,30 +2383,12 @@ function downloadFilteredAttendance() {
   MONTH_KEYS.forEach((mKey, mIdx) => {
     const sessions = byMonth[mKey];
     if (!sessions?.length) return;
-    const sheetData = [];
-    for (const session of sessions) {
-      sheetData.push(['Training Type:', session.trainingType || '']);
-      sheetData.push(['Date & Time:', getTrainingSessionDateTimeText(session).replace(/\n/g, ' / ')]);
-      sheetData.push(['Location:', getTrainingSessionLocationText(session).replace(/\n/g, ', ')]);
-      sheetData.push([]);
-      sheetData.push(['#', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number']);
-      if (Array.isArray(session.attendees) && session.attendees.length) {
-        session.attendees.forEach((a, idx) => {
-          const r = resolveRosterAttendee(a);
-          sheetData.push([idx + 1, a.attended ? 'Yes' : 'No', r.firstName || r.name || '', r.lastName || '', r.homePool || r.pool || '', r.phone || '']);
-        });
-      } else {
-        sheetData.push(['', '', 'No attendees', '', '', '']);
-      }
-      sheetData.push([]);
-      sheetData.push([]);
-    }
-    const ws = window.XLSX.utils.aoa_to_sheet(sheetData);
+    const ws = buildStyledAttendanceSheet(window.XLSX, sessions.map(buildAttendanceSection));
     window.XLSX.utils.book_append_sheet(wb, ws, (MONTH_LABELS[mIdx] || mKey).substring(0, 31));
   });
 
   if (!wb.SheetNames.length) { alert('No data to download.'); return; }
-  window.XLSX.writeFile(wb, 'training_attendance.xlsx');
+  window.XLSX.writeFile(wb, 'training_attendance.xlsx', { bookSST: true });
 }
 
 function setupPublicFilters(el) {

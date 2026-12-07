@@ -303,11 +303,9 @@ function updateDropdownMenuBounds(menu) {
   if (!menu) return;
   const visualViewport = window.visualViewport;
   const viewportHeight = Math.max(320, visualViewport?.height || window.innerHeight || document.documentElement.clientHeight || 0);
-  const footer = getMenuOverlayFooter();
   const menuRect = menu.getBoundingClientRect();
-  const footerRect = footer?.getBoundingClientRect();
-  const footerVisible = footerRect && footerRect.top < viewportHeight && footerRect.bottom > 0;
-  const lowerLimit = footerVisible ? Math.max(96, footerRect.top - 10) : viewportHeight - 12;
+  // The menu sits in front of the footer, so it may extend down to the bottom of the viewport.
+  const lowerLimit = viewportHeight - 12;
   const availableBelow = Math.floor(lowerLimit - menuRect.top);
   const maxHeight = Math.max(180, Math.min(720, availableBelow, viewportHeight - 24));
   menu.style.setProperty('--poolpro-dropdown-max-height', `${maxHeight}px`);
@@ -641,6 +639,7 @@ function getResponsiveTableMinWidth(table) {
   if (table.matches('.training-schedule-table')) return '760px';
   if (table.matches('.attendance-table, .test-rubric-table')) return '900px';
   if (table.matches('.resource-signees-table')) return '760px';
+  if (table.matches('.roles-members-table')) return '640px';
   if (table.matches('.employee-unverified-table')) return '1260px';
   if (table.matches('.employee-table')) return '1520px';
   if (table.matches('.sanitation-table--settings')) return '420px';
@@ -8552,7 +8551,12 @@ function findEmployeeByRoleKey(roleKey) {
 }
 
 const ROLE_MEMBERS_PER_PAGE = 10;
-const roleMemberPages = Object.fromEntries(ROLE_DEFINITIONS.map(({ key }) => [key, 1]));
+let roleTablePage = 1;
+let roleTableSearchTerm = '';
+let roleTableMarketFilter = 'all';
+let roleTablePoolFilter = 'all';
+let roleTableRoleFilter = 'all';
+const roleTableExpandedRows = new Set();
 
 function ensureRolesPermissionsSettingsSection() {
   if (document.getElementById('rolesPermissionsSettings')) {
@@ -8586,43 +8590,31 @@ function ensureRolesPermissionsSettingsSection() {
         <div class="roles-search-results" id="roleEmployeeSearchResults"></div>
       </div>
     </div>
-    <div class="roles-tables-grid">
-      <div>
-        <h4>Lifeguards</h4>
-        <div class="table-scroll-wrap">
-          <table class="employee-table roles-table">
-            <thead><tr><th>Name</th><th>Email</th><th>Permissions</th><th>Remove</th></tr></thead>
-            <tbody id="lifeguardRoleBody"></tbody>
-          </table>
-        </div>
+    <div class="training-filter-bar employee-filter-bar roles-filter-bar" id="roleFilterBar">
+      <span class="filter-by-label">Filter By:</span>
+      <div class="settings-field employee-search-field">
+        <input type="text" id="roleTableSearch" class="employee-search-input" autocomplete="off" placeholder="Search employees" aria-label="Search employees with roles">
       </div>
-      <div>
-        <h4>Attendants</h4>
-        <div class="table-scroll-wrap">
-          <table class="employee-table roles-table">
-            <thead><tr><th>Name</th><th>Email</th><th>Permissions</th><th>Remove</th></tr></thead>
-            <tbody id="attendantRoleBody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div>
-        <h4>Pool Managers</h4>
-        <div class="table-scroll-wrap">
-          <table class="employee-table roles-table">
-            <thead><tr><th>Name</th><th>Email</th><th>Permissions</th><th>Remove</th></tr></thead>
-            <tbody id="poolManagerRoleBody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div>
-        <h4>Supervisors</h4>
-        <div class="table-scroll-wrap">
-          <table class="employee-table roles-table">
-            <thead><tr><th>Name</th><th>Email</th><th>Permissions</th><th>Remove</th></tr></thead>
-            <tbody id="supervisorRoleBody"></tbody>
-          </table>
-        </div>
-      </div>
+      <select id="roleMarketFilter" class="training-filter-select" aria-label="Filter by market">
+        <option value="all">Market</option>
+        <option value="Charleston">Charleston</option>
+        <option value="Charlotte">Charlotte</option>
+        <option value="Columbia">Columbia</option>
+        <option value="Greenville">Greenville</option>
+      </select>
+      <select id="rolePoolFilter" class="training-filter-select" aria-label="Filter by home pool">
+        <option value="all">Home Pool</option>
+      </select>
+      <select id="roleRoleFilter" class="training-filter-select" aria-label="Filter by role">
+        <option value="all">Role</option>
+        ${ROLE_DEFINITIONS.map(({ key, label }) => `<option value="${key}">${escapeHtml(label)}</option>`).join('')}
+      </select>
+    </div>
+    <div id="roleMembersTableSection" class="roles-members-table-section">
+      <table class="employee-table roles-members-table">
+        <thead><tr><th>Name</th><th>Permissions</th></tr></thead>
+        <tbody id="roleMembersBody"></tbody>
+      </table>
     </div>
     <div class="permissions-table-wrap">
       <h4>Permissions</h4>
@@ -8647,6 +8639,9 @@ function ensureRolesPermissionsSettingsSection() {
         </div>
         <div class="roles-permission-modal-checks" id="rolePermissionModalChecks"></div>
         <p class="roles-permission-modal-message" id="rolePermissionModalMessage"></p>
+        <div class="roles-permission-modal-footer">
+          <button type="button" class="submit-btn danger-button roles-remove-btn" id="rolePermissionModalRemove">Remove from Role</button>
+        </div>
       </div>
     </div>
   `;
@@ -8655,6 +8650,7 @@ function ensureRolesPermissionsSettingsSection() {
   const settingsModal = document.getElementById('settingsModal');
   if (permissionModal && settingsModal) settingsModal.appendChild(permissionModal);
   setupRolesPermissionsSearch();
+  setupRoleTableFilters();
   setupRolePermissionModalEvents();
   renderRolesPermissionsSettings();
   setupSettingsAccordions();
@@ -8945,136 +8941,275 @@ function openRolePermissionModal(roleKey, memberKey) {
     };
   }
 
+  const removeButton = document.getElementById('rolePermissionModalRemove');
+  if (removeButton) {
+    removeButton.textContent = `Remove from ${roleLabel} Role`;
+    removeButton.disabled = false;
+    removeButton.onclick = async () => {
+      const confirmed = await showPoolProConfirmation({
+        title: 'Remove from Role',
+        message: `Remove ${displayName} from the ${roleLabel} role?`,
+        confirmText: 'Remove',
+      });
+      if (!confirmed) return;
+      removeButton.disabled = true;
+      try {
+        removeEmployeeFromRole(memberKey, roleKey);
+        await saveRolesPermissionsAndSyncEmployeeRole(memberKey);
+        document.getElementById('rolePermissionModalClose')?.click();
+        renderRolesPermissionsSettings();
+      } catch (err) {
+        console.error('[PoolPro] Unable to remove role:', err);
+        if (message) message.textContent = 'Unable to remove. Try again.';
+        removeButton.disabled = false;
+      }
+    };
+  }
+
   modal.classList.remove('hidden');
   modal.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => modal.classList.add('visible'));
 }
 
-function renderRoleMembers(roleKey, tbodyId) {
-  const tbody = document.getElementById(tbodyId);
-  if (!tbody) return;
-  tbody.innerHTML = '';
-  const baseMembers = employeesData
-    .filter((employee) => {
-      const normalized = normalizeEmployeeRecord(employee);
-      if (getPermissionRoleKeysForEmployee(normalized).length) return false;
-      return normalizeEmployeeRoleKeys(normalized).includes(roleKey);
+// One row per person per role. Collects people assigned in Roles & Permissions plus
+// employees whose own record names a role.
+function getRoleMemberRows() {
+  const rows = [];
+  ROLE_DEFINITIONS.forEach(({ key: roleKey, label: roleLabel }) => {
+    const baseMembers = employeesData
+      .filter((employee) => {
+        const normalized = normalizeEmployeeRecord(employee);
+        if (getPermissionRoleKeysForEmployee(normalized).length) return false;
+        return normalizeEmployeeRoleKeys(normalized).includes(roleKey);
+      })
+      .map((employee) => getEmployeeRoleKey(employee))
+      .filter(Boolean);
+    const members = [...new Set(baseMembers.concat(rolesPermissionsData.roles[roleKey] || []))];
+    members.forEach((memberKey) => {
+      const employee = findEmployeeByRoleKey(memberKey);
+      const normalized = normalizeEmployeeRecord(employee || { email: memberKey });
+      rows.push({
+        roleKey,
+        roleLabel,
+        memberKey,
+        displayName: employee ? employeeDisplayName(employee) : memberKey,
+        firstName: normalized.firstName || '',
+        lastName: normalized.lastName || '',
+        email: normalized.email || memberKey,
+        username: normalized.username || '',
+        homePool: normalized.homePool || '',
+      });
+    });
+  });
+  return rows;
+}
+
+function getPoolNamesForMarket(market) {
+  return poolsCache
+    .filter((pool) => {
+      const markets = Array.isArray(pool.markets) ? pool.markets : (pool.market ? [pool.market] : []);
+      return markets.includes(market);
     })
-    .map((employee) => getEmployeeRoleKey(employee))
-    .filter(Boolean);
-  const members = [...new Set(baseMembers.concat(rolesPermissionsData.roles[roleKey] || []))];
-  const totalPages = Math.max(1, Math.ceil(members.length / ROLE_MEMBERS_PER_PAGE));
-  if (!roleMemberPages[roleKey] || roleMemberPages[roleKey] > totalPages) roleMemberPages[roleKey] = totalPages;
-  const pageStart = (roleMemberPages[roleKey] - 1) * ROLE_MEMBERS_PER_PAGE;
-  const pageMembers = members.slice(pageStart, pageStart + ROLE_MEMBERS_PER_PAGE);
-  if (!members.length) {
-    tbody.innerHTML = '<tr><td colspan="4">No users assigned.</td></tr>';
-    renderRolePagination(roleKey, tbody, totalPages);
-    return;
+    .map((pool) => pool.name || pool.id);
+}
+
+function populateRolePoolFilter() {
+  const poolFilter = document.getElementById('rolePoolFilter');
+  if (!poolFilter) return;
+  const pools = roleTableMarketFilter === 'all'
+    ? poolsCache.map((pool) => pool.name || pool.id)
+    : getPoolNamesForMarket(roleTableMarketFilter);
+  const names = [...new Set(pools.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  poolFilter.innerHTML = '<option value="all">Home Pool</option>';
+  names.forEach((name) => {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    poolFilter.appendChild(option);
+  });
+  if (roleTablePoolFilter !== 'all' && !names.includes(roleTablePoolFilter)) roleTablePoolFilter = 'all';
+  poolFilter.value = roleTablePoolFilter;
+}
+
+function setupRoleTableFilters() {
+  const searchInput = document.getElementById('roleTableSearch');
+  const marketFilter = document.getElementById('roleMarketFilter');
+  const poolFilter = document.getElementById('rolePoolFilter');
+  const roleFilter = document.getElementById('roleRoleFilter');
+  if (!searchInput || searchInput.dataset.bound === 'true') return;
+  searchInput.dataset.bound = 'true';
+
+  searchInput.addEventListener('input', () => {
+    roleTableSearchTerm = searchInput.value || '';
+    roleTablePage = 1;
+    renderRoleMembersTable();
+  });
+  marketFilter?.addEventListener('change', () => {
+    roleTableMarketFilter = marketFilter.value || 'all';
+    roleTablePoolFilter = 'all';
+    roleTablePage = 1;
+    renderRoleMembersTable();
+  });
+  poolFilter?.addEventListener('change', () => {
+    roleTablePoolFilter = poolFilter.value || 'all';
+    roleTablePage = 1;
+    renderRoleMembersTable();
+  });
+  roleFilter?.addEventListener('change', () => {
+    roleTableRoleFilter = roleFilter.value || 'all';
+    roleTablePage = 1;
+    renderRoleMembersTable();
+  });
+}
+
+function renderRoleMembersTable() {
+  const tbody = document.getElementById('roleMembersBody');
+  if (!tbody) return;
+  populateRolePoolFilter();
+  tbody.innerHTML = '';
+
+  let rows = getRoleMemberRows();
+  if (roleTableRoleFilter !== 'all') rows = rows.filter((row) => row.roleKey === roleTableRoleFilter);
+  if (roleTablePoolFilter !== 'all') {
+    rows = rows.filter((row) => row.homePool === roleTablePoolFilter);
+  } else if (roleTableMarketFilter !== 'all') {
+    const marketPools = getPoolNamesForMarket(roleTableMarketFilter);
+    rows = rows.filter((row) => marketPools.includes(row.homePool));
   }
-  pageMembers.forEach((memberKey) => {
-    const employee = findEmployeeByRoleKey(memberKey);
-    const displayName = employee ? employeeDisplayName(employee) : memberKey;
-    const email = normalizeEmployeeRecord(employee || { email: memberKey }).email || memberKey;
+  const term = roleTableSearchTerm.trim().toLowerCase();
+  if (term) {
+    rows = rows.filter((row) => [row.displayName, row.email, row.username, row.homePool, row.roleLabel]
+      .join(' ').toLowerCase().includes(term));
+  }
+  rows.sort((a, b) => {
+    const aLast = (a.lastName || a.displayName).toLowerCase();
+    const bLast = (b.lastName || b.displayName).toLowerCase();
+    if (aLast !== bLast) return aLast.localeCompare(bLast);
+    const aFirst = a.firstName.toLowerCase();
+    const bFirst = b.firstName.toLowerCase();
+    if (aFirst !== bFirst) return aFirst.localeCompare(bFirst);
+    return ROLE_DEFINITIONS.findIndex((r) => r.key === a.roleKey) - ROLE_DEFINITIONS.findIndex((r) => r.key === b.roleKey);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / ROLE_MEMBERS_PER_PAGE));
+  if (roleTablePage > totalPages) roleTablePage = totalPages;
+  if (roleTablePage < 1) roleTablePage = 1;
+  const pageStart = (roleTablePage - 1) * ROLE_MEMBERS_PER_PAGE;
+  const pageRows = rows.slice(pageStart, pageStart + ROLE_MEMBERS_PER_PAGE);
+
+  if (!pageRows.length) {
+    tbody.innerHTML = `<tr><td colspan="2">${rows.length || term || roleTableRoleFilter !== 'all' || roleTableMarketFilter !== 'all' || roleTablePoolFilter !== 'all' ? 'No employees match the current filters.' : 'No users assigned.'}</td></tr>`;
+  }
+
+  pageRows.forEach((row) => {
+    const rowKey = `${row.roleKey}|${row.memberKey}`;
+    const expanded = roleTableExpandedRows.has(rowKey);
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td>${escapeHtml(displayName)}</td>
-      <td>${escapeHtml(email)}</td>
+      <td class="roles-member-name-cell">
+        <div class="roles-member-name">${escapeHtml(row.displayName)}</div>
+        <div class="roles-member-role">${escapeHtml(row.roleLabel)}</div>
+      </td>
       <td class="roles-row-permissions"></td>
-      <td class="actions-cell"></td>
     `;
-    const permissionsCell = tr.querySelector('.roles-row-permissions');
-    const permissionsButton = document.createElement('button');
-    permissionsButton.type = 'button';
-    permissionsButton.className = 'submit-btn roles-permissions-btn';
-    permissionsButton.textContent = 'Permissions';
-    permissionsButton.addEventListener('click', () => openRolePermissionModal(roleKey, memberKey));
-    permissionsCell.appendChild(permissionsButton);
+    const cell = tr.querySelector('.roles-row-permissions');
+
+    const controls = document.createElement('div');
+    controls.className = 'roles-permissions-controls';
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.className = 'submit-btn roles-permissions-btn';
+    editButton.textContent = 'Edit Permissions';
+    editButton.addEventListener('click', () => openRolePermissionModal(row.roleKey, row.memberKey));
+    const expandButton = document.createElement('button');
+    expandButton.type = 'button';
+    expandButton.className = `roles-permissions-expand${expanded ? ' expanded' : ''}`;
+    expandButton.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    expandButton.setAttribute('aria-label', expanded ? 'Show fewer permissions' : 'Show all permissions');
+    expandButton.title = expanded ? 'Show fewer permissions' : 'Show all permissions';
+    expandButton.innerHTML = '<span aria-hidden="true">▾</span>';
+    controls.append(editButton, expandButton);
+    cell.appendChild(controls);
+
     const summary = document.createElement('div');
-    summary.className = 'roles-permission-summary';
+    summary.className = `roles-permission-summary${expanded ? '' : ' roles-permission-summary--collapsed'}`;
     PERMISSION_DEFINITIONS.forEach(({ key, label }) => {
       const status = document.createElement('span');
-      const value = getMemberPermissionValue(roleKey, memberKey, key);
+      const value = getMemberPermissionValue(row.roleKey, row.memberKey, key);
       status.className = `roles-permission-pill ${value ? 'enabled' : 'disabled'}`;
       status.textContent = `${label}: ${value ? 'On' : 'Off'}`;
       summary.appendChild(status);
     });
-    permissionsCell.appendChild(summary);
+    cell.appendChild(summary);
 
-    const removeBtn = document.createElement('button');
-    removeBtn.type = 'button';
-    removeBtn.className = 'submit-btn roles-remove-btn';
-    removeBtn.textContent = 'Remove';
-    removeBtn.addEventListener('click', async () => {
-      removeEmployeeFromRole(memberKey, roleKey);
-      await saveRolesPermissionsAndSyncEmployeeRole(memberKey);
-      renderRolesPermissionsSettings();
+    expandButton.addEventListener('click', () => {
+      const nowExpanded = !roleTableExpandedRows.has(rowKey);
+      if (nowExpanded) roleTableExpandedRows.add(rowKey);
+      else roleTableExpandedRows.delete(rowKey);
+      summary.classList.toggle('roles-permission-summary--collapsed', !nowExpanded);
+      expandButton.classList.toggle('expanded', nowExpanded);
+      expandButton.setAttribute('aria-expanded', nowExpanded ? 'true' : 'false');
+      expandButton.setAttribute('aria-label', nowExpanded ? 'Show fewer permissions' : 'Show all permissions');
+      expandButton.title = nowExpanded ? 'Show fewer permissions' : 'Show all permissions';
     });
-    tr.querySelector('.actions-cell').appendChild(removeBtn);
+
     tbody.appendChild(tr);
   });
-  renderRolePagination(roleKey, tbody, totalPages);
+
+  renderRoleMembersPagination(totalPages);
 }
 
-function renderRolePagination(roleKey, tbody, totalPages) {
-  const tableWrap = tbody?.closest('.table-scroll-wrap');
-  if (!tableWrap) return;
-  const insertAfter = tableWrap.parentElement?.classList.contains('table-scroll-shell')
-    ? tableWrap.parentElement
-    : tableWrap;
-  insertAfter.parentElement?.querySelector(`[data-role-pagination="${roleKey}"]`)?.remove();
-  if (totalPages <= 1) return;
+// Page selector centered below the table: back arrow, page dropdown, forward arrow.
+function renderRoleMembersPagination(totalPages) {
+  document.getElementById('roleMembersPagination')?.remove();
+  const tableSection = document.getElementById('roleMembersTableSection');
+  if (!tableSection) return;
 
   const container = document.createElement('div');
+  container.id = 'roleMembersPagination';
   container.className = 'emp-pagination-row roles-pagination-row';
-  container.dataset.rolePagination = roleKey;
 
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
   backBtn.className = 'emp-pagination-arrow';
   backBtn.textContent = '←';
-  if (roleMemberPages[roleKey] > 1) {
-    backBtn.addEventListener('click', () => {
-      roleMemberPages[roleKey] -= 1;
-      renderRolesPermissionsSettings();
-    });
+  backBtn.setAttribute('aria-label', 'Previous page');
+  if (roleTablePage > 1) {
+    backBtn.addEventListener('click', () => { roleTablePage -= 1; renderRoleMembersTable(); });
   } else {
     backBtn.style.visibility = 'hidden';
     backBtn.disabled = true;
   }
-  container.appendChild(backBtn);
 
   const select = document.createElement('select');
   select.className = 'training-filter-select emp-pagination-select';
+  select.setAttribute('aria-label', 'Page');
   for (let page = 1; page <= totalPages; page++) {
     const option = document.createElement('option');
     option.value = String(page);
     option.textContent = `Page ${page}`;
-    if (page === roleMemberPages[roleKey]) option.selected = true;
+    if (page === roleTablePage) option.selected = true;
     select.appendChild(option);
   }
   select.addEventListener('change', () => {
-    roleMemberPages[roleKey] = Number(select.value) || 1;
-    renderRolesPermissionsSettings();
+    roleTablePage = Number(select.value) || 1;
+    renderRoleMembersTable();
   });
-  container.appendChild(select);
 
   const fwdBtn = document.createElement('button');
   fwdBtn.type = 'button';
   fwdBtn.className = 'emp-pagination-arrow';
   fwdBtn.textContent = '→';
-  if (roleMemberPages[roleKey] < totalPages) {
-    fwdBtn.addEventListener('click', () => {
-      roleMemberPages[roleKey] += 1;
-      renderRolesPermissionsSettings();
-    });
+  fwdBtn.setAttribute('aria-label', 'Next page');
+  if (roleTablePage < totalPages) {
+    fwdBtn.addEventListener('click', () => { roleTablePage += 1; renderRoleMembersTable(); });
   } else {
     fwdBtn.style.visibility = 'hidden';
     fwdBtn.disabled = true;
   }
-  container.appendChild(fwdBtn);
 
-  insertAfter.insertAdjacentElement('afterend', container);
+  container.append(backBtn, select, fwdBtn);
+  tableSection.insertAdjacentElement('afterend', container);
 }
 
 function renderRolePermissionsTable() {
@@ -9105,38 +9240,15 @@ function renderRolePermissionsTable() {
   });
 }
 
-function setupRoleTableAccordions() {
-  const grid = document.querySelector('#rolesPermissionsSettings .roles-tables-grid');
-  if (!grid) return;
-  grid.querySelectorAll(':scope > div').forEach((wrapper) => {
-    if (wrapper.dataset.accordionReady === 'true') return;
-    const h4 = wrapper.querySelector(':scope > h4');
-    if (!h4) return;
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'roles-table-accordion-toggle';
-    toggle.innerHTML = `<span>${h4.textContent}</span><span class="roles-table-caret">▾</span>`;
-    h4.replaceWith(toggle);
-    wrapper.classList.add('roles-table-collapsed');
-    wrapper.dataset.accordionReady = 'true';
-    toggle.addEventListener('click', () => {
-      wrapper.classList.toggle('roles-table-collapsed');
-    });
-  });
-}
-
 function renderRolesPermissionsSettings() {
   const section = document.getElementById('rolesPermissionsSettings');
   if (!section) return;
   const canManageRoles = isSupervisor() || isDeveloperUser();
   section.style.display = canManageRoles ? '' : 'none';
   if (!canManageRoles) return;
-  renderRoleMembers('lifeguard', 'lifeguardRoleBody');
-  renderRoleMembers('attendant', 'attendantRoleBody');
-  renderRoleMembers('poolManager', 'poolManagerRoleBody');
-  renderRoleMembers('supervisor', 'supervisorRoleBody');
+  setupRoleTableFilters();
+  renderRoleMembersTable();
   renderRolePermissionsTable();
-  setupRoleTableAccordions();
   wrapResponsiveTables(section);
   section.querySelectorAll('.table-scroll-wrap').forEach(updateTableScrollShadow);
 }

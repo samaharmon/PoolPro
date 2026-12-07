@@ -1203,7 +1203,7 @@ function buildTrainingMarketSection(market, employees) {
       renderTrainingTables();
     },
   });
-  contentWrap.appendChild(controls);
+  contentWrap.insertBefore(controls, tableSection);
 
   heading.addEventListener('click', () => {
     contentWrap.classList.toggle('hidden');
@@ -1357,8 +1357,10 @@ function buildSetMarketSection(market, employees, unlistedRescuers = []) {
   section.className = 'emp-market-section';
   section.dataset.market = market;
   const pageKey = market;
-  const { current, totalPages } = getClampedPage(setPageState, pageKey, employees.length);
-  const pageEmployees = employees.slice(
+  // Listed employees first, then unlisted typed rescuers; both count toward the 10-per-page limit.
+  const allRows = [...employees, ...unlistedRescuers];
+  const { current, totalPages } = getClampedPage(setPageState, pageKey, allRows.length);
+  const pageEmployees = allRows.slice(
     (current - 1) * EMPLOYEE_TABLE_PAGE_SIZE,
     current * EMPLOYEE_TABLE_PAGE_SIZE
   );
@@ -1400,10 +1402,6 @@ function buildSetMarketSection(market, employees, unlistedRescuers = []) {
   const tbody = document.createElement('tbody');
   pageEmployees.forEach(emp => {
     const row = buildSetRow(emp);
-    tbody.appendChild(row);
-  });
-  unlistedRescuers.forEach((rescuer) => {
-    const row = buildSetRow(rescuer);
     tbody.appendChild(row);
   });
   table.appendChild(tbody);
@@ -1454,7 +1452,7 @@ function buildSetMarketSection(market, employees, unlistedRescuers = []) {
       });
     },
   });
-  contentWrap.appendChild(controls);
+  contentWrap.insertBefore(controls, tableSection);
   heading.addEventListener('click', () => {
     contentWrap.classList.toggle('hidden');
     const open = !contentWrap.classList.contains('hidden');
@@ -1860,17 +1858,18 @@ function renderQuestionMetrics() {
       </thead>
     `;
     const topicTh = table.querySelector('.emp-question-type-th');
-    if (topicTh) {
-      topicTh.innerHTML = `
-        <div class="emp-qtype-header">
-          <span>Question Type</span>
-          <div class="emp-qtype-controls" data-rubric-key="${rubric.key}">
-            <button type="button" class="editAndSave ${topicEditable ? 'active' : ''}" data-action="edit">Edit</button>
-            <button type="button" class="editAndSave ${topicEditable ? '' : 'active'}" data-action="save">Save</button>
-          </div>
-        </div>
-      `;
-    }
+    if (topicTh) topicTh.textContent = 'Question Type';
+
+    // Edit/Save toggle for the Question Type column — sits above the table
+    const qTypeControlsRow = document.createElement('div');
+    qTypeControlsRow.className = 'emp-controls-row';
+    qTypeControlsRow.innerHTML = `
+      <div class="emp-edit-save-controls sanitation-controls emp-qtype-controls" data-rubric-key="${rubric.key}">
+        <div class="sanitation-controls-thumb" style="transform: translateX(${topicEditable ? '0%' : '100%'});"></div>
+        <button type="button" class="editAndSave ${topicEditable ? 'active' : ''}" data-action="edit" ${topicEditable ? 'disabled' : ''}>Edit</button>
+        <button type="button" class="editAndSave ${topicEditable ? '' : 'active'}" data-action="save" ${topicEditable ? '' : 'disabled'}>Save</button>
+      </div>
+    `;
     const tbody = document.createElement('tbody');
 
     const agg = new Map();
@@ -1931,7 +1930,7 @@ function renderQuestionMetrics() {
     }
 
     table.appendChild(tbody);
-    const qTypeControls = table.querySelector('.emp-qtype-controls');
+    const qTypeControls = qTypeControlsRow.querySelector('.emp-qtype-controls');
     if (qTypeControls) {
       qTypeControls.addEventListener('click', async (event) => {
         const btn = event.target.closest('button[data-action]');
@@ -1940,8 +1939,12 @@ function renderQuestionMetrics() {
         metricsTopicEditState[rubric.key] = makeEditable;
         table.classList.toggle('emp-topic-col-saved', !makeEditable);
         qTypeControls.querySelectorAll('button[data-action]').forEach((b) => {
-          b.classList.toggle('active', b.dataset.action === (makeEditable ? 'edit' : 'save'));
+          const isActive = b.dataset.action === (makeEditable ? 'edit' : 'save');
+          b.classList.toggle('active', isActive);
+          b.disabled = isActive;
         });
+        const thumb = qTypeControls.querySelector('.sanitation-controls-thumb');
+        if (thumb) thumb.style.transform = makeEditable ? 'translateX(0%)' : 'translateX(100%)';
         table.querySelectorAll('.emp-question-type-input').forEach((input) => {
           input.disabled = !makeEditable;
         });
@@ -1951,6 +1954,7 @@ function renderQuestionMetrics() {
         }
       });
     }
+    body.appendChild(qTypeControlsRow);
     body.appendChild(table);
     heading.addEventListener('click', () => {
       body.classList.toggle('hidden');

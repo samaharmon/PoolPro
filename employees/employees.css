@@ -225,11 +225,24 @@ body.dark-mode .emp-market-heading {
   z-index: 1;
 }
 
-/* Keep controls outside overlay — always clickable */
+/* Keep controls outside overlay — always clickable. Sits above each table. */
 .emp-controls-row {
-  margin-top: 10px;
+  margin: 10px 0;
   display: flex;
   align-items: center;
+}
+
+/* The shared sticky-controls treatment (script.js) is not needed here */
+.emp-controls-row.table-sticky-controls {
+  position: static;
+  padding: 0;
+  background: transparent;
+}
+
+/* Paginated tables (max 10 rows per page): show every row, no vertical scrolling */
+.emp-metrics-body .table-scroll-wrap {
+  max-height: none;
+  overflow-y: hidden;
 }
 
 .emp-table-pagination {
@@ -419,7 +432,7 @@ body.dark-mode .emp-table tbody tr:hover td {
   margin-top: 8px;
   width: 100%;
   overflow: hidden;
-  max-height: 3000px;
+  max-height: 6000px;
   opacity: 1;
   transition: max-height 0.35s ease, opacity 0.25s ease;
 }
@@ -442,35 +455,6 @@ body.dark-mode .emp-table tbody tr:hover td {
 
 .emp-question-type-cell {
   position: relative;
-}
-
-.emp-qtype-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.emp-qtype-controls {
-  display: inline-flex;
-  border: 1px solid #69140e;
-}
-
-.emp-qtype-controls .editAndSave {
-  min-width: 52px;
-  padding: 5px 10px;
-  border: none;
-  background: #333;
-  color: #aaa;
-  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.emp-qtype-controls .editAndSave.active {
-  background: #69140e;
-  color: #fff;
 }
 
 .emp-topic-col-saved .emp-question-type-input {
@@ -1041,4 +1025,23 @@ table thead td {
   background-color: transparent !important;
   background-image: none !important;
   color: #fff !important;
+}
+
+/* ============================================================
+   Performance Dashboard tables — white cell borders
+   ============================================================ */
+.emp-table th,
+.emp-table td,
+.emp-overall-table th,
+.emp-overall-table td,
+body.dark-mode .emp-table th,
+body.dark-mode .emp-table td,
+body.dark-mode .emp-overall-table th,
+body.dark-mode .emp-overall-table td,
+body.dark-mode .emp-set-cell {
+  border: 1px solid #fff;
+}
+
+.table-scroll-shell:has(> .table-scroll-wrap > table.emp-table) {
+  outline: none;
 }

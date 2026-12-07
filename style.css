@@ -5055,13 +5055,29 @@ body.resource-pdf-fullscreen-open {
   width: min(520px, 100%);
 }
 
+/* Match the site's standard popup styling (charcoal card, white text, red border) */
+.poolpro-confirm-card.email-override-card {
+  background: #2e2e2e;
+  color: #fff;
+  border: 4px solid #69140e;
+}
+
+.poolpro-confirm-card.email-override-card h3 {
+  color: #fff;
+}
+
+.poolpro-confirm-card.email-override-card p {
+  color: #ddd;
+}
+
 .email-override-summary {
   display: grid;
   gap: 10px;
   margin-top: 16px;
   padding: 14px;
-  background: #f4f4f4;
-  border: 1px solid #ccc;
+  background: #3a3a3a;
+  border: 1px solid #555;
+  color: #fff;
 }
 
 .email-override-summary div {
@@ -5072,7 +5088,7 @@ body.resource-pdf-fullscreen-open {
 }
 
 .email-override-summary strong {
-  color: #69140e;
+  color: #ff8080;
 }
 
 .email-override-summary span {
@@ -8327,4 +8343,129 @@ table thead td {
   .duty-report-modal-card {
     max-height: calc(var(--poolpro-visual-vh, 100dvh) - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
   }
+}
+
+/* ============================================================
+   Operations & Performance Dashboard tables — white cell borders
+   (Row highlight borders that use !important, e.g. urgent supply
+   and stale report rows, still take priority.)
+   ============================================================ */
+table.dashboard-pool-table,
+table.dashboard-compliance-table {
+    border-collapse: collapse;
+}
+
+table.dashboard-pool-table th,
+table.dashboard-pool-table td,
+table.dashboard-compliance-table th,
+table.dashboard-compliance-table td {
+    border: 1px solid #fff;
+}
+
+.table-scroll-shell:has(> .table-scroll-wrap > table.dashboard-pool-table),
+.table-scroll-shell:has(> .table-scroll-wrap > table.dashboard-compliance-table) {
+    outline: none;
+}
+
+/* ============================================================
+   Settings → Roles and Permissions: single filtered table
+   (search + Market / Home Pool / Role filters, 10 per page)
+   ============================================================ */
+.roles-filter-bar {
+  margin: 20px 0 4px;
+}
+
+#roleMembersTableSection {
+  margin-top: 12px;
+  margin-bottom: 14px;
+  overflow: visible;
+}
+
+#roleMembersTableSection .table-scroll-shell {
+  width: 100%;
+}
+
+/* Paginated to 10 rows, so show every row — no height cap or vertical scrolling */
+#roleMembersTableSection .table-scroll-wrap,
+#settingsModal .roles-permissions-section #roleMembersTableSection .table-scroll-wrap {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+#roleMembersTableSection .roles-members-table {
+  margin-top: 0;
+  table-layout: auto;
+  width: max(100%, var(--table-min-width, 640px));
+}
+
+#roleMembersTableSection .roles-members-table th:nth-child(1),
+#roleMembersTableSection .roles-members-table td:nth-child(1) {
+  width: 22%;
+  min-width: 170px;
+  vertical-align: top;
+}
+
+#roleMembersTableSection .roles-members-table th:nth-child(2),
+#roleMembersTableSection .roles-members-table td:nth-child(2) {
+  min-width: 440px;
+  white-space: normal;
+  vertical-align: top;
+}
+
+.roles-member-name {
+  font-weight: 700;
+}
+
+.roles-member-role {
+  margin-top: 3px;
+  font-size: 0.8rem;
+  color: #bbb;
+}
+
+.roles-permissions-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.roles-permissions-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #777;
+  border-radius: 0;
+  background: #3a3a3a;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.roles-permissions-expand:hover {
+  background: #69140e;
+  border-color: #69140e;
+}
+
+.roles-permissions-expand span {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.roles-permissions-expand.expanded span {
+  transform: rotate(180deg);
+}
+
+/* Collapsed: show only the first 2 rows (3 permissions per row) */
+.roles-permission-summary--collapsed .roles-permission-pill:nth-child(n+7) {
+  display: none;
+}
+
+.roles-permission-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 24px 24px;
 }
