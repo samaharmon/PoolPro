@@ -806,11 +806,17 @@ function fillTaskForm(task, { mode = 'edit' } = {}) {
   setFormMessage(mode === 'redeploy' ? 'Redeploying task template. Adjust the facility or dates if needed, then save.' : 'Editing task.');
 }
 
+// Styled "Are you sure?" popup from script.js; falls back to the browser's box if it isn't loaded yet.
+async function confirmPoolProAction(options) {
+  if (typeof window.showPoolProConfirmation === 'function') return window.showPoolProConfirmation(options);
+  return window.confirm(options?.message || 'Are you sure?');
+}
+
 async function deleteTask(taskId) {
   if (!canManageTasks()) return;
   const task = state.tasks.find((item) => item.id === taskId);
   const label = task?.title || 'this task';
-  if (!window.confirm(`Delete "${label}"?`)) return;
+  if (!(await confirmPoolProAction({ title: 'Delete Task', message: `Delete "${label}"?`, confirmText: 'Delete' }))) return;
   try {
     await deleteDoc(doc(db, TASKS_COLLECTION, taskId));
   } catch (error) {

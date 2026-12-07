@@ -3658,6 +3658,12 @@ let currentAuditMode = null; // 'add' | 'edit'
 let currentAuditPublished = false;
 let auditAutoSaveTimer = null;
 
+// Styled "Are you sure?" popup from script.js; falls back to the browser's box if it isn't loaded yet.
+async function confirmPoolProAction(options) {
+  if (typeof window.showPoolProConfirmation === 'function') return window.showPoolProConfirmation(options);
+  return window.confirm(options?.message || 'Are you sure?');
+}
+
 function auditsCollectionRef() {
   return collection(db, 'audits');
 }
@@ -4199,7 +4205,7 @@ function setupAuditModeButtons() {
 
   deleteBtn?.addEventListener('click', async () => {
     if (!currentAuditId) return;
-    if (!confirm('Delete this audit? This cannot be undone.')) return;
+    if (!(await confirmPoolProAction({ title: 'Delete Audit', message: 'Delete this audit? This cannot be undone.', confirmText: 'Delete' }))) return;
     try {
       await deleteAuditDoc(currentAuditId);
       currentAuditId = '';

@@ -1196,6 +1196,7 @@ function setupAccountManagement() {
 }
 
 window.closeSettings = function () {
+  if (roleTableEditing.size) flushRoleTableEdits();
   const modal = document.getElementById('settingsModal');
   if (modal) {
     closePoolProModal(modal);
@@ -3991,6 +3992,8 @@ function setupAlertsRemindersUI() {
     }
   });
 }
+
+window.showPoolProConfirmation = (options) => showPoolProConfirmation(options);
 
 function showPoolProConfirmation({ title = 'Confirm Action', message = '', confirmText = 'Confirm' } = {}) {
   return new Promise((resolve) => {
@@ -8461,7 +8464,7 @@ function setupDeleteAllEmployees() {
       alert('You must be logged in to perform this action.');
       return;
     }
-    if (!confirm('Delete ALL employees? This cannot be undone.')) return;
+    if (!(await showPoolProConfirmation({ title: 'Delete All Employees', message: 'Delete ALL employees? This cannot be undone.', confirmText: 'Delete All' }))) return;
 
     if (securitySettings.requirePasswordConfirm !== false) {
       const password = prompt('Enter your password to confirm:');
@@ -8557,6 +8560,52 @@ let roleTableMarketFilter = 'all';
 let roleTablePoolFilter = 'all';
 let roleTableRoleFilter = 'all';
 const roleTableExpandedRows = new Set();
+// Rows in "Edit Permissions" mode: rowKey -> { roleKey, memberKey, overrides, dirty }
+const roleTableEditing = new Map();
+
+function getRoleEditValue(entry, permissionKey) {
+  return Object.prototype.hasOwnProperty.call(entry.overrides, permissionKey)
+    ? entry.overrides[permissionKey]
+    : getRoleDefaultPermission(entry.roleKey, permissionKey);
+}
+
+async function saveRoleTableEdit(rowKey) {
+  const entry = roleTableEditing.get(rowKey);
+  if (!entry) return;
+  if (entry.dirty) {
+    getPermissionStorageKeysForMember(entry.memberKey).forEach((identityKey) => {
+      if (!identityKey) return;
+      if (!rolesPermissionsData.individualPermissions) rolesPermissionsData.individualPermissions = {};
+      rolesPermissionsData.individualPermissions[identityKey] = { ...entry.overrides };
+      cleanupIndividualPermissionOverrides(identityKey);
+    });
+    await saveRolesPermissionsAndSyncEmployeeRole(entry.memberKey);
+  }
+  roleTableEditing.delete(rowKey);
+}
+
+// Saves every row still in edit mode. Runs automatically before changing pages, filters or closing Settings.
+async function flushRoleTableEdits() {
+  const keys = [...roleTableEditing.keys()];
+  for (const rowKey of keys) {
+    try {
+      await saveRoleTableEdit(rowKey);
+    } catch (err) {
+      console.error('[PoolPro] Unable to auto-save permissions:', err);
+      alert('Unable to save permission changes. Please try again.');
+      return false;
+    }
+  }
+  return true;
+}
+
+// Leaving the site page with unsaved permission changes: ask first.
+window.addEventListener('beforeunload', (event) => {
+  const hasUnsaved = [...roleTableEditing.values()].some((entry) => entry.dirty);
+  if (!hasUnsaved) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 function ensureRolesPermissionsSettingsSection() {
   if (document.getElementById('rolesPermissionsSettings')) {
@@ -9039,23 +9088,27 @@ function setupRoleTableFilters() {
   if (!searchInput || searchInput.dataset.bound === 'true') return;
   searchInput.dataset.bound = 'true';
 
-  searchInput.addEventListener('input', () => {
+  searchInput.addEventListener('input', async () => {
+    await flushRoleTableEdits();
     roleTableSearchTerm = searchInput.value || '';
     roleTablePage = 1;
     renderRoleMembersTable();
   });
-  marketFilter?.addEventListener('change', () => {
+  marketFilter?.addEventListener('change', async () => {
+    await flushRoleTableEdits();
     roleTableMarketFilter = marketFilter.value || 'all';
     roleTablePoolFilter = 'all';
     roleTablePage = 1;
     renderRoleMembersTable();
   });
-  poolFilter?.addEventListener('change', () => {
+  poolFilter?.addEventListener('change', async () => {
+    await flushRoleTableEdits();
     roleTablePoolFilter = poolFilter.value || 'all';
     roleTablePage = 1;
     renderRoleMembersTable();
   });
-  roleFilter?.addEventListener('change', () => {
+  roleFilter?.addEventListener('change', async () => {
+    await flushRoleTableEdits();
     roleTableRoleFilter = roleFilter.value || 'all';
     roleTablePage = 1;
     renderRoleMembersTable();
@@ -9103,8 +9156,11 @@ function renderRoleMembersTable() {
 
   pageRows.forEach((row) => {
     const rowKey = `${row.roleKey}|${row.memberKey}`;
-    const expanded = roleTableExpandedRows.has(rowKey);
+    const editEntry = roleTableEditing.get(rowKey);
+    const editing = !!editEntry;
+    const expanded = editing || roleTableExpandedRows.has(rowKey);
     const tr = document.createElement('tr');
+    if (editing) tr.classList.add('roles-row-editing');
     tr.innerHTML = `
       <td class="roles-member-name-cell">
         <div class="roles-member-name">${escapeHtml(row.displayName)}</div>
@@ -9118,9 +9174,31 @@ function renderRoleMembersTable() {
     controls.className = 'roles-permissions-controls';
     const editButton = document.createElement('button');
     editButton.type = 'button';
-    editButton.className = 'submit-btn roles-permissions-btn';
-    editButton.textContent = 'Edit Permissions';
-    editButton.addEventListener('click', () => openRolePermissionModal(row.roleKey, row.memberKey));
+    editButton.className = `submit-btn roles-permissions-btn${editing ? ' editing' : ''}`;
+    editButton.textContent = editing ? 'Save Permissions' : 'Edit Permissions';
+    editButton.addEventListener('click', async () => {
+      if (!roleTableEditing.has(rowKey)) {
+        const overrides = {};
+        PERMISSION_DEFINITIONS.forEach(({ key }) => {
+          const override = getMergedIndividualPermissionOverride(row.memberKey, key);
+          if (override !== undefined) overrides[key] = override;
+        });
+        roleTableEditing.set(rowKey, { roleKey: row.roleKey, memberKey: row.memberKey, overrides, dirty: false });
+        renderRoleMembersTable();
+        return;
+      }
+      editButton.disabled = true;
+      editButton.textContent = 'Saving...';
+      try {
+        await saveRoleTableEdit(rowKey);
+      } catch (err) {
+        console.error('[PoolPro] Unable to save individual permissions:', err);
+        alert('Unable to save permission changes. Please try again.');
+      }
+      renderRoleMembersTable();
+    });
+    controls.appendChild(editButton);
+
     const expandButton = document.createElement('button');
     expandButton.type = 'button';
     expandButton.className = `roles-permissions-expand${expanded ? ' expanded' : ''}`;
@@ -9128,16 +9206,62 @@ function renderRoleMembersTable() {
     expandButton.setAttribute('aria-label', expanded ? 'Show fewer permissions' : 'Show all permissions');
     expandButton.title = expanded ? 'Show fewer permissions' : 'Show all permissions';
     expandButton.innerHTML = '<span aria-hidden="true">▾</span>';
-    controls.append(editButton, expandButton);
+    if (editing) expandButton.hidden = true; // all permissions show while editing
+    controls.appendChild(expandButton);
+
+    if (editing) {
+      const hint = document.createElement('span');
+      hint.className = 'roles-edit-hint';
+      hint.textContent = 'Click a permission to turn it on or off.';
+      controls.appendChild(hint);
+
+      const removeButton = document.createElement('button');
+      removeButton.type = 'button';
+      removeButton.className = 'submit-btn danger-button roles-remove-btn';
+      removeButton.textContent = `Remove from ${row.roleLabel} Role`;
+      removeButton.addEventListener('click', async () => {
+        const confirmed = await showPoolProConfirmation({
+          title: 'Remove from Role',
+          message: `Remove ${row.displayName} from the ${row.roleLabel} role?`,
+          confirmText: 'Remove',
+        });
+        if (!confirmed) return;
+        removeButton.disabled = true;
+        try {
+          roleTableEditing.delete(rowKey);
+          removeEmployeeFromRole(row.memberKey, row.roleKey);
+          await saveRolesPermissionsAndSyncEmployeeRole(row.memberKey);
+        } catch (err) {
+          console.error('[PoolPro] Unable to remove role:', err);
+          alert('Unable to remove this role. Please try again.');
+        }
+        renderRolesPermissionsSettings();
+      });
+      controls.appendChild(removeButton);
+    }
     cell.appendChild(controls);
 
     const summary = document.createElement('div');
     summary.className = `roles-permission-summary${expanded ? '' : ' roles-permission-summary--collapsed'}`;
     PERMISSION_DEFINITIONS.forEach(({ key, label }) => {
-      const status = document.createElement('span');
-      const value = getMemberPermissionValue(row.roleKey, row.memberKey, key);
-      status.className = `roles-permission-pill ${value ? 'enabled' : 'disabled'}`;
-      status.textContent = `${label}: ${value ? 'On' : 'Off'}`;
+      const value = editing ? getRoleEditValue(editEntry, key) : getMemberPermissionValue(row.roleKey, row.memberKey, key);
+      const status = document.createElement(editing ? 'button' : 'span');
+      const paint = (on) => {
+        status.className = `roles-permission-pill ${on ? 'enabled' : 'disabled'}${editing ? ' editable' : ''}`;
+        status.textContent = `${label}: ${on ? 'On' : 'Off'}`;
+        if (editing) status.setAttribute('aria-pressed', on ? 'true' : 'false');
+      };
+      paint(value);
+      if (editing) {
+        status.type = 'button';
+        status.addEventListener('click', () => {
+          const next = !getRoleEditValue(editEntry, key);
+          if (next === getRoleDefaultPermission(row.roleKey, key)) delete editEntry.overrides[key];
+          else editEntry.overrides[key] = next;
+          editEntry.dirty = true;
+          paint(next);
+        });
+      }
       summary.appendChild(status);
     });
     cell.appendChild(summary);
@@ -9175,7 +9299,7 @@ function renderRoleMembersPagination(totalPages) {
   backBtn.textContent = '←';
   backBtn.setAttribute('aria-label', 'Previous page');
   if (roleTablePage > 1) {
-    backBtn.addEventListener('click', () => { roleTablePage -= 1; renderRoleMembersTable(); });
+    backBtn.addEventListener('click', async () => { await flushRoleTableEdits(); roleTablePage -= 1; renderRoleMembersTable(); });
   } else {
     backBtn.style.visibility = 'hidden';
     backBtn.disabled = true;
@@ -9191,8 +9315,10 @@ function renderRoleMembersPagination(totalPages) {
     if (page === roleTablePage) option.selected = true;
     select.appendChild(option);
   }
-  select.addEventListener('change', () => {
-    roleTablePage = Number(select.value) || 1;
+  select.addEventListener('change', async () => {
+    const nextPage = Number(select.value) || 1;
+    await flushRoleTableEdits();
+    roleTablePage = nextPage;
     renderRoleMembersTable();
   });
 
@@ -9202,7 +9328,7 @@ function renderRoleMembersPagination(totalPages) {
   fwdBtn.textContent = '→';
   fwdBtn.setAttribute('aria-label', 'Next page');
   if (roleTablePage < totalPages) {
-    fwdBtn.addEventListener('click', () => { roleTablePage += 1; renderRoleMembersTable(); });
+    fwdBtn.addEventListener('click', async () => { await flushRoleTableEdits(); roleTablePage += 1; renderRoleMembersTable(); });
   } else {
     fwdBtn.style.visibility = 'hidden';
     fwdBtn.disabled = true;
@@ -11094,7 +11220,7 @@ function setupResourcesSettingsUI() {
     if (!resourceEditingId) return;
     const selected = resourcesData.find((item) => item.id === resourceEditingId);
     if (!selected) return;
-    if (!confirm(`Remove "${selected.documentName || selected.fileName || 'this document'}"?`)) return;
+    if (!(await showPoolProConfirmation({ title: 'Remove Document', message: `Remove "${selected.documentName || selected.fileName || 'this document'}"?`, confirmText: 'Remove' }))) return;
     await deleteResourceRecord(selected);
     clearResourceForm();
   });
@@ -11104,7 +11230,7 @@ function setupResourcesSettingsUI() {
       alert('There are no files to delete.');
       return;
     }
-    if (!confirm('Delete all uploaded files and resource records? This cannot be undone.')) return;
+    if (!(await showPoolProConfirmation({ title: 'Delete All Resources', message: 'Delete all uploaded files and resource records? This cannot be undone.', confirmText: 'Delete All' }))) return;
 
     try {
       const removals = resourcesData.map(async (item) => {
@@ -11723,7 +11849,7 @@ function setupClearData() {
     const categoryKey = document.getElementById('dataDeleteCategorySelect')?.value || 'all';
     const category = getDataStorageCategory(categoryKey);
     const label = categoryKey === 'all' ? 'ALL exported PoolPro table data' : `${category.label} data`;
-    if (!confirm(`Delete ${label}? This cannot be undone.`)) return;
+    if (!(await showPoolProConfirmation({ title: 'Delete Data', message: `Delete ${label}? This cannot be undone.`, confirmText: 'Delete' }))) return;
     try {
       clearBtn.disabled = true;
       clearBtn.textContent = 'Deleting...';

@@ -5740,9 +5740,9 @@ td.concern-major {
 
 .poolpro-confirm-card {
   width: min(420px, 100%);
-  background: #fff;
-  color: #222;
-  border: 2px solid #69140e;
+  background: #2e2e2e;
+  color: #fff;
+  border: 4px solid #69140e;
   padding: 22px;
   transform: translateY(10px);
   transition: transform 0.18s ease;
@@ -5754,13 +5754,14 @@ td.concern-major {
 
 .poolpro-confirm-card h3 {
   margin: 0 0 10px;
-  color: #69140e;
+  color: #fff;
 }
 
 .poolpro-confirm-card p {
   margin: 0;
-  color: #333;
+  color: #ddd;
   line-height: 1.45;
+  white-space: pre-line;
 }
 
 .poolpro-confirm-actions {
@@ -8468,4 +8469,52 @@ table.dashboard-compliance-table td {
   display: flex;
   justify-content: flex-end;
   margin: 0 24px 24px;
+}
+
+/* Inline permission editing (Edit Permissions → Save Permissions) */
+.roles-permission-pill.editable {
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  text-align: left;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.roles-permission-pill.editable.enabled {
+  background: rgba(127, 191, 127, 0.18);
+}
+
+.roles-permission-pill.editable.disabled {
+  background: rgba(163, 90, 82, 0.22);
+}
+
+.roles-permission-pill.editable:hover {
+  filter: brightness(1.25);
+}
+
+.roles-permission-pill.editable:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.roles-row-editing td {
+  background-color: #3a2a2a !important;
+}
+
+.roles-edit-hint {
+  font-size: 0.78rem;
+  color: #ccc;
+}
+
+.roles-permissions-controls {
+  flex-wrap: wrap;
+}
+
+.roles-permissions-controls .roles-remove-btn {
+  margin-left: auto;
+}
+
+.roles-permissions-expand[hidden] {
+  display: none;
 }

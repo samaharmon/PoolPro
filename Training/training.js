@@ -978,7 +978,13 @@ function handleEditSessionClick(sessionId, el) {
   if (el.dateInput && !isMultiDay) el.dateInput.focus();
 }
 
-function handleDeleteSessionClick(sessionId, el) {
+// Styled "Are you sure?" popup from script.js; falls back to the browser's box if it isn't loaded yet.
+async function confirmPoolProAction(options) {
+  if (typeof window.showPoolProConfirmation === 'function') return window.showPoolProConfirmation(options);
+  return window.confirm(options?.message || 'Are you sure?');
+}
+
+async function handleDeleteSessionClick(sessionId, el) {
   const idx = trainingSessions.findIndex((s) => s.id === sessionId);
   if (idx === -1) return;
 
@@ -990,7 +996,7 @@ function handleDeleteSessionClick(sessionId, el) {
   const confirmMsg = `Delete ${formatDateNice(session.date)} ${
     session.time || ''
   } at ${session.pool || 'this location'}?\n\nThis will also remove ${taken} existing sign-up(s).`;
-  if (!window.confirm(confirmMsg)) {
+  if (!(await confirmPoolProAction({ title: 'Delete Training Session', message: confirmMsg, confirmText: 'Delete' }))) {
     return;
   }
 
