@@ -271,8 +271,10 @@ async function loadPublishedAudits() {
     const select = document.getElementById('rubricSelect');
     firestoreRubrics = [];
     snap.docs.forEach(d => {
-      const a = { id: d.id, ...d.data() };
-      if (!a.published) return;
+      const raw = { id: d.id, ...d.data() };
+      if (!raw.published) return;
+      // Show the published copy; edits saved (but not republished) in the Site Editor stay hidden.
+      const a = raw.publishedVersion ? { id: raw.id, ...raw.publishedVersion } : raw;
       const rubric = {
         key: `firestore:${a.id}`,
         title: a.title || a.id,

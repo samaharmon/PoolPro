@@ -3663,6 +3663,16 @@ async function getAudits() {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+// What the Audits page shows. Publish/Republish refresh it; Save never touches it.
+function buildPublishedAuditSnapshot(data = {}) {
+  return {
+    title: data.title || '',
+    instructions: data.instructions || '',
+    sections: Array.isArray(data.sections) ? data.sections : [],
+    passScore: data.passScore != null ? data.passScore : 80,
+  };
+}
+
 async function saveAuditDoc(auditIdOrNull, data) {
   if (auditIdOrNull) {
     await setDoc(doc(db, 'audits', auditIdOrNull), data, { merge: true });
@@ -4153,7 +4163,19 @@ async function saveAuditEditor(publish = false, { silent = false } = {}) {
 
   try {
     const publishedValue = publish ? true : currentAuditPublished;
-    const id = await saveAuditDoc(currentAuditId || null, { ...data, published: publishedValue });
+    const payload = { ...data, published: publishedValue };
+    if (publish) {
+      payload.publishedVersion = buildPublishedAuditSnapshot(data);
+      payload.hasUnpublishedChanges = false;
+    } else if (publishedValue && currentAuditId) {
+      // Saving edits to a live audit: keep the Audits page on the last published version.
+      // Older audits have no separate published copy yet, so preserve what's live now before overwriting.
+      const existing = await getDoc(doc(db, 'audits', currentAuditId));
+      const stored = existing.exists() ? existing.data() : null;
+      if (stored && !stored.publishedVersion) payload.publishedVersion = buildPublishedAuditSnapshot(stored);
+      payload.hasUnpublishedChanges = true;
+    }
+    const id = await saveAuditDoc(currentAuditId || null, payload);
     currentAuditId = id;
     if (publish) currentAuditPublished = true;
     document.getElementById('auditCurrentTitle').textContent = data.title;
@@ -4179,7 +4201,10 @@ async function populateAuditSelect() {
     audits.forEach((a) => {
       const opt = document.createElement('option');
       opt.value = a.id;
-      opt.textContent = a.published ? (a.title || a.id) : `${a.title || a.id} (Draft)`;
+      const name = a.title || a.id;
+      opt.textContent = !a.published
+        ? `${name} (Draft)`
+        : a.hasUnpublishedChanges ? `${name} (Unpublished changes)` : name;
       select.appendChild(opt);
     });
   } catch (err) {
