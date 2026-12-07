@@ -3752,6 +3752,7 @@ function readRowFromBlock(rowBlock) {
   const autoFail = rowBlock.querySelector('.audit-row-autofail')?.checked || false;
   const row = { text, points };
   if (autoFail) row.autoFail = true;
+  if (rowBlock.querySelector('.audit-row-per-rescuer')?.checked) row.perRescuer = true;
   return row;
 }
 
@@ -3759,6 +3760,140 @@ function readRowsFromContainer(container) {
   if (!container) return [];
   // :scope > keeps a section's rows separate from rows nested inside its scenarios
   return Array.from(container.querySelectorAll(':scope > .audit-row-block')).map(readRowFromBlock);
+}
+
+// --- Drag to reorder (hamburger handles) -----------------------------------
+// Requirements can move between any requirement lists, scenarios between scenario lists,
+// sections within the audit. Works with mouse, touch and pen; arrow keys move one step.
+const AUDIT_DRAG_TYPES = {
+  row: { item: '.audit-row-block', container: '.audit-rows-container', label: 'requirement' },
+  scenario: { item: '.audit-scenario-block', container: '.audit-scenarios-wrap', label: 'scenario' },
+  section: { item: '.audit-section-block', container: '#auditSectionsContainer', label: 'section' },
+};
+
+function buildAuditDragHandle(kind) {
+  const handle = document.createElement('button');
+  handle.type = 'button';
+  handle.className = `audit-drag-handle audit-drag-handle--${kind}`;
+  handle.dataset.dragKind = kind;
+  handle.title = `Drag to move this ${AUDIT_DRAG_TYPES[kind].label}`;
+  handle.setAttribute('aria-label', `Move ${AUDIT_DRAG_TYPES[kind].label} (drag, or use the up and down arrow keys)`);
+  handle.innerHTML = '<span></span><span></span><span></span>';
+  handle.addEventListener('pointerdown', (event) => startAuditDrag(event, handle, kind));
+  handle.addEventListener('keydown', (event) => moveAuditItemByKey(event, handle, kind));
+  return handle;
+}
+
+function afterAuditItemMoved() {
+  renumberAuditSections();
+  document.querySelectorAll('#auditSectionsContainer .audit-scenarios-wrap').forEach(renumberAuditScenarios);
+  scheduleAuditAutoSave();
+}
+
+function moveAuditItemByKey(event, handle, kind) {
+  if (handle.disabled || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+  event.preventDefault();
+  const item = handle.closest(AUDIT_DRAG_TYPES[kind].item);
+  const selector = AUDIT_DRAG_TYPES[kind].item;
+  let sibling = event.key === 'ArrowUp' ? item.previousElementSibling : item.nextElementSibling;
+  while (sibling && !sibling.matches(selector)) {
+    sibling = event.key === 'ArrowUp' ? sibling.previousElementSibling : sibling.nextElementSibling;
+  }
+  if (!sibling) return;
+  if (event.key === 'ArrowUp') sibling.before(item);
+  else sibling.after(item);
+  handle.focus();
+  afterAuditItemMoved();
+}
+
+function startAuditDrag(event, handle, kind) {
+  if (handle.disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  const config = AUDIT_DRAG_TYPES[kind];
+  const item = handle.closest(config.item);
+  if (!item) return;
+  event.preventDefault();
+  handle.setPointerCapture?.(event.pointerId);
+  item.classList.add('audit-dragging');
+  document.body.classList.add('audit-drag-active');
+
+  let pointerX = event.clientX;
+  let pointerY = event.clientY;
+  let moved = false;
+  let scrollFrame = null;
+
+  const reposition = () => {
+    const under = document.elementFromPoint(pointerX, pointerY);
+    if (!under || item.contains(under)) return;
+    const target = under.closest(config.item);
+    if (target && target !== item && !target.contains(item) && document.getElementById('auditSectionsContainer')?.contains(target)) {
+      const rect = target.getBoundingClientRect();
+      const upperHalf = pointerY < rect.top + rect.height / 2;
+      if (target.parentElement !== item.parentElement) {
+        // Moving into another list: drop above or below the item under the pointer
+        if (upperHalf) target.before(item); else target.after(item);
+        moved = true;
+        return;
+      }
+      // Same list: swap once the pointer passes the neighbour's midpoint (prevents flicker)
+      const targetIsAfter = !!(item.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (targetIsAfter && !upperHalf) { target.after(item); moved = true; }
+      else if (!targetIsAfter && upperHalf) { target.before(item); moved = true; }
+      return;
+    }
+    // Dropping into an empty list of the same kind
+    const container = under.closest(config.container);
+    if (container && !item.contains(container) && !container.querySelector(`:scope > ${config.item}`)) {
+      container.appendChild(item);
+      moved = true;
+    }
+  };
+
+  const autoScroll = () => {
+    const topZone = 150;
+    const bottomZone = window.innerHeight - 70;
+    let delta = 0;
+    if (pointerY < topZone) delta = -Math.ceil((topZone - pointerY) / 6);
+    else if (pointerY > bottomZone) delta = Math.ceil((pointerY - bottomZone) / 6);
+    if (delta) {
+      window.scrollBy(0, delta);
+      reposition();
+    }
+    scrollFrame = requestAnimationFrame(autoScroll);
+  };
+  scrollFrame = requestAnimationFrame(autoScroll);
+
+  const onMove = (moveEvent) => {
+    pointerX = moveEvent.clientX;
+    pointerY = moveEvent.clientY;
+    reposition();
+  };
+  // Listen on window: moving the item in the DOM releases the handle's pointer capture
+  const onEnd = () => {
+    cancelAnimationFrame(scrollFrame);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onEnd);
+    window.removeEventListener('pointercancel', onEnd);
+    item.classList.remove('audit-dragging');
+    document.body.classList.remove('audit-drag-active');
+    if (moved) afterAuditItemMoved();
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onEnd);
+  window.addEventListener('pointercancel', onEnd);
+}
+
+// Section headers pin just below the Structure and Content Edit/Save bar, whose height varies
+function trackAuditFormatActionsHeight() {
+  const section = document.getElementById('auditFormatSection');
+  const bar = section?.querySelector('.editor-section-sticky-actions');
+  if (!section || !bar || bar.dataset.heightTracked === 'true') return;
+  bar.dataset.heightTracked = 'true';
+  const update = () => {
+    if (bar.offsetHeight) section.style.setProperty('--audit-format-actions-h', `${bar.offsetHeight}px`);
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(bar);
+  window.addEventListener('resize', update, { passive: true });
+  update();
 }
 
 // --- Duplicate helpers ------------------------------------------------------
@@ -3875,10 +4010,13 @@ function buildAuditRowBlock(rowData = {}) {
   actions.append(duplicateBtn, removeBtn);
   wrap.appendChild(actions);
 
-  // Requirement label (number via CSS counter)
+  // Drag handle + requirement label (number via CSS counter)
+  const rowHead = document.createElement('div');
+  rowHead.className = 'audit-item-head';
   const reqLabel = document.createElement('span');
   reqLabel.className = 'audit-req-num-label';
-  wrap.appendChild(reqLabel);
+  rowHead.append(buildAuditDragHandle('row'), reqLabel);
+  wrap.appendChild(rowHead);
 
   // Contenteditable text field + formatting toolbar
   const textDiv = document.createElement('div');
@@ -3916,7 +4054,19 @@ function buildAuditRowBlock(rowData = {}) {
   afLabel.textContent = 'Auto-Fail';
   afWrap.append(afCb, afLabel);
 
-  footer.append(ptsWrap, afWrap);
+  // One set of checkboxes per rescuer on the published audit
+  const prWrap = document.createElement('label');
+  prWrap.className = 'audit-row-autofail-wrap audit-row-per-rescuer-wrap';
+  const prCb = document.createElement('input');
+  prCb.type = 'checkbox';
+  prCb.className = 'sanitation-checkbox audit-row-per-rescuer';
+  if (rowData.perRescuer) prCb.checked = true;
+  const prLabel = document.createElement('span');
+  prLabel.className = 'audit-row-per-rescuer-label';
+  prLabel.textContent = 'Include separate checkboxes for each rescuer';
+  prWrap.append(prCb, prLabel);
+
+  footer.append(ptsWrap, afWrap, prWrap);
   wrap.appendChild(footer);
 
   return wrap;
@@ -3955,6 +4105,7 @@ function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
       <input type="text" class="audit-scenario-label adjustment-feedback" value="${escapeHtmlUnsafe(scenarioData.label || `Scenario ${scenarioIdx + 1}`)}">
     </div>
   `;
+  header.prepend(buildAuditDragHandle('scenario'));
   wrap.appendChild(header);
 
   const rowsContainer = document.createElement('div');
@@ -3977,19 +4128,23 @@ function buildAuditScenarioBlock(scenarioData = {}, scenarioIdx = 0) {
   return wrap;
 }
 
-function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0) {
+function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0, { collapsed = false } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = 'audit-section-block';
+  wrap.className = 'audit-section-block editor-accordion';
   wrap.dataset.sectionIdx = sectionIdx;
 
   const isScenario = !!(sectionData.scenarios && sectionData.scenarios.length);
 
   wrap.innerHTML = `
     <div class="audit-section-header">
-      <span class="audit-section-num">Section ${sectionIdx + 1}</span>
+      <button type="button" class="editor-accordion-toggle editor-inline-accordion-toggle audit-section-accordion-toggle" aria-expanded="true">
+        <span class="editor-accordion-indicator" aria-hidden="true">-</span>
+        <span class="editor-accordion-title"><span class="audit-section-num">Section ${sectionIdx + 1}</span><span class="audit-section-title-preview"></span></span>
+      </button>
       <button type="button" class="audit-duplicate-btn audit-duplicate-section-btn editAndSave">Duplicate Section</button>
       <button type="button" class="audit-remove-section-btn editAndSave">× Remove Section</button>
     </div>
+    <div class="editor-accordion-content audit-section-body">
     <div class="form-group">
       <label class="audit-field-label">Section title</label>
       <input type="text" class="audit-section-title adjustment-feedback" placeholder="e.g. EAP and Rapid Assessment" value="${escapeHtmlUnsafe(sectionData.title || '')}">
@@ -4006,7 +4161,27 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0) {
       <p class="audit-scenarios-descriptor">Select this option if the audit will have more than one possible testing scenario, with only one scenario required for each audit.</p>
     </div>
     <div class="audit-rows-area"></div>
+    </div>
   `;
+
+  const header = wrap.querySelector('.audit-section-header');
+  header.prepend(buildAuditDragHandle('section'));
+  const sectionToggle = header.querySelector('.audit-section-accordion-toggle');
+  const sectionBody = wrap.querySelector('.audit-section-body');
+  sectionBody.id = `auditSectionBody_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  sectionToggle.setAttribute('aria-controls', sectionBody.id);
+  sectionToggle.addEventListener('click', () => setEditorAccordionState(sectionToggle, sectionBody, !sectionBody.hidden));
+  setEditorAccordionState(sectionToggle, sectionBody, collapsed);
+
+  // Show the section's title next to "Section N" so collapsed sections are easy to tell apart
+  const titleInput = wrap.querySelector('.audit-section-title');
+  const titlePreview = header.querySelector('.audit-section-title-preview');
+  const syncTitlePreview = () => {
+    const value = titleInput.value.trim();
+    titlePreview.textContent = value ? `: ${value}` : '';
+  };
+  titleInput.addEventListener('input', syncTitlePreview);
+  syncTitlePreview();
 
   const rowsArea = wrap.querySelector('.audit-rows-area');
   const scenariosCb = wrap.querySelector('.audit-section-has-scenarios');
@@ -4060,7 +4235,7 @@ function buildAuditSectionBlock(sectionData = {}, sectionIdx = 0) {
   wrap.querySelector('.audit-duplicate-section-btn').addEventListener('click', () => {
     const data = readSectionFromBlock(wrap);
     data.title = withCopySuffix(data.title);
-    const clone = buildAuditSectionBlock(data, 0);
+    const clone = buildAuditSectionBlock(data, 0, { collapsed: sectionBody.hidden });
     // Keep "Multiple scenarios?" ticked even when the section has no scenarios yet
     const cloneCb = clone.querySelector('.audit-section-has-scenarios');
     if (data.scenarios && cloneCb && !cloneCb.checked) {
@@ -4085,7 +4260,7 @@ function loadAuditIntoEditor(auditData) {
   const container = document.getElementById('auditSectionsContainer');
   container.innerHTML = '';
   (auditData.sections || []).forEach((sec, i) =>
-    container.appendChild(buildAuditSectionBlock(sec, i))
+    container.appendChild(buildAuditSectionBlock(sec, i, { collapsed: true }))
   );
 
 }
@@ -4098,6 +4273,7 @@ function setAuditSectionLocked(sectionId, locked) {
   if (!content) return;
   content.querySelectorAll('input, textarea, select, button').forEach(el => {
     if (el.closest('.editor-section-sticky-actions')) return;
+    if (el.classList.contains('audit-section-accordion-toggle')) return; // always allow open/close
     el.disabled = locked;
   });
   content.querySelectorAll('[contenteditable]').forEach(el => {
@@ -4158,7 +4334,7 @@ function setAuditEditorEnabled(enabled) {
     el.setAttribute('contenteditable', enabled ? 'true' : 'false');
     el.querySelectorAll && el.closest('.audit-row-block')?.querySelectorAll('.format-btn').forEach(btn => { btn.disabled = !enabled; });
   });
-  document.querySelectorAll('.audit-remove-section-btn, .audit-add-row-btn, .audit-remove-row-btn, .audit-add-scenario-btn, .audit-remove-scenario-btn, .audit-duplicate-btn').forEach((btn) => {
+  document.querySelectorAll('.audit-remove-section-btn, .audit-add-row-btn, .audit-remove-row-btn, .audit-add-scenario-btn, .audit-remove-scenario-btn, .audit-duplicate-btn, .audit-drag-handle').forEach((btn) => {
     btn.disabled = !enabled;
   });
 }
@@ -4397,6 +4573,7 @@ function setupAuditModeButtons() {
     const titles = ['General Information', 'Structure and Content', 'Scoring', 'Notes'];
     wrapSectionAccordion(document.getElementById(id), titles[i]);
   });
+  trackAuditFormatActionsHeight();
 }
 
 function scheduleAuditAutoSave() {

@@ -14,6 +14,8 @@ import {
 let employeesData = [];
 let rescuerOutsideClickBound = false;
 let firestoreRubrics = [];
+let currentRubric = null;
+let scoreDelegationBound = false;
 
 const CPR_RAPID_ASSESSMENT_ROWS = [
   { text: 'Rescuer ensured the scene was safe and put on gloves.', points: 2 },
@@ -315,6 +317,7 @@ async function loadEmployees() {
 function renderRubric(rubric) {
   const container = document.getElementById('rubricFormContainer');
   container.innerHTML = '';
+  currentRubric = rubric;
 
   const form = document.createElement('div');
   form.className = 'test-form';
@@ -388,6 +391,7 @@ function renderRubric(rubric) {
   const staticMax = hasScenarios ? null : computeStaticMax(rubric);
   const scoreBar = document.createElement('div');
   scoreBar.className = 'test-score-bar';
+  scoreBar.id = 'testScoreBar';
   scoreBar.innerHTML = `
     <span class="test-score-text">Score:&nbsp;<strong id="testScore">0</strong>&nbsp;/&nbsp;<strong id="testMaxScore">${staticMax !== null ? staticMax : '—'}</strong></span>
     <span class="test-result-badge pending" id="testResultBadge">${hasScenarios ? 'Select a scenario' : '—'}</span>
@@ -455,10 +459,14 @@ function renderRubric(rubric) {
     });
   }
 
-  // Wire checkbox listeners for live score update
-  container.querySelectorAll('.test-cb').forEach(cb => {
-    cb.addEventListener('change', () => updateScore(rubric));
-  });
+  // Live score updates (delegated, so per-rescuer checkboxes added later are covered too)
+  if (!scoreDelegationBound) {
+    scoreDelegationBound = true;
+    container.addEventListener('change', (event) => {
+      if (event.target instanceof Element && event.target.matches('.test-cb') && currentRubric) updateScore(currentRubric);
+    });
+  }
+  renderPerRescuerCheckSets();
 
   // Wire scenario radio listeners
   container.querySelectorAll('.test-scenario-radio').forEach(radio => {
@@ -621,22 +629,137 @@ function buildRow(row, scenarioIdx) {
 
   tr.appendChild(tdText);
 
-  // Checkboxes (one per point)
+  // Checkboxes (one per point) — or one set per rescuer, filled in by renderPerRescuerCheckSets()
   const tdChecks = document.createElement('td');
   tdChecks.className = 'test-checks-cell';
-  for (let i = 0; i < row.points; i++) {
+  tr.dataset.points = String(row.points);
+  if (row.perRescuer) {
+    tr.classList.add('per-rescuer-row');
+  } else {
+    appendNumberedCheckboxes(tdChecks, row.points, row.autoFail);
+  }
+  tr.appendChild(tdChecks);
+
+  return tr;
+}
+
+function appendNumberedCheckboxes(target, points, autoFail, rescuerName = '') {
+  for (let i = 0; i < points; i++) {
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.className = 'test-cb';
     // Numbered so the auditor can keep their place across multi-point rows
     cb.dataset.num = String(i + 1);
-    cb.setAttribute('aria-label', `Point ${i + 1} of ${row.points}`);
-    if (row.autoFail) cb.dataset.autofail = 'true';
-    tdChecks.appendChild(cb);
+    cb.setAttribute('aria-label', `${rescuerName ? `${rescuerName}: ` : ''}Point ${i + 1} of ${points}`);
+    if (autoFail) cb.dataset.autofail = 'true';
+    target.appendChild(cb);
   }
-  tr.appendChild(tdChecks);
+}
 
-  return tr;
+// ============================================================
+// PER-RESCUER CHECKBOXES
+// ============================================================
+
+// Rescuers listed in the top-right name blanks, in order (duplicates/blank names skipped)
+function getListedRescuers() {
+  const seen = new Set();
+  return Array.from(document.querySelectorAll('#testRescuerList .test-rescuer-name-input'))
+    .map((input) => {
+      const name = input.value.trim();
+      const key = normalizeRescuerNameKey(name);
+      if (!name || seen.has(key)) return null;
+      seen.add(key);
+      return { key, name };
+    })
+    .filter(Boolean);
+}
+
+// The people being scored: the listed rescuers, or one unnamed placeholder before anyone is added
+function getScoringRescuers() {
+  const listed = getListedRescuers();
+  return listed.length ? listed : [{ key: '', name: '' }];
+}
+
+function renderPerRescuerCheckSets() {
+  const rescuers = getScoringRescuers();
+  document.querySelectorAll('#rubricFormContainer .test-row.per-rescuer-row').forEach((tr) => {
+    const cell = tr.querySelector('.test-checks-cell');
+    if (!cell) return;
+    const points = parseInt(tr.dataset.points, 10) || 1;
+    const autoFail = tr.classList.contains('autofail-row');
+    const hidden = tr.classList.contains('scenario-hidden');
+
+    // Keep each person's ticks when the rescuer list changes
+    const previous = new Map();
+    cell.querySelectorAll('.test-rescuer-checkset').forEach((set) => {
+      previous.set(set.dataset.rescuerKey || '', Array.from(set.querySelectorAll('.test-cb')).map((cb) => cb.checked));
+    });
+    const unnamedTicks = previous.get('');
+
+    cell.innerHTML = '';
+    rescuers.forEach((rescuer, index) => {
+      const set = document.createElement('div');
+      set.className = 'test-rescuer-checkset';
+      set.dataset.rescuerKey = rescuer.key;
+      const label = document.createElement('div');
+      label.className = 'test-rescuer-checkset-name';
+      label.textContent = rescuer.name || 'Rescuer';
+      const boxes = document.createElement('div');
+      boxes.className = 'test-rescuer-checkset-boxes';
+      appendNumberedCheckboxes(boxes, points, autoFail, rescuer.name);
+      const ticks = previous.get(rescuer.key) || (index === 0 ? unnamedTicks : null);
+      if (ticks && !hidden) boxes.querySelectorAll('.test-cb').forEach((cb, i) => { cb.checked = !!ticks[i]; });
+      set.append(label, boxes);
+      cell.appendChild(set);
+    });
+  });
+}
+
+function onRescuersChanged() {
+  if (!currentRubric || !document.querySelector('#rubricFormContainer .test-rubric-card')) return;
+  renderPerRescuerCheckSets();
+  updateScore(currentRubric);
+}
+
+// Checkboxes that count toward one rescuer: shared rows count for everyone,
+// per-rescuer rows only count that rescuer's own set.
+function getRowCheckboxesForRescuer(tr, rescuerKey, rescuerIndex) {
+  if (!tr.classList.contains('per-rescuer-row')) return Array.from(tr.querySelectorAll('.test-cb'));
+  const sets = Array.from(tr.querySelectorAll('.test-rescuer-checkset'));
+  const set = sets.find((candidate) => (candidate.dataset.rescuerKey || '') === rescuerKey) || sets[rescuerIndex] || null;
+  return set ? Array.from(set.querySelectorAll('.test-cb')) : [];
+}
+
+function computeAuditResults(rubric) {
+  const hasScenarios = rubric.sections.some(s => s.scenarios);
+  const scenarioIdx = hasScenarios ? getSelectedScenarioIdx(rubric) : null;
+  let passScore;
+  let maxScore;
+  const scenario = hasScenarios && scenarioIdx !== null ? getScenarioData(rubric, scenarioIdx) : null;
+  if (hasScenarios) {
+    passScore = scenario?.passScore ?? 0;
+    maxScore = (scenario?.maxScore ?? 0) + computeBaseMax(rubric);
+  } else {
+    maxScore = computeStaticMax(rubric);
+    passScore = rubric.passPercent != null
+      ? Math.ceil((rubric.passPercent / 100) * maxScore)
+      : (rubric.passScore ?? Math.ceil((16 / 17) * maxScore));
+  }
+
+  const visibleRows = Array.from(document.querySelectorAll('#rubricFormContainer .test-row'))
+    .filter((tr) => !tr.classList.contains('scenario-hidden'));
+  const rescuers = getScoringRescuers().map((rescuer, index) => {
+    let score = 0;
+    let autoFailed = false;
+    visibleRows.forEach((tr) => {
+      const boxes = getRowCheckboxesForRescuer(tr, rescuer.key, index);
+      score += boxes.filter((cb) => cb.checked).length;
+      if (tr.classList.contains('autofail-row') && boxes.some((cb) => !cb.checked)) autoFailed = true;
+    });
+    return { ...rescuer, index, score, autoFailed, passed: !autoFailed && score >= passScore };
+  });
+
+  return { hasScenarios, scenarioIdx, scenario, passScore, maxScore, rescuers };
 }
 
 // ============================================================
@@ -653,11 +776,7 @@ function showScenario(scenarioIdx, rubric) {
     if (hide) tr.querySelectorAll('.test-cb').forEach(cb => { cb.checked = false; });
   });
 
-  // Update max score display from selected scenario
-  const scenario = getScenarioData(rubric, scenarioIdx);
-  if (scenario) {
-    document.getElementById('testMaxScore').textContent = scenario.maxScore + computeBaseMax(rubric);
-  }
+  // Max score display is refreshed by updateScore()
 }
 
 function getScenarioData(rubric, scenarioIdx) {
@@ -695,55 +814,30 @@ function computeBaseMax(rubric) {
 }
 
 function updateScore(rubric) {
-  const hasScenarios = rubric.sections.some(s => s.scenarios);
-  const scenarioIdx = hasScenarios ? getSelectedScenarioIdx(rubric) : null;
+  const bar = document.getElementById('testScoreBar');
+  if (!bar) return;
+  const results = computeAuditResults(rubric);
 
-  if (hasScenarios && scenarioIdx === null) {
-    document.getElementById('testScore').textContent = '0';
-    document.getElementById('testResultBadge').textContent = 'Select a scenario';
-    document.getElementById('testResultBadge').className = 'test-result-badge pending';
-    document.getElementById('testAutoFailNote').classList.add('hidden');
+  if (results.hasScenarios && results.scenarioIdx === null) {
+    bar.classList.remove('test-score-bar--multi');
+    bar.innerHTML = `
+      <span class="test-score-text">Score:&nbsp;<strong id="testScore">0</strong>&nbsp;/&nbsp;<strong id="testMaxScore">—</strong></span>
+      <span class="test-result-badge pending" id="testResultBadge">Select a scenario</span>
+    `;
     return;
   }
 
-  // Count checked boxes in visible rows
-  let score = 0;
-  document.querySelectorAll('#rubricFormContainer .test-cb').forEach(cb => {
-    const scenarioRow = cb.closest('[data-scenario-idx]');
-    if (scenarioRow && scenarioRow.classList.contains('scenario-hidden')) return;
-    if (cb.checked) score++;
-  });
-
-  // Check for auto-fail: any auto-fail row with unchecked box
-  let autoFailed = false;
-  document.querySelectorAll('#rubricFormContainer .autofail-row').forEach(tr => {
-    if (tr.classList.contains('scenario-hidden')) return;
-    if (tr.querySelectorAll('.test-cb:not(:checked)').length > 0) autoFailed = true;
-  });
-
-  // Determine pass threshold and total max (scenario points + non-scenario section points)
-  let passScore, maxScore;
-  if (hasScenarios) {
-    const scenario = getScenarioData(rubric, scenarioIdx);
-    const baseMax = computeBaseMax(rubric);
-    passScore = scenario?.passScore ?? 0;
-    maxScore = (scenario?.maxScore ?? 0) + baseMax;
-  } else {
-    maxScore = computeStaticMax(rubric);
-    passScore = rubric.passPercent != null
-      ? Math.ceil((rubric.passPercent / 100) * maxScore)
-      : (rubric.passScore ?? Math.ceil((16 / 17) * maxScore));
-  }
-
-  const passed = !autoFailed && score >= passScore;
-
-  document.getElementById('testScore').textContent = score;
-  if (maxScore != null) document.getElementById('testMaxScore').textContent = maxScore;
-
-  const badge = document.getElementById('testResultBadge');
-  badge.textContent = passed ? 'PASS' : 'FAIL';
-  badge.className = `test-result-badge ${passed ? 'pass' : 'fail'}`;
-  document.getElementById('testAutoFailNote').classList.toggle('hidden', !(autoFailed && score > 0));
+  // One score line per rescuer being tested (a single line when there is one or none)
+  const multi = results.rescuers.length > 1;
+  bar.classList.toggle('test-score-bar--multi', multi);
+  bar.innerHTML = results.rescuers.map((rescuer) => `
+    <div class="test-score-line">
+      ${multi ? `<span class="test-score-name">${escHtml(rescuer.name)}</span>` : ''}
+      <span class="test-score-text">Score:&nbsp;<strong${multi ? '' : ' id="testScore"'}>${rescuer.score}</strong>&nbsp;/&nbsp;<strong${multi ? '' : ' id="testMaxScore"'}>${results.maxScore ?? '—'}</strong></span>
+      <span class="test-result-badge ${rescuer.passed ? 'pass' : 'fail'}"${multi ? '' : ' id="testResultBadge"'}>${rescuer.passed ? 'PASS' : 'FAIL'}</span>
+      ${rescuer.autoFailed && rescuer.score > 0 ? '<span class="test-autofail-note">⚠ Automatic failure triggered</span>' : ''}
+    </div>
+  `).join('');
 }
 
 // ============================================================
@@ -886,7 +980,10 @@ function addRescuer(rawName) {
   input.className = 'test-header-select test-rescuer-name-input';
   input.value = displayName;
   input.autocomplete = 'off';
-  input.addEventListener('change', () => syncRescuerEntry(input));
+  input.addEventListener('change', () => {
+    syncRescuerEntry(input);
+    onRescuersChanged();
+  });
   input.addEventListener('input', () => input.setCustomValidity(''));
 
   const removeBtn = document.createElement('button');
@@ -897,6 +994,7 @@ function addRescuer(rawName) {
   removeBtn.addEventListener('click', () => {
     row.remove();
     renumberRescuers();
+    onRescuersChanged();
   });
 
   row.append(label, input, removeBtn);
@@ -904,6 +1002,7 @@ function addRescuer(rawName) {
   syncRescuerEntry(input);
   renumberRescuers();
   if (picker) picker.value = '';
+  onRescuersChanged();
   return true;
 }
 
@@ -962,34 +1061,14 @@ async function handleSubmit(rubric) {
   const scenarioIdx = hasScenarios ? getSelectedScenarioIdx(rubric) : null;
   if (hasScenarios && scenarioIdx === null) { alert('Please select a scenario.'); return; }
 
-  // Compute final score + result
-  let score = 0;
-  document.querySelectorAll('#rubricFormContainer .test-cb').forEach(cb => {
-    const sRow = cb.closest('[data-scenario-idx]');
-    if (sRow && sRow.classList.contains('scenario-hidden')) return;
-    if (cb.checked) score++;
-  });
-
-  let autoFailed = false;
-  document.querySelectorAll('#rubricFormContainer .autofail-row').forEach(tr => {
-    if (tr.classList.contains('scenario-hidden')) return;
-    if (tr.querySelectorAll('.test-cb:not(:checked)').length > 0) autoFailed = true;
-  });
-
-  let passScore, maxScore;
-  const scenario = hasScenarios ? getScenarioData(rubric, scenarioIdx) : null;
-  if (scenario) {
-    passScore = scenario.passScore;
-    maxScore = scenario.maxScore + computeBaseMax(rubric);
-  } else {
-    maxScore = computeStaticMax(rubric);
-    passScore = rubric.passPercent != null
-      ? Math.ceil((rubric.passPercent / 100) * maxScore)
-      : (rubric.passScore ?? Math.ceil((16 / 17) * maxScore));
-  }
-
-  const passed = !autoFailed && score >= passScore;
-  const questionResults = buildQuestionResults();
+  // Compute each rescuer's own score + result (shared checkboxes count for everyone)
+  renderPerRescuerCheckSets();
+  const results = computeAuditResults(rubric);
+  const { scenario, passScore, maxScore } = results;
+  const resultFor = (rescuer, index) =>
+    results.rescuers.find((entry) => entry.key && entry.key === normalizeRescuerNameKey(rescuer.name)) ||
+    results.rescuers[index] ||
+    results.rescuers[0];
 
   const knownPoolName = rescuers.find((rescuer) => rescuer.employee?.homePool)?.employee.homePool || '';
   const rescuerSnapshots = rescuers.map((rescuer, index) => ({
@@ -1009,6 +1088,9 @@ async function handleSubmit(rubric) {
   try {
     await Promise.all(rescuers.map((rescuer, index) => {
       const poolName = rescuer.employee?.homePool || knownPoolName || '';
+      const own = resultFor(rescuer, index);
+      const { score, passed, autoFailed } = own;
+      const questionResults = buildQuestionResults(own.key, own.index);
       return addDoc(collection(db, 'testingResults'), {
         auditGroupId,
         rescuerIndex: index + 1,
@@ -1039,16 +1121,18 @@ async function handleSubmit(rubric) {
       : { training: {}, set: {} };
     if (!perfData.set) perfData.set = {};
     rescuers
-      .filter((rescuer) => !rescuer.unlisted && rescuer.employeeId)
-      .forEach((rescuer) => {
+      .forEach((rescuer, index) => {
+        if (rescuer.unlisted || !rescuer.employeeId) return;
         const empId = String(rescuer.employeeId);
         if (!perfData.set[empId]) perfData.set[empId] = {};
-        perfData.set[empId][rubric.key] = passed ? 'Pass' : 'Fail';
+        perfData.set[empId][rubric.key] = resultFor(rescuer, index).passed ? 'Pass' : 'Fail';
       });
     await setDoc(doc(db, 'settings', 'employeePerformance'), perfData, { merge: false });
 
-    const savedNames = rescuers.map((rescuer) => rescuer.name).join(', ');
-    showToast(`Saved — ${savedNames}: ${passed ? 'PASS' : 'FAIL'}`);
+    const savedSummary = rescuers
+      .map((rescuer, index) => `${rescuer.name}: ${resultFor(rescuer, index).passed ? 'PASS' : 'FAIL'}`)
+      .join(', ');
+    showToast(`Saved — ${savedSummary}`);
     resetForm();
   } catch (err) {
     console.error('[Testing] Error saving result:', err);
@@ -1087,13 +1171,13 @@ function findEmployeeByName(name) {
   return employeesData.find((emp) => fullName(emp).toLowerCase() === target) || null;
 }
 
-function buildQuestionResults() {
+function buildQuestionResults(rescuerKey = '', rescuerIndex = 0) {
   const results = [];
   let questionNumber = 0;
   document.querySelectorAll('#rubricFormContainer .test-row').forEach((tr) => {
     if (tr.classList.contains('scenario-hidden')) return;
     questionNumber += 1;
-    const checks = Array.from(tr.querySelectorAll('.test-cb'));
+    const checks = getRowCheckboxesForRescuer(tr, rescuerKey, rescuerIndex);
     const earned = checks.filter((cb) => cb.checked).length;
     const total = checks.length;
     const textClone = tr.querySelector('.test-criterion-text')?.cloneNode(true);

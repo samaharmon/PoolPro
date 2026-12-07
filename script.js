@@ -69,6 +69,11 @@ let alertsRemindersLoaded = false;
 let alertsReminderPopupChecked = false;
 let alertReminderCompletionCache = new Map();
 let securityIdleTimer = null;
+// Role/permission data has been loaded at least once (gates the access-mode check below)
+let rolesPermissionsLoaded = false;
+// Whether this page was opened with an active session (decides reload vs. resume after re-login)
+let pageLoadedWithSession = null;
+let sessionExpiryWatchStarted = false;
 let securityEventsBound = false;
 let agreementGatePromise = null;
 let accountDeletionInProgress = false;
@@ -1567,6 +1572,98 @@ function findEmployeeForLifeguardAccount(account = {}) {
   });
 }
 
+const SESSION_LOGIN_ROLE_LABELS = {
+  lifeguard: 'Lifeguard',
+  attendant: 'Pool Attendant',
+  manager: 'Pool Manager',
+  supervisor: 'Supervisor',
+};
+
+function isPoolProHomePage() {
+  const path = window.location.pathname;
+  return path === '/' || /\/index\.html$/i.test(path) || /\/Main\/home\.html$/i.test(path) || path.endsWith('/');
+}
+
+// Remember who timed out and which login (role) they used, so the right sign-in modal can be shown.
+function recordExpiredSessionMarker({ accessMode, email = '', username = '', reason = 'expired' } = {}) {
+  try {
+    localStorage.setItem(LIFEGUARD_SESSION_EXPIRED_KEY, JSON.stringify({
+      email,
+      username,
+      accessMode: normalizeAccessMode(accessMode) || 'lifeguard',
+      reason,
+      expiredAt: new Date().toISOString(),
+      path: window.location.pathname + window.location.search + window.location.hash,
+    }));
+  } catch (_) { /* ignore */ }
+}
+
+// Supervisor tokens are otherwise cleared silently when they expire; record who it was first.
+function detectExpiredSupervisorToken() {
+  try {
+    const token = JSON.parse(localStorage.getItem('loginToken') || 'null');
+    if (!token?.expires || Date.now() < Number(token.expires) || token.emailVerified !== true) return false;
+    const storedMode = normalizeAccessMode(localStorage.getItem(ACCESS_MODE_STORAGE_KEY));
+    recordExpiredSessionMarker({ accessMode: storedMode || 'supervisor', email: token.username || '' });
+    clearSupervisorLoginState();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function notePageSessionState() {
+  detectExpiredSupervisorToken();
+  getStoredLifeguardSession(); // records the marker if a lifeguard-type session has expired
+  if (pageLoadedWithSession === null) pageLoadedWithSession = hasActivePoolProSession();
+}
+
+function getCurrentSessionIdentity() {
+  try {
+    const token = JSON.parse(localStorage.getItem('loginToken') || 'null');
+    if (hasFreshSupervisorToken()) {
+      return {
+        accessMode: normalizeAccessMode(localStorage.getItem(ACCESS_MODE_STORAGE_KEY)) || 'supervisor',
+        email: token?.username || auth.currentUser?.email || '',
+        username: '',
+      };
+    }
+  } catch (_) { /* ignore */ }
+  const session = getStoredLifeguardSession();
+  return {
+    accessMode: normalizeAccessMode(session?.accessMode || localStorage.getItem(ACCESS_MODE_STORAGE_KEY)) || 'lifeguard',
+    email: session?.email || session?.employeeId || sessionStorage.getItem('chemlogEmployeeEmail') || '',
+    username: session?.username || sessionStorage.getItem('chemlogEmployeeUsername') || '',
+  };
+}
+
+// Inactivity timeout: sign out but stay on the page, then ask the same person to sign back in.
+async function expireSessionForInactivity() {
+  const identity = getCurrentSessionIdentity();
+  try { await signOut(auth); } catch (_) { /* ignore */ }
+  clearSupervisorLoginState();
+  clearStoredLifeguardSession();
+  recordExpiredSessionMarker({ ...identity, reason: 'inactivity' });
+  if (pageLoadedWithSession === null) pageLoadedWithSession = true;
+  showSessionLoginModal();
+}
+
+function startSessionExpiryWatch() {
+  if (sessionExpiryWatchStarted || isPoolProHomePage()) return;
+  sessionExpiryWatchStarted = true;
+  const check = () => {
+    if (document.getElementById('poolproSessionLoginModal')?.classList.contains('hidden') === false) return;
+    detectExpiredSupervisorToken();
+    getStoredLifeguardSession();
+    if (hasExpiredLifeguardSessionMarker() && !hasActivePoolProSession()) showSessionLoginModal();
+  };
+  window.setInterval(check, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check();
+  });
+  window.addEventListener('focus', check);
+}
+
 function ensureCurrentPageLoginModal() {
   let modal = document.getElementById('poolproSessionLoginModal');
   if (modal) return modal;
@@ -1575,28 +1672,111 @@ function ensureCurrentPageLoginModal() {
   modal.className = 'poolpro-session-login-modal hidden';
   modal.innerHTML = `
     <div class="poolpro-session-login-card" role="dialog" aria-modal="true" aria-labelledby="poolproSessionLoginTitle">
-      <h2 id="poolproSessionLoginTitle">Sign In Again</h2>
-      <p>Your PoolPro session expired. Sign in to continue on this page.</p>
-      <form id="poolproSessionLoginForm" class="poolpro-session-login-form">
+      <h2 id="poolproSessionLoginTitle">Sign In</h2>
+      <p id="poolproSessionLoginIntro"></p>
+      <form id="poolproSessionLoginForm" class="poolpro-session-login-form" novalidate>
         <label>
-          <span>Email or username</span>
+          <span id="poolproSessionLoginUserLabel">Username or Email</span>
           <input type="text" id="poolproSessionLoginUser" autocomplete="username" required>
         </label>
         <label>
           <span>Password</span>
           <input type="password" id="poolproSessionLoginPassword" autocomplete="current-password" required>
         </label>
-        <button type="submit" class="submit-btn" id="poolproSessionLoginSubmit">Sign In</button>
-        <p class="form-message" id="poolproSessionLoginMessage"></p>
+        <p class="form-message" id="poolproSessionLoginMessage" role="alert"></p>
+        <div class="poolpro-session-login-actions">
+          <button type="button" class="submit-btn poolpro-session-login-home" id="poolproSessionLoginHome">Return to Home</button>
+          <button type="submit" class="submit-btn" id="poolproSessionLoginSubmit">Sign In</button>
+        </div>
       </form>
     </div>
   `;
   document.body.appendChild(modal);
-  const marker = getExpiredLifeguardSessionMarker();
-  const input = modal.querySelector('#poolproSessionLoginUser');
-  if (input && marker) input.value = marker.email || marker.username || '';
   modal.querySelector('#poolproSessionLoginForm')?.addEventListener('submit', handleCurrentPageLoginSubmit);
+  modal.querySelector('#poolproSessionLoginHome')?.addEventListener('click', () => window.logout());
   return modal;
+}
+
+function showSessionLoginModal() {
+  if (isPoolProHomePage()) return;
+  const marker = getExpiredLifeguardSessionMarker();
+  if (!marker) return;
+  const modal = ensureCurrentPageLoginModal();
+  const mode = normalizeAccessMode(marker.accessMode) || 'lifeguard';
+  const label = SESSION_LOGIN_ROLE_LABELS[mode];
+  modal.dataset.accessMode = mode;
+  modal.querySelector('#poolproSessionLoginTitle').textContent = `${label} Sign In`;
+  modal.querySelector('#poolproSessionLoginIntro').textContent = marker.reason === 'inactivity'
+    ? 'You were signed out after a period of inactivity. Sign in again to pick up where you left off.'
+    : 'Your session expired. Sign in again to pick up where you left off.';
+  const userLabel = modal.querySelector('#poolproSessionLoginUserLabel');
+  const userInput = modal.querySelector('#poolproSessionLoginUser');
+  if (userLabel) userLabel.textContent = mode === 'supervisor' ? 'Email' : 'Username or Email';
+  if (userInput) {
+    userInput.type = mode === 'supervisor' ? 'email' : 'text';
+    if (!userInput.value) userInput.value = marker.email || marker.username || '';
+  }
+  const message = modal.querySelector('#poolproSessionLoginMessage');
+  if (message) message.textContent = '';
+  const wasHidden = modal.classList.contains('hidden');
+  modal.classList.remove('hidden');
+  document.body.classList.add('poolpro-session-login-open');
+  if (wasHidden) {
+    requestAnimationFrame(() => {
+      (userInput?.value ? modal.querySelector('#poolproSessionLoginPassword') : userInput)?.focus();
+    });
+  }
+}
+
+function getFriendlySignInError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials' || code === 'auth/user-not-found' || code === 'auth/invalid-email') {
+    return 'Username/email or password is incorrect.';
+  }
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a few minutes, then try again.';
+  if (code === 'auth/network-request-failed') return 'Network error. Check your connection and try again.';
+  return err?.message || 'Unable to sign in right now.';
+}
+
+// Supervisor re-sign-in for the timeout modal. Same rules as the home page's Supervisor login:
+// Firebase password, verified email (or a supervisor's manual verification), supervisor role.
+async function signInSupervisorFromSessionModal(email, password) {
+  await signInWithEmailAndPassword(auth, email, password);
+  if (!auth.currentUser?.emailVerified) await auth.currentUser?.reload?.();
+  if (!auth.currentUser?.emailVerified) {
+    const account = await findLifeguardAccountForLogin(email).catch(() => null);
+    if (!account || !accountHasEmailVerification(account)) {
+      await signOut(auth).catch(() => {});
+      throw new Error('Verify your email before opening PoolPro. Sign in from the home page to resend the verification email.');
+    }
+  }
+  const keys = [email, auth.currentUser?.email];
+  if (!isAccessModeAllowedForKeys('supervisor', keys)) {
+    await signOut(auth).catch(() => {});
+    throw new Error('This account does not have supervisor access.');
+  }
+  localStorage.setItem('loginToken', JSON.stringify({
+    username: email,
+    expires: Date.now() + SESSION_WINDOW_MS,
+    emailVerified: true,
+    verificationVersion: SUPERVISOR_SESSION_VERIFICATION_VERSION,
+    verifiedAt: new Date().toISOString(),
+  }));
+  localStorage.setItem('ChemLogSupervisor', 'true');
+  localStorage.setItem('trainingSupervisorLoggedIn', 'true');
+  localStorage.setItem('training_supervisor_logged_in_v1', 'true');
+  localStorage.setItem('chemlogTrainingSupervisorLoggedIn', 'true');
+  localStorage.setItem('chemlogRole', 'supervisor');
+  localStorage.removeItem(LIFEGUARD_SESSION_KEY);
+  const accepted = await enforceAgreementForCurrentUser();
+  if (!accepted) throw new Error('You must accept the user agreement before using PoolPro.');
+  return keys;
+}
+
+async function refreshRolesPermissionsData() {
+  const snap = await getDoc(doc(db, 'settings', ROLE_PERMISSIONS_DOC_ID));
+  rolesPermissionsData = normalizeRolesPermissionsData(snap.exists() ? snap.data() : {});
+  rolesPermissionsLoaded = true;
 }
 
 async function handleCurrentPageLoginSubmit(event) {
@@ -1608,8 +1788,12 @@ async function handleCurrentPageLoginSubmit(event) {
   const message = modal?.querySelector('#poolproSessionLoginMessage');
   const login = (loginInput?.value || '').trim();
   const password = passwordInput?.value || '';
+  const marker = getExpiredLifeguardSessionMarker() || {};
+  // The role comes from the previous session; signing in here can never raise it.
+  const mode = normalizeAccessMode(modal?.dataset.accessMode || marker.accessMode) || 'lifeguard';
+  const label = SESSION_LOGIN_ROLE_LABELS[mode];
   if (!login || !password) {
-    if (message) message.textContent = 'Enter your username or email and password.';
+    if (message) message.textContent = mode === 'supervisor' ? 'Enter your email and password.' : 'Enter your username or email and password.';
     return;
   }
   try {
@@ -1618,32 +1802,73 @@ async function handleCurrentPageLoginSubmit(event) {
       submitButton.textContent = 'Signing in...';
     }
     if (message) message.textContent = '';
-    if (!employeesData.length) await loadEmployees();
-    const account = await findLifeguardAccountForLogin(login);
-    const authEmail = account?.authEmail || account?.employeeEmail || (login.includes('@') ? login : '');
-    if (!account || !authEmail) throw new Error('PoolPro could not find an account for that sign-in.');
-    await signInWithEmailAndPassword(auth, authEmail, password);
-    await auth.currentUser?.reload?.();
-    if (!auth.currentUser?.emailVerified && !accountHasEmailVerification(account)) {
-      await signOut(auth).catch(() => {});
-      throw new Error('Verify your email before opening PoolPro.');
+    await refreshRolesPermissionsData();
+
+    let newIdentityKeys = [];
+    if (mode === 'supervisor') {
+      newIdentityKeys = await signInSupervisorFromSessionModal(login, password);
+      persistRequestedAccessMode('supervisor');
+    } else {
+      if (!employeesData.length) await loadEmployees();
+      const account = await findLifeguardAccountForLogin(login);
+      if (account) {
+        const authEmail = account.authEmail || account.employeeEmail || '';
+        if (!authEmail) throw new Error('This account is missing an email address. Please contact your supervisor.');
+        await signInWithEmailAndPassword(auth, authEmail, password);
+        await auth.currentUser?.reload?.();
+        if (!auth.currentUser?.emailVerified && !accountHasEmailVerification(account)) {
+          await signOut(auth).catch(() => {});
+          throw new Error('Verify your email before opening PoolPro.');
+        }
+        const normalizedAccount = normalizeLifeguardAccountRecord(account, account.username || '');
+        newIdentityKeys = [...getLifeguardAccountIdentityKeys(normalizedAccount), auth.currentUser?.email, account.username];
+        if (!isAccessModeAllowedForKeys(mode, newIdentityKeys)) {
+          await signOut(auth).catch(() => {});
+          throw new Error(`This account does not have ${label} access.`);
+        }
+        const employee = findEmployeeForLifeguardAccount(account);
+        persistCurrentPageLifeguardSession(employee, account, mode);
+        if (account.username) {
+          // Bookkeeping only: don't make sign-in wait on it (a slow connection would stall the modal)
+          setDoc(doc(db, 'lifeguardAccounts', account.username), {
+            lastVerifiedAt: new Date().toISOString(),
+            lastVerificationMethod: auth.currentUser?.emailVerified ? 'session-refresh' : 'supervisor-email-override',
+          }, { merge: true }).catch(() => {});
+        }
+        const accepted = await enforceAgreementForCurrentUser();
+        if (!accepted) throw new Error('You must accept the user agreement before using PoolPro.');
+      } else if (login.includes('@')) {
+        // Email-only sign-ins create a supervisor-level session, so only supervisors may use them.
+        const keys = [login];
+        if (!keys.map(normalizeIdentityKey).includes(SITE_DEVELOPER_EMAIL) && !hasRoleMembershipForKeys(keys, 'supervisor')) {
+          throw new Error('PoolPro could not find an account for that sign-in.');
+        }
+        newIdentityKeys = await signInSupervisorFromSessionModal(login, password);
+        persistRequestedAccessMode(mode);
+      } else {
+        throw new Error('PoolPro could not find an account for that sign-in.');
+      }
     }
-    const employee = findEmployeeForLifeguardAccount(account);
-    persistCurrentPageLifeguardSession(employee, account, account.role || account.roles?.[0] || getExpiredLifeguardSessionMarker()?.accessMode || 'lifeguard');
-    if (account.username) {
-      await setDoc(doc(db, 'lifeguardAccounts', account.username), {
-        lastVerifiedAt: new Date().toISOString(),
-        lastVerificationMethod: auth.currentUser?.emailVerified ? 'session-refresh' : 'supervisor-email-override',
-      }, { merge: true }).catch(() => {});
+
+    const previousKeys = [marker.email, marker.username].map(normalizeIdentityKey).filter(Boolean);
+    const sameUser = !previousKeys.length ||
+      newIdentityKeys.map(normalizeIdentityKey).filter(Boolean).some((key) => previousKeys.includes(key));
+    localStorage.removeItem(LIFEGUARD_SESSION_EXPIRED_KEY);
+    if (passwordInput) passwordInput.value = '';
+
+    // Page opened while signed out (content was locked) or a different person signed in: start fresh.
+    if (!pageLoadedWithSession || !sameUser) {
+      window.location.reload();
+      return;
     }
-    await loadRolesPermissions();
-    await enforceAgreementForCurrentUser();
     modal?.classList.add('hidden');
+    document.body.classList.remove('poolpro-session-login-open');
+    await loadRolesPermissions();
     window.setupDropdownVisibility?.();
-    enforceCurrentPageAccess();
+    applySecuritySessionTimeout();
   } catch (err) {
     console.error('[PoolPro] Current-page sign-in failed:', err);
-    if (message) message.textContent = err.message || 'Unable to sign in right now.';
+    if (message) message.textContent = getFriendlySignInError(err);
   } finally {
     if (submitButton) {
       submitButton.disabled = false;
@@ -1653,13 +1878,11 @@ async function handleCurrentPageLoginSubmit(event) {
 }
 
 function maybeShowCurrentPageLoginModal() {
+  if (isPoolProHomePage()) return;
+  notePageSessionState();
+  startSessionExpiryWatch();
   if (!hasExpiredLifeguardSessionMarker() || hasActivePoolProSession()) return;
-  // Redirect to home so the user signs in again from the main screen
-  const parts = window.location.pathname.split('/').filter(Boolean);
-  parts.pop();
-  const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo'];
-  const last = parts[parts.length - 1] || '';
-  window.location.href = (subDirs.includes(last) ? '../' : '') + 'index.html';
+  showSessionLoginModal();
 }
 
 function getStoredSupervisorEmail() {
@@ -2544,8 +2767,42 @@ function applyIndividualPermissionOverrides(permissions, keys) {
   return merged;
 }
 
+// Mirrors the home page's sign-in rules: which access modes (logins) an identity may use.
+function isAccessModeAllowedForKeys(mode, keys = []) {
+  const requestedMode = normalizeAccessMode(mode) || 'lifeguard';
+  const normalizedKeys = (keys || []).map(normalizeIdentityKey).filter(Boolean);
+  if (normalizedKeys.includes(SITE_DEVELOPER_EMAIL)) return true;
+  const supervisorMember = hasRoleMembershipForKeys(normalizedKeys, 'supervisor');
+  const managerMember = hasRoleMembershipForKeys(normalizedKeys, 'poolManager');
+  if (requestedMode === 'supervisor') return supervisorMember;
+  if (requestedMode === 'manager') {
+    const permissions = getEffectiveRolePermissionsForKeys(normalizedKeys);
+    return supervisorMember || managerMember || !!(permissions.managerialReport || permissions.desPreInspection);
+  }
+  if (requestedMode === 'attendant') {
+    return supervisorMember || managerMember || hasRoleMembershipForKeys(normalizedKeys, 'attendant');
+  }
+  const explicitRole = ROLE_DEFINITIONS.some(({ key }) => hasRoleMembershipForKeys(normalizedKeys, key));
+  return supervisorMember || managerMember || hasRoleMembershipForKeys(normalizedKeys, 'lifeguard') || !explicitRole;
+}
+
+const ACCESS_MODE_RANK = { supervisor: 3, manager: 2, lifeguard: 1, attendant: 1 };
+
+// A stored access mode is only honored if this person actually holds that role;
+// otherwise fall back to the highest mode they do hold (never a higher one).
+function resolveAllowedAccessMode(accessMode, keys) {
+  const requested = normalizeAccessMode(accessMode) || 'lifeguard';
+  if (!rolesPermissionsLoaded || isAccessModeAllowedForKeys(requested, keys)) return requested;
+  const fallback = ['manager', 'lifeguard', 'attendant']
+    .filter((mode) => mode !== requested && ACCESS_MODE_RANK[mode] <= ACCESS_MODE_RANK[requested])
+    .find((mode) => isAccessModeAllowedForKeys(mode, keys));
+  return fallback || null;
+}
+
 function getPermissionsForAccessMode(accessMode, keys = getCurrentIdentityKeys()) {
-  const roleKey = getRoleKeyForAccessMode(normalizeAccessMode(accessMode) || 'lifeguard');
+  const allowedMode = resolveAllowedAccessMode(accessMode, keys);
+  if (!allowedMode) return Object.fromEntries(PERMISSION_DEFINITIONS.map(({ key }) => [key, false]));
+  const roleKey = getRoleKeyForAccessMode(allowedMode);
   const base = normalizePermissionMap(rolesPermissionsData.permissions?.[roleKey], roleKey);
   return applyIndividualPermissionOverrides(base, new Set((keys || []).map(normalizeIdentityKey).filter(Boolean)));
 }
@@ -2614,6 +2871,7 @@ async function loadRolesPermissions() {
   try {
     const snap = await getDoc(doc(db, 'settings', ROLE_PERMISSIONS_DOC_ID));
     rolesPermissionsData = normalizeRolesPermissionsData(snap.exists() ? snap.data() : {});
+    rolesPermissionsLoaded = true;
   } catch (err) {
     console.error('[PoolPro] Error loading roles and permissions:', err);
     rolesPermissionsData = normalizeRolesPermissionsData({});
@@ -7750,8 +8008,7 @@ function applySecuritySessionTimeout() {
   const resetTimer = () => {
     clearSecurityIdleTimer();
     securityIdleTimer = setTimeout(() => {
-      alert('You have been logged out due to inactivity.');
-      if (typeof window.logout === 'function') window.logout();
+      expireSessionForInactivity();
     }, timeoutMinutes * 60 * 1000);
   };
 
@@ -12285,6 +12542,7 @@ function checkDashboardAnchor(options = {}) {
 // ============================================================
 
 document.addEventListener('DOMContentLoaded', async () => {
+  notePageSessionState();
   restoreLifeguardSessionFromLocalStorage();
   checkDashboardAnchor({ loadData: false });
   await loadRolesPermissions();
@@ -12342,6 +12600,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Enforce fresh email auth every 6 hours.
       const stillFresh = hasFreshSupervisorToken();
       if (!stillFresh) {
+        if (detectExpiredSupervisorToken()) showSessionLoginModal();
         signOut(auth).catch(() => {});
         localStorage.removeItem('loginToken');
         localStorage.removeItem('ChemLogSupervisor');
@@ -12355,6 +12614,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     } else {
       // Signed out: clear supervisor flags (but don't redirect — may be lifeguard session)
+      if (detectExpiredSupervisorToken()) showSessionLoginModal();
       if (!hasFreshSupervisorToken()) clearSupervisorLoginState();
     }
     window.setupDropdownVisibility();

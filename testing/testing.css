@@ -945,3 +945,65 @@ body.dark-mode .test-instructions-body {
   color: #eee;
   background: #2e2e2e;
 }
+
+/* ================================================================
+   Per-rescuer checkboxes: one numbered set per rescuer, name above
+   ================================================================ */
+.test-score-line {
+  display: contents; /* single rescuer: identical to the original score bar */
+}
+
+.test-score-bar--multi {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.test-score-bar--multi .test-score-line {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.test-score-bar--multi .test-score-line + .test-score-line {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.test-score-name {
+  min-width: 140px;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 15px;
+  font-weight: bold;
+  color: #333;
+  overflow-wrap: anywhere;
+}
+
+body.dark-mode .test-score-name {
+  color: #fff;
+}
+
+.test-rescuer-checkset + .test-rescuer-checkset {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.test-rescuer-checkset-name {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #333;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+body.dark-mode .test-rescuer-checkset-name {
+  color: #fff;
+}
+
+.test-rescuer-checkset-boxes {
+  white-space: normal;
+}

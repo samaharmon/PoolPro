@@ -2286,13 +2286,13 @@ body.dark-mode .audit-duplicate-btn {
 }
 
 /* Keep long titles clear of the corner buttons */
-.audit-req-num-label,
+.audit-item-head,
 .audit-scenario-header {
   padding-right: 190px;
 }
 
 @media (max-width: 600px) {
-  .audit-req-num-label,
+  .audit-item-head,
   .audit-scenario-header {
     padding-right: 0;
   }
@@ -2302,5 +2302,160 @@ body.dark-mode .audit-duplicate-btn {
   }
   .audit-section-header {
     flex-wrap: wrap;
+  }
+}
+
+/* ================================================================
+   Site Editor: square corners on every button
+   ================================================================ */
+button,
+.editAndSave,
+.submit-btn,
+.button-shadow,
+input[type="button"],
+input[type="submit"],
+input[type="reset"] {
+  border-radius: 0 !important;
+}
+
+/* ================================================================
+   Audits → Structure and Content
+   ================================================================ */
+
+/* Let the section title bar and Edit/Save bar float while scrolling
+   (an overflow-x: hidden ancestor would otherwise disable sticky) */
+#auditsInspectionsPanel,
+#auditEditorContent {
+  overflow: visible !important;
+}
+
+/* While locked, the overlay must not block the section dropdowns
+   (every field and button inside is disabled anyway) */
+#auditFormatSection.overlay-disabled .editor-section-accordion-content::after {
+  pointer-events: none;
+}
+
+/* Each audit section is a secondary dropdown, like Facility Metadata's Pool blocks */
+.audit-section-block > .audit-section-header {
+  position: sticky;
+  top: calc(var(--editor-floating-header-h) + 44px + var(--audit-format-actions-h, var(--editor-section-actions-h)));
+  z-index: 18;
+  margin: -14px -16px 12px;
+  padding: 8px 16px;
+  background-color: #1a1a1a;
+  border-bottom: 1px solid #444;
+}
+
+.audit-section-block.is-collapsed > .audit-section-header {
+  margin-bottom: -14px;
+  border-bottom: none;
+}
+
+.audit-section-accordion-toggle {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-bottom-width: 1px;
+  font-size: 14px;
+}
+
+.audit-section-accordion-toggle .editor-accordion-indicator {
+  width: 20px;
+  height: 20px;
+  font-size: 15px;
+}
+
+.audit-section-accordion-toggle .audit-section-num {
+  flex: none;
+  font-size: inherit;
+}
+
+.audit-section-title-preview {
+  font-weight: normal;
+  color: #ccc;
+}
+
+/* ---- Hamburger drag handles ---- */
+.audit-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.audit-item-head .audit-req-num-label {
+  margin-bottom: 0;
+}
+
+.audit-drag-handle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  background: transparent;
+  border: 1px solid #666;
+  box-shadow: none !important;
+  cursor: grab;
+  touch-action: none;
+}
+
+.audit-drag-handle span {
+  display: block;
+  height: 2px;
+  background: #ddd;
+}
+
+.audit-drag-handle:not(:disabled):hover,
+.audit-drag-handle:focus-visible {
+  border-color: #fff;
+  background: #3a3a3a;
+}
+
+.audit-drag-handle:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+body.audit-drag-active,
+body.audit-drag-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.audit-dragging {
+  outline: 2px dashed #2e9e48;
+  outline-offset: 2px;
+  opacity: 0.85;
+}
+
+/* Empty lists stay droppable */
+.audit-rows-container:empty,
+.audit-scenarios-wrap:empty {
+  min-height: 12px;
+}
+
+/* ---- Per-rescuer checkbox option ---- */
+.audit-row-footer {
+  flex-wrap: wrap;
+}
+
+.audit-row-per-rescuer-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ccc;
+}
+
+@media (max-width: 600px) {
+  .audit-section-block > .audit-section-header {
+    flex-wrap: wrap;
+  }
+  .audit-section-accordion-toggle {
+    flex-basis: calc(100% - 40px);
   }
 }
