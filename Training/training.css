@@ -5387,3 +5387,89 @@ body.dark-mode .settings-section-caret,
   color: #bbb;
   font-size: 14px;
 }
+
+/* Cards include their padding in their width, so they never run past the page edge */
+.training-main .card,
+.training-main .training-card {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+/* Buttons styled like the Pool Chemistry Log "Submit" button */
+#saveTrainingSessionBtn,
+#adminDownloadAttendanceBtn,
+#attendanceAddBtn {
+  background: linear-gradient(135deg, #69140e, #202834) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 15px 30px !important;
+  font-size: 18px !important;
+  font-weight: bold !important;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif !important;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35) !important;
+  height: auto !important;
+  width: auto;
+  cursor: pointer;
+}
+
+/* Download: icon-only button with its description to the right */
+.admin-download-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#adminDownloadAttendanceBtn.training-download-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px !important;
+  margin: 0 !important;
+  line-height: 0;
+}
+.training-download-label {
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* Attendance modal: search box 50% wider and level with the Add button */
+.attendance-modal .attendance-search-row {
+  align-items: stretch;
+}
+.attendance-modal .attendance-search-field {
+  flex: 0 0 250px;
+  width: 250px;
+}
+.attendance-modal .attendance-search-field input {
+  height: 100%;
+  box-sizing: border-box;
+}
+.attendance-modal #attendanceAddBtn {
+  margin: 0 !important;
+  align-self: stretch;
+}
+@media (max-width: 700px) {
+  .attendance-modal .attendance-search-field {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .attendance-modal .attendance-search-field input {
+    height: auto;
+  }
+  .attendance-modal #attendanceAddBtn {
+    width: 100%;
+  }
+}
+
+/* Makeup In-Service rows: a little lighter so they stand out */
+.training-schedule-table tr.training-row-makeup td,
+.training-row-makeup td {
+  background-color: rgba(255, 140, 140, 0.22) !important;
+}
+
+/* Training Setup: the form and the Scheduled Sessions tables read as two separate containers */
+#trainingAdminPanel > .training-card + .training-card {
+  margin-top: 50px;
+}

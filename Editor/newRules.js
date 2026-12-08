@@ -5217,6 +5217,45 @@ window.addEventListener('beforeunload', (e) => {
   }
 });
 
+// Header choosers ("Choose an existing … to edit"): the closed box shows the choice at button size,
+// while the real <select> stays at normal size so its dropped-down list is normal size too
+// (macOS draws that list at the select's own font size and ignores option styling).
+function enhanceHeaderSelect(select) {
+  if (!select || select.dataset.headerDisplayReady === 'true') return;
+  select.dataset.headerDisplayReady = 'true';
+  const shell = document.createElement('div');
+  shell.className = 'editor-header-select-shell';
+  select.parentNode.insertBefore(shell, select);
+  shell.appendChild(select);
+  const display = document.createElement('span');
+  display.className = 'editor-header-select-display';
+  display.setAttribute('aria-hidden', 'true');
+  shell.appendChild(display);
+  const sync = () => {
+    const option = select.options[select.selectedIndex];
+    display.textContent = option ? option.textContent.trim() : '';
+  };
+  // Keep the label right when code sets .value / .selectedIndex directly (no change event).
+  ['value', 'selectedIndex'].forEach((prop) => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, prop);
+    if (!desc?.set) return;
+    Object.defineProperty(select, prop, {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(v) { desc.set.call(this, v); sync(); },
+    });
+  });
+  select.addEventListener('change', sync);
+  select.addEventListener('input', sync);
+  new MutationObserver(sync).observe(select, { childList: true, subtree: true, characterData: true, attributes: true });
+  sync();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  enhanceHeaderSelect(document.getElementById('editorPoolSelect'));
+  enhanceHeaderSelect(document.getElementById('auditSelect'));
+});
+
 document.addEventListener('DOMContentLoaded', async () => {
   try {
     await initEditor();

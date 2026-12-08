@@ -8180,7 +8180,7 @@ function populateEmployeeForm(employee) {
   if (emailField) emailField.value = normalized.email || normalized.id || '';
   if (firstNameField) firstNameField.value = normalized.firstName || '';
   if (lastNameField) lastNameField.value = normalized.lastName || '';
-  if (phoneField) phoneField.value = normalized.phone || '';
+  if (phoneField) phoneField.value = formatPhoneDisplay(normalized.phone || '');
   if (homePoolField) homePoolField.value = normalized.homePool || '';
 }
 
@@ -12467,9 +12467,15 @@ function sanitizeExportValue(value) {
   if (date && (value instanceof Date || typeof value?.toDate === 'function')) return date.toISOString();
   if (Array.isArray(value)) return value.map(sanitizeNestedExportValue);
   if (typeof value === 'object') return Object.fromEntries(
-    Object.entries(value).map(([key, nested]) => [key, sanitizeNestedExportValue(nested)])
+    Object.entries(value).map(([key, nested]) => [key, formatExportPhoneField(key, sanitizeNestedExportValue(nested))])
   );
   return value;
+}
+
+function formatExportPhoneField(key, value) {
+  return /phone/i.test(key) && (typeof value === 'string' || typeof value === 'number')
+    ? formatPhoneDisplay(String(value))
+    : value;
 }
 
 function sanitizeNestedExportValue(value) {
@@ -12478,7 +12484,7 @@ function sanitizeNestedExportValue(value) {
   if (date && (value instanceof Date || typeof value?.toDate === 'function')) return date.toISOString();
   if (Array.isArray(value)) return value.map(sanitizeNestedExportValue);
   if (typeof value === 'object') return Object.fromEntries(
-    Object.entries(value).map(([key, nested]) => [key, sanitizeNestedExportValue(nested)])
+    Object.entries(value).map(([key, nested]) => [key, formatExportPhoneField(key, sanitizeNestedExportValue(nested))])
   );
   return value;
 }
@@ -12487,7 +12493,11 @@ function normalizeExportRecord(data = {}, id = '') {
   const record = id ? { id } : {};
   Object.entries(data || {}).forEach(([key, value]) => {
     if (key === 'id' && record.id) return;
-    const safeValue = sanitizeExportValue(value);
+    let safeValue = sanitizeExportValue(value);
+    // Spreadsheet phone numbers read (XXX) XXX-XXXX
+    if (/phone/i.test(key) && (typeof safeValue === 'string' || typeof safeValue === 'number')) {
+      safeValue = formatPhoneDisplay(String(safeValue));
+    }
     record[key] = (Array.isArray(safeValue) || (safeValue && typeof safeValue === 'object'))
       ? JSON.stringify(safeValue)
       : safeValue;

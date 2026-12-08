@@ -577,6 +577,14 @@ function maskEmail(email) {
   return `${visible}@${domain}`;
 }
 
+// (XXX) XXX-XXXX for display; saving still strips back to digits.
+function formatPhoneForDisplay(phone) {
+  const digits = normalizePhoneDigits(phone);
+  if (digits.length === 10) return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  if (digits.length === 11 && digits[0] === '1') return `(${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+  return phone || '';
+}
+
 function maskPhone(phone) {
   const digits = normalizePhoneDigits(phone);
   if (digits.length < 4) return phone || '';
@@ -703,7 +711,7 @@ function configureProfileCompletionForm({ username, account, employee, target, a
     createEmailInput.value = merged.email || getAuthEmail(account) || '';
     createEmailInput.disabled = true;
   }
-  if (createPhoneInput) createPhoneInput.value = merged.phone || '';
+  if (createPhoneInput) createPhoneInput.value = formatPhoneForDisplay(merged.phone || '');
   setCreatePoolValue(merged.homePool || '');
   [createPasswordInput, createConfirmPasswordInput].forEach((input) => {
     input?.closest('.form-group')?.classList.add('hidden');

@@ -2718,3 +2718,56 @@ body.dark-mode .audit-undo-btn {
 .editor-header-select-wrapper {
   flex: 0 0 auto;
 }
+
+/* Header choosers: closed box text matches the Add/Edit buttons (18.4px bold); the real select
+   underneath stays 14px so the dropped-down list is normal size, like the Pool Chemistry Log. */
+.editor-header-select-shell {
+  position: relative;
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+#editorPoolSelect.editor-header-select,
+#auditSelect.editor-header-select {
+  width: 100% !important;
+  height: 52px;
+  font-size: 14px !important;
+  font-weight: normal;
+  color: transparent !important;
+  text-shadow: none;
+}
+.editor-header-select option {
+  color: #222;
+  background-color: #fff;
+}
+body.dark-mode .editor-header-select option {
+  color: #fff;
+  background-color: #555;
+}
+body.dark-mode .editor-header-select optgroup {
+  color: #ff8080;
+  background-color: #555;
+}
+.editor-header-select-display {
+  position: absolute;
+  inset: 0 40px 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 18.4px;
+  font-weight: 700;
+  color: #222;
+}
+body.dark-mode .editor-header-select-display {
+  color: #fff;
+}
+@media (max-width: 600px) {
+  .editor-header-select-display {
+    inset: 0 30px 0 10px;
+    font-size: 1.05rem;
+  }
+}

@@ -1204,11 +1204,10 @@ function buildScheduleTableSection(sessions, isAdmin, el = null) {
       overlay.className = 'training-table-body-overlay';
       overlay.setAttribute('aria-hidden', 'true');
       tableShell.appendChild(overlay);
-      requestAnimationFrame(() => {
-        tableShell.style.setProperty('--training-header-height', `${thead.offsetHeight || 44}px`);
-        const actionsHeader = thead.querySelector('th:last-child');
-        if (actionsHeader) tableShell.style.setProperty('--training-actions-col-width', `${actionsHeader.offsetWidth || 112}px`);
-      });
+      const sync = () => syncTrainingTableOverlay(tableShell, overlay, tbody, thead);
+      requestAnimationFrame(sync);
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(table);
+      tableShell._syncOverlay = sync;
     }
     contentWrap.appendChild(tableShell);
     toggle.addEventListener('click', () => {
@@ -1216,19 +1215,38 @@ function buildScheduleTableSection(sessions, isAdmin, el = null) {
       const open = !contentWrap.classList.contains('hidden');
       stateMap[mKey] = open;
       toggle.querySelector('.emp-metrics-arrow').textContent = open ? '▾' : '▸';
-      if (open && isAdmin) {
-        requestAnimationFrame(() => {
-          tableShell.style.setProperty('--training-header-height', `${thead.offsetHeight || 44}px`);
-          const actionsHeader = thead.querySelector('th:last-child');
-          if (actionsHeader) tableShell.style.setProperty('--training-actions-col-width', `${actionsHeader.offsetWidth || 112}px`);
-        });
-      }
+      if (open && isAdmin) requestAnimationFrame(() => tableShell._syncOverlay?.());
     });
     section.appendChild(contentWrap);
     fragment.appendChild(section);
   });
 
   return fragment;
+}
+
+// Cover exactly the table body (not the header, not the Actions column, never below the table).
+function syncTrainingTableOverlay(shell, overlay, tbody, thead) {
+  if (!shell || !overlay || !tbody) return;
+  const shellRect = shell.getBoundingClientRect();
+  const bodyRect = tbody.getBoundingClientRect();
+  if (!bodyRect.height) return;
+  const actionsHeader = thead?.querySelector('th:last-child');
+  const actionsLeft = actionsHeader ? actionsHeader.getBoundingClientRect().left : bodyRect.right;
+  const scrollParent = tbody.closest('.table-scroll-wrap');
+  if (scrollParent && !scrollParent._trainingOverlayBound) {
+    scrollParent._trainingOverlayBound = true;
+    const resync = () => syncTrainingTableOverlay(shell, overlay, tbody, thead);
+    scrollParent.addEventListener('scroll', resync, { passive: true });
+    window.addEventListener('resize', resync, { passive: true });
+  }
+  const visibleRight = scrollParent ? Math.min(actionsLeft, scrollParent.getBoundingClientRect().right) : actionsLeft;
+  const visibleLeft = scrollParent ? Math.max(bodyRect.left, scrollParent.getBoundingClientRect().left) : bodyRect.left;
+  overlay.style.top = `${bodyRect.top - shellRect.top}px`;
+  overlay.style.left = `${visibleLeft - shellRect.left}px`;
+  overlay.style.width = `${Math.max(0, visibleRight - visibleLeft)}px`;
+  overlay.style.height = `${bodyRect.height}px`;
+  overlay.style.right = 'auto';
+  overlay.style.bottom = 'auto';
 }
 
 function applyFiltersAndSort(typeFilter, cityFilter) {
@@ -1658,7 +1676,7 @@ function openRosterModal(sessionId) {
         resolvedAttendee.firstName || resolvedAttendee.name || '',  // Preferred First Name
         resolvedAttendee.lastName || '',                            // Last Name
         resolvedAttendee.homePool || resolvedAttendee.pool || '',   // Home Pool
-        resolvedAttendee.phone || ''                                // Phone Number
+        formatTrainingPhone(resolvedAttendee.phone)                 // Phone Number
       ];
       cellValues.forEach(val => {
         const td = document.createElement('td');
@@ -2100,14 +2118,14 @@ function updateTrainingMenuForView(view) {
 }
 
 function showLifeguardView() {
-  const guardCard = document.querySelector('.training-card:not(#trainingAdminPanel .training-card)');
+  const guardCards = document.querySelectorAll('.training-card:not(#trainingAdminPanel .training-card)');
   const adminPanel = document.getElementById('trainingAdminPanel');
   const title = document.getElementById('mainPageTitle');
 
-  if (guardCard) {
+  guardCards.forEach((guardCard) => {
     guardCard.classList.remove('hidden');
     guardCard.style.display = 'block';
-  }
+  });
 
   if (adminPanel) {
     adminPanel.classList.add('hidden');
@@ -2120,14 +2138,14 @@ function showLifeguardView() {
 }
 
 function showSupervisorView() {
-  const guardCard = document.querySelector('.training-card:not(#trainingAdminPanel .training-card)');
+  const guardCards = document.querySelectorAll('.training-card:not(#trainingAdminPanel .training-card)');
   const adminPanel = document.getElementById('trainingAdminPanel');
   const title = document.getElementById('mainPageTitle');
 
-  if (guardCard) {
+  guardCards.forEach((guardCard) => {
     guardCard.classList.add('hidden');
     guardCard.style.display = 'none';
-  }
+  });
 
   if (adminPanel) {
     adminPanel.classList.remove('hidden');
@@ -2283,13 +2301,22 @@ const ATTENDANCE_XLSX_STYLE = {
   black: 'FF000000',
 };
 
+// Phone numbers everywhere read (XXX) XXX-XXXX; anything that isn't a US number is left as typed.
+function formatTrainingPhone(raw) {
+  const text = String(raw ?? '').trim();
+  const digits = text.replace(/\D/g, '');
+  if (digits.length === 10) return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  if (digits.length === 11 && digits[0] === '1') return `(${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+  return text;
+}
+
 // One section = one training session: label rows, a header row, then attendee rows.
 function buildAttendanceSection(session) {
   const rows = [];
   if (Array.isArray(session.attendees) && session.attendees.length) {
     session.attendees.forEach((a, idx) => {
       const r = resolveRosterAttendee(a);
-      rows.push([idx + 1, a.attended ? 'Yes' : 'No', r.firstName || r.name || '', r.lastName || '', r.homePool || r.pool || '', r.phone || '']);
+      rows.push([idx + 1, a.attended ? 'Yes' : 'No', r.firstName || r.name || '', r.lastName || '', r.homePool || r.pool || '', formatTrainingPhone(r.phone)]);
     });
   }
   return {

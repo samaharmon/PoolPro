@@ -91,7 +91,10 @@
             <option value="Greenville Area">Greenville Area</option>
           </select>
         </div>
+    </section>
 
+    <!-- Scheduled sessions tables (own container) -->
+    <section class="card training-card training-sessions-card">
         <div id="publicScheduledTablesContainer"></div>
     </section>
 
@@ -235,7 +238,10 @@
       </div>
 
       <div class="admin-download-btn-row">
-        <button type="button" id="adminDownloadAttendanceBtn" class="submit-btn">Download Signup/Attendance Spreadsheet</button>
+        <button type="button" id="adminDownloadAttendanceBtn" class="submit-btn training-download-icon-btn" aria-label="Download Signup/Attendance Spreadsheet" title="Download Signup/Attendance Spreadsheet">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M12 3v12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <label for="adminDownloadAttendanceBtn" class="training-download-label">Download Signup/Attendance Spreadsheet</label>
       </div>
 
       <div id="adminScheduledTablesContainer"></div>
