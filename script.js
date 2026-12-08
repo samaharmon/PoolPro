@@ -7134,7 +7134,7 @@ function decorateDashboardMarketHeadings(root) {
       btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'dashboard-refresh-btn';
-      btn.textContent = '↻';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       btn.addEventListener('click', async (event) => {
         event.preventDefault();
         event.stopPropagation();

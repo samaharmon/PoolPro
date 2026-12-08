@@ -8902,8 +8902,10 @@ body.dark-mode .settings-section-caret,
   border-radius: 0;
   background: transparent;
   color: inherit;
-  font-size: 1rem;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   vertical-align: middle;
   cursor: pointer;
   opacity: 0.75;
