@@ -27,6 +27,8 @@ import {
   reauthenticateWithCredential
 } from './firebase.js';
 import { requireUserAgreement } from './agreement.js';
+// `where` is not re-exported by firebase.js; this is the same SDK module (same URL), so it shares the db instance.
+import { where } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
 import { sendEmailVerification } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-storage.js';
@@ -1309,15 +1311,7 @@ function showDashboardTabPanel(which) {
   });
 }
 
-async function renderActiveDashboardTab() {
-  const activeTab = !isSupervisor() ? 'chemistry' : getActiveDashboardTab();
-  showDashboardTabPanel(activeTab);
-
-  if (!dashboardDataLoaded) {
-    await loadDashboardData();
-    return;
-  }
-
+function renderDashboardTabContent(activeTab) {
   if (activeTab === 'chemistry') {
     renderDashboard(allLogs);
     return;
@@ -1341,6 +1335,20 @@ async function renderActiveDashboardTab() {
   if (activeTab === 'metrics') {
     renderDashboardMetrics();
   }
+}
+
+// Show the active tab: read its data only if it has never been read or is stale,
+// otherwise redraw from what is already in memory (no reads).
+async function renderActiveDashboardTab() {
+  const activeTab = !isSupervisor() ? 'chemistry' : getActiveDashboardTab();
+  showDashboardTabPanel(activeTab);
+
+  if (dashboardTabNeedsLoad(activeTab)) {
+    await loadDashboardData();
+    return;
+  }
+
+  renderDashboardTabContent(activeTab);
 }
 
 function activateDashboardTab(which) {
@@ -2491,14 +2499,9 @@ function populatePoolSelects(pools) {
 
   const dashboard = document.getElementById('supervisorDashboard');
   if (dashboard?.classList.contains('show') && canAccessPoolChemistryDashboard()) {
-    const activeDashTab = document.querySelector('[data-dash-tab].active')?.dataset.dashTab || 'chemistry';
-    if (activeDashTab === 'jobforms') {
-      loadJobFormSubmissions();
-    } else if (allLogs.length) {
-      renderDashboard(allLogs);
-    } else {
-      loadDashboardData();
-    }
+    renderActiveDashboardTab().catch((err) => {
+      console.error('[PoolPro] Unable to render dashboard tab:', err);
+    });
   }
 }
 
@@ -3599,6 +3602,8 @@ const ALERT_REMINDER_CANCEL_FORM_OPTIONS = [
     key: 'trainingSignup',
     label: 'Training Signup',
     collection: 'trainingSignups',
+    windowField: 'signedUpAt',
+    windowFieldType: 'iso',
     facilityFields: ['homePool', 'pool', 'facilityName', 'poolLocation', 'poolName'],
     timeFields: ['signedUpAt', 'timestamp', 'submittedAt', 'createdAt'],
   },
@@ -4858,7 +4863,14 @@ async function hasFacilitySubmissionForAlertReminder(reminder, now = new Date())
   if (alertReminderCompletionCache.has(cacheKey)) return alertReminderCompletionCache.get(cacheKey);
 
   try {
-    const snap = await getDocs(collection(db, config.collection));
+    // Read only the submissions inside the reminder's time window, not the whole collection.
+    const windowField = config.windowField || 'timestamp';
+    const toValue = (date) => (config.windowFieldType === 'iso' ? date.toISOString() : Timestamp.fromDate(date));
+    const snap = await getDocs(query(
+      collection(db, config.collection),
+      where(windowField, '>=', toValue(start)),
+      where(windowField, '<=', toValue(end))
+    ));
     const found = snap.docs.some((docSnap) => {
       const data = docSnap.data() || {};
       if (getAlertSubmissionFacilityKey(data, config) !== facilityKey) return false;
@@ -6915,7 +6927,102 @@ function renderDashboardPagination(container, { page, totalRows, totalPages: sup
   container.appendChild(pagination);
 }
 
-async function loadDashboardData() {
+// Each Operations Dashboard tab reads only the collections it shows. Results are
+// cached per source, so switching back to a tab costs no reads until the data is
+// more than DASHBOARD_REFRESH_MS old. The active tab auto-refreshes on that same
+// interval while the dashboard is open and the browser tab is visible.
+const DASHBOARD_REFRESH_MS = 5 * 60 * 1000;
+const DASHBOARD_TAB_SOURCES = {
+  chemistry: ['sanitation', 'chem', 'opStatus'],
+  jobforms: ['duty'],
+  managerial: ['managerial', 'des', 'inventory'],
+  supplies: ['inventory', 'resolvedSupply'],
+  metrics: ['chem', 'managerial'],
+};
+const dashboardSourceState = {};
+
+function mapDashboardDocs(snap) {
+  return snap ? snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })) : [];
+}
+
+async function optionalDashboardRead(label, read, fallback) {
+  try {
+    return await read();
+  } catch (err) {
+    console.warn(`[ChemLog] Unable to load optional dashboard data: ${label}`, err);
+    return fallback();
+  }
+}
+
+const DASHBOARD_SOURCE_LOADERS = {
+  sanitation: async () => {
+    const snap = await getDoc(doc(db, 'settings', 'sanitation'));
+    sanitationSelections = snap.exists() ? (snap.data().pools || {}) : {};
+  },
+  chem: async () => {
+    const snap = await getDocs(query(collection(db, 'poolSubmissions'), orderBy('timestamp', 'desc'), limit(500)));
+    allLogs = mapDashboardDocs(snap);
+  },
+  opStatus: () => loadOperationalStatusLogs(),
+  duty: () => optionalDashboardRead('cleanliness reports', async () => {
+    allDutyReports = mapDashboardDocs(await getDocs(query(collection(db, 'dutySubmissions'), orderBy('timestamp', 'desc'), limit(200))));
+  }, () => { allDutyReports = []; }),
+  managerial: () => optionalDashboardRead('chemical inventory logs', async () => {
+    allManagerialReports = mapDashboardDocs(await getDocs(query(collection(db, 'managerialReports'), orderBy('timestamp', 'desc'), limit(200))));
+  }, () => { allManagerialReports = []; }),
+  des: () => optionalDashboardRead('DES pre-inspections', async () => {
+    allDesPreInspections = mapDashboardDocs(await getDocs(query(collection(db, 'desPreInspections'), orderBy('timestamp', 'desc'), limit(200))));
+  }, () => { allDesPreInspections = []; }),
+  inventory: () => optionalDashboardRead('inventory reports', async () => {
+    allInventoryReports = mapDashboardDocs(await getDocs(query(collection(db, 'inventorySubmissions'), orderBy('timestamp', 'desc'), limit(200))));
+  }, () => { allInventoryReports = []; }),
+  resolvedSupply: () => optionalDashboardRead('resolved supply needs', async () => {
+    const snap = await getDoc(doc(db, 'settings', 'resolvedSupplyNeeds'));
+    supplyResolvedItems = snap.exists() ? (snap.data().items || {}) : {};
+    supplyPendingResolvedItems.clear();
+  }, () => { supplyResolvedItems = {}; }),
+};
+
+function getDashboardTabSources(tab) {
+  return DASHBOARD_TAB_SOURCES[tab] || DASHBOARD_TAB_SOURCES.chemistry;
+}
+
+function isDashboardSourceFresh(key) {
+  const state = dashboardSourceState[key];
+  return !!state?.loadedAt && (Date.now() - state.loadedAt) < DASHBOARD_REFRESH_MS;
+}
+
+function dashboardTabNeedsLoad(tab) {
+  return getDashboardTabSources(tab).some((key) => !isDashboardSourceFresh(key));
+}
+
+function getDashboardTabLoadedAt(tab) {
+  const times = getDashboardTabSources(tab).map((key) => dashboardSourceState[key]?.loadedAt || 0);
+  return times.length ? Math.min(...times) : 0;
+}
+
+// Forget every cached source so the next view reads fresh data (used after data is cleared).
+function invalidateDashboardSources() {
+  Object.keys(dashboardSourceState).forEach((key) => { dashboardSourceState[key].loadedAt = 0; });
+  dashboardDataLoaded = false;
+}
+
+// Read the given sources. Fresh ones are skipped unless forced; a source already being
+// read is shared rather than read twice.
+function ensureDashboardSources(keys, { force = false } = {}) {
+  return Promise.all(keys.map((key) => {
+    const state = dashboardSourceState[key] || (dashboardSourceState[key] = { loadedAt: 0, promise: null });
+    if (state.promise) return state.promise;
+    if (!force && isDashboardSourceFresh(key)) return null;
+    state.promise = Promise.resolve()
+      .then(() => DASHBOARD_SOURCE_LOADERS[key]())
+      .then(() => { state.loadedAt = Date.now(); })
+      .finally(() => { state.promise = null; });
+    return state.promise;
+  }));
+}
+
+async function loadDashboardData({ force = false, quiet = false } = {}) {
   const activeTab = !isSupervisor() ? 'chemistry' : getActiveDashboardTab();
   const container = document.getElementById(DASHBOARD_PANEL_IDS[activeTab] || 'dashboardContent');
   if (!container) return;
@@ -6924,58 +7031,93 @@ async function loadDashboardData() {
     return;
   }
   applyDashboardAccessMode();
-  container.innerHTML = '<p style="padding:16px;color:#666;">Loading…</p>';
+  const needsRead = force || dashboardTabNeedsLoad(activeTab);
+  if (needsRead && !quiet) container.innerHTML = '<p style="padding:16px;color:#666;">Loading…</p>';
 
   try {
-    const fullAccess = isSupervisor();
-    const optionalDocs = async (label, promise) => {
-      try {
-        return await promise;
-      } catch (err) {
-        console.warn(`[ChemLog] Unable to load optional dashboard data: ${label}`, err);
-        return null;
-      }
-    };
-
-    // Start all queries simultaneously
-    const sanPromise = getDoc(doc(db, 'settings', 'sanitation'));
-    const chemPromise = getDocs(query(collection(db, 'poolSubmissions'), orderBy('timestamp', 'desc'), limit(500)));
-    const opStatusPromise = loadOperationalStatusLogs();
-    const dutyPromise = fullAccess ? optionalDocs('cleanliness reports', getDocs(query(collection(db, 'dutySubmissions'), orderBy('timestamp', 'desc'), limit(200)))) : Promise.resolve(null);
-    const managerialPromise = fullAccess ? optionalDocs('chemical inventory logs', getDocs(query(collection(db, 'managerialReports'), orderBy('timestamp', 'desc'), limit(200)))) : Promise.resolve(null);
-    const desPromise = fullAccess ? optionalDocs('DES pre-inspections', getDocs(query(collection(db, 'desPreInspections'), orderBy('timestamp', 'desc'), limit(200)))) : Promise.resolve(null);
-    const inventoryPromise = fullAccess ? optionalDocs('inventory reports', getDocs(query(collection(db, 'inventorySubmissions'), orderBy('timestamp', 'desc'), limit(200)))) : Promise.resolve(null);
-    const resolvedSupplyPromise = fullAccess ? optionalDocs('resolved supply needs', getDoc(doc(db, 'settings', 'resolvedSupplyNeeds'))) : Promise.resolve(null);
-    const trainingSchedulePromise = fullAccess ? optionalDocs('training schedule', getDoc(doc(db, 'settings', 'trainingSchedule'))) : Promise.resolve(null);
-
-    // Phase 1: render as soon as sanitation settings + chemistry logs are ready
-    const [sanSnap, chemSnap] = await Promise.all([sanPromise, chemPromise]);
-    sanitationSelections = sanSnap.exists() ? (sanSnap.data().pools || {}) : {};
-    allLogs = chemSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+    await ensureDashboardSources(getDashboardTabSources(activeTab), { force });
     dashboardDataLoaded = true;
-    await renderActiveDashboardTab();
-
-    // Phase 2: await remaining queries and re-render with full data
-    const [dutySnap, managerialSnap, desSnap, inventorySnap, resolvedSupplySnap, trainingScheduleSnap] = await Promise.all([
-      dutyPromise, managerialPromise, desPromise, inventoryPromise, resolvedSupplyPromise, trainingSchedulePromise,
-    ]);
-    await opStatusPromise;
-    allDutyReports = dutySnap ? dutySnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })) : [];
-    allManagerialReports = managerialSnap ? managerialSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })) : [];
-    allDesPreInspections = desSnap ? desSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })) : [];
-    allInventoryReports = inventorySnap ? inventorySnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })) : [];
-    if (trainingScheduleSnap?.exists?.()) {
-      trainingSchedule.sessions = Array.isArray(trainingScheduleSnap.data().sessions) ? trainingScheduleSnap.data().sessions : [];
-      window.trainingSchedule = trainingSchedule;
-    }
-    supplyResolvedItems = resolvedSupplySnap?.exists?.() ? (resolvedSupplySnap.data().items || {}) : {};
-    supplyPendingResolvedItems.clear();
-    await renderActiveDashboardTab();
+    // Only draw if the user is still on this tab; the other tab draws itself when opened.
+    const stillActive = (!isSupervisor() ? 'chemistry' : getActiveDashboardTab()) === activeTab;
+    if (stillActive) renderDashboardTabContent(activeTab);
   } catch (err) {
     console.error('[ChemLog] Error loading dashboard data:', err);
-    dashboardDataLoaded = false;
-    if (container) container.innerHTML = '<p style="color:red;padding:16px;">Error loading data. Check console.</p>';
+    if (!quiet) container.innerHTML = '<p style="color:red;padding:16px;">Error loading data. Check console.</p>';
   }
+}
+
+function isDashboardShowing() {
+  return !!document.getElementById('supervisorDashboard')?.classList.contains('show');
+}
+
+// Refresh the visible tab when its data is older than DASHBOARD_REFRESH_MS. Skipped while
+// the browser tab is hidden, and while the user is typing or has unsaved supply checkmarks.
+function maybeAutoRefreshDashboard() {
+  if (!isDashboardShowing() || document.visibilityState !== 'visible') return;
+  if (!canAccessPoolChemistryDashboard()) return;
+  const activeTab = !isSupervisor() ? 'chemistry' : getActiveDashboardTab();
+  if (!getDashboardTabLoadedAt(activeTab) || !dashboardTabNeedsLoad(activeTab)) return;
+  if (activeTab === 'supplies' && supplyPendingResolvedItems.size) return;
+  const focused = document.activeElement;
+  if (focused && focused.closest?.('#supervisorDashboard') && /^(INPUT|TEXTAREA)$/.test(focused.tagName)) return;
+  loadDashboardData({ quiet: true });
+}
+
+let dashboardAutoRefreshStarted = false;
+function startDashboardAutoRefresh() {
+  if (dashboardAutoRefreshStarted) return;
+  dashboardAutoRefreshStarted = true;
+  setInterval(maybeAutoRefreshDashboard, 60 * 1000);
+  document.addEventListener('visibilitychange', maybeAutoRefreshDashboard);
+}
+
+function formatDashboardUpdatedTime(ms) {
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+// Put a small refresh button to the right of every market subheader (e.g. "Columbia").
+function decorateDashboardMarketHeadings(root) {
+  if (!root) return;
+  const activeTab = !isSupervisor() ? 'chemistry' : getActiveDashboardTab();
+  const updated = formatDashboardUpdatedTime(getDashboardTabLoadedAt(activeTab));
+  const label = updated ? `Refresh (last updated ${updated})` : 'Refresh';
+  root.querySelectorAll('.dashboard-market-heading').forEach((heading) => {
+    let btn = heading.querySelector(':scope > .dashboard-refresh-btn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dashboard-refresh-btn';
+      btn.textContent = '↻';
+      btn.addEventListener('click', async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        document.querySelectorAll('.dashboard-refresh-btn').forEach((b) => { b.disabled = true; b.classList.add('is-refreshing'); });
+        try {
+          await loadDashboardData({ force: true, quiet: true });
+        } finally {
+          document.querySelectorAll('.dashboard-refresh-btn').forEach((b) => { b.disabled = false; b.classList.remove('is-refreshing'); });
+        }
+      });
+      heading.appendChild(btn);
+    }
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  });
+}
+
+let dashboardHeadingObserverStarted = false;
+function watchDashboardMarketHeadings() {
+  const dashboard = document.getElementById('supervisorDashboard');
+  if (!dashboard || dashboardHeadingObserverStarted || typeof MutationObserver === 'undefined') return;
+  dashboardHeadingObserverStarted = true;
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    Promise.resolve().then(() => { queued = false; decorateDashboardMarketHeadings(dashboard); });
+  }).observe(dashboard, { childList: true, subtree: true });
+  decorateDashboardMarketHeadings(dashboard);
 }
 
 function fillDashboardRespondentCell(cell, log) {
@@ -12346,8 +12488,8 @@ async function refreshAfterDataStorageDelete(categoryKey) {
     allDesPreInspections = [];
   }
   if (affected.has('inventory') || affected.has('all')) allInventoryReports = [];
+  invalidateDashboardSources();
   if (document.getElementById('supervisorDashboard')?.classList.contains('show')) {
-    dashboardDataLoaded = false;
     await loadDashboardData();
   }
   loadPublicTrainingSessions();
@@ -12805,6 +12947,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Handle #supervisorDashboard anchor (redirect from training page)
   checkDashboardAnchor();
+
+  // Dashboard: refresh buttons on market subheaders + 5-minute refresh of the visible tab
+  watchDashboardMarketHeadings();
+  startDashboardAutoRefresh();
 
   // Load dashboard data if already on the dashboard and supervisor
   const dashboard = document.getElementById('supervisorDashboard');

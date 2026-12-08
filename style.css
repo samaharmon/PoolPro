@@ -8891,3 +8891,26 @@ body.dark-mode .settings-section-caret,
   padding: 0 15px;
   line-height: 1;
 }
+
+/* Operations Dashboard: refresh button to the right of each market subheader */
+.dashboard-market-heading .dashboard-refresh-btn {
+  margin-left: 10px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  opacity: 0.75;
+  box-shadow: none;
+}
+.dashboard-market-heading .dashboard-refresh-btn:hover,
+.dashboard-market-heading .dashboard-refresh-btn:focus-visible { opacity: 1; }
+.dashboard-market-heading .dashboard-refresh-btn:disabled { cursor: wait; }
+.dashboard-market-heading .dashboard-refresh-btn.is-refreshing { animation: dashboard-refresh-spin 0.9s linear infinite; }
+@keyframes dashboard-refresh-spin { to { transform: rotate(360deg); } }
