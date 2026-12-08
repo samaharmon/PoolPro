@@ -5,9 +5,14 @@ const admin = require('firebase-admin');
 
 admin.initializeApp();
 
+// This project has no App Engine default service account, so run as the Firebase Admin SDK account.
+const RUNTIME = { serviceAccount: 'firebase-adminsdk-fbsvc@chemlog-43c08.iam.gserviceaccount.com' };
+
 const SITE_DEVELOPER_EMAIL = 'samaharmon@icloud.com';
 const allowedOrigins = new Set([
   'https://poolpro1.vercel.app',
+  'https://www.pool-pro.us',
+  'https://pool-pro.us',
 ]);
 
 function isAllowedOrigin(origin) {
@@ -58,7 +63,7 @@ async function requireAccountManager(req) {
   throw err;
 }
 
-exports.deleteAuthUserByEmail = functions.https.onRequest(async (req, res) => {
+exports.deleteAuthUserByEmail = functions.runWith(RUNTIME).https.onRequest(async (req, res) => {
   setCors(req, res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -103,12 +108,16 @@ exports.deleteAuthUserByEmail = functions.https.onRequest(async (req, res) => {
     }
 
     if (!accountRefsToDelete.length) {
-      const accountsSnap = await admin.firestore().collection('lifeguardAccounts').get();
-      accountsSnap.forEach((accountSnap) => {
-        if (accountMatchesEmail(accountSnap.data() || {})) {
-          accountRefsToDelete.push(accountSnap.ref);
-        }
-      });
+      // Look up only the accounts tied to this email instead of reading the whole collection.
+      const accounts = admin.firestore().collection('lifeguardAccounts');
+      const snaps = await Promise.all(['authEmail', 'employeeEmail', 'email']
+        .map((field) => accounts.where(field, '==', email).get()));
+      const seen = new Set();
+      snaps.forEach((snap) => snap.forEach((accountSnap) => {
+        if (seen.has(accountSnap.id) || !accountMatchesEmail(accountSnap.data() || {})) return;
+        seen.add(accountSnap.id);
+        accountRefsToDelete.push(accountSnap.ref);
+      }));
     }
 
     const employeesSnap = await admin.firestore().collection('settings').doc('employees').get();
@@ -152,7 +161,7 @@ exports.deleteAuthUserByEmail = functions.https.onRequest(async (req, res) => {
 // Automatically delete the Firebase Auth user whenever a lifeguardAccounts doc is deleted.
 // This fires server-side regardless of which code path deletes the doc, so no HTTP call or
 // auth check is required. If the auth user doesn't exist the error is silently swallowed.
-exports.onLifeguardAccountDeleted = functions.firestore
+exports.onLifeguardAccountDeleted = functions.runWith(RUNTIME).firestore
   .document('lifeguardAccounts/{username}')
   .onDelete(async (snap) => {
     const data = snap.data() || {};
