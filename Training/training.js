@@ -674,6 +674,7 @@ function clearTrainingSessionForm(el) {
   if (el.startDaySelect) el.startDaySelect.value = '';
   if (el.endDaySelect) el.endDaySelect.value = '';
   window._currentDayTimes = {};
+  if (el.dayTimesList) el.dayTimesList.innerHTML = '';
   setMultiDayUI(el, false);
   updateCapacityInfo(null, el);
 }
@@ -790,16 +791,7 @@ function handleSaveSession(el) {
     date = startDate;
     startTime = '';
     endTime = '';
-    // Save the current day's times before reading final state
-    const curDay = el.startDaySelect?.value;
-    if (curDay) {
-      window._currentDayTimes = window._currentDayTimes || {};
-      window._currentDayTimes[curDay] = {
-        startTime: el.startTimeSelect?.value || '',
-        endTime: el.endTimeSelect?.value || ''
-      };
-    }
-    dayTimes = { ...(window._currentDayTimes || {}) };
+    dayTimes = collectTrainingDayTimes(el);
     if (!startDate || !endDate) {
       messageEl.textContent = 'Please enter a start and end date for the multi-day session.';
       messageEl.classList.add('error');
@@ -929,16 +921,9 @@ function handleEditSessionClick(sessionId, el) {
   if (isMultiDay) {
     if (el.startDateInput) el.startDateInput.value = session.startDate || session.date || '';
     if (el.endDateInput) el.endDateInput.value = session.endDate || '';
+    if (el.dayTimesList) el.dayTimesList.innerHTML = '';
     window._currentDayTimes = session.dayTimes ? { ...session.dayTimes } : {};
-    updateDaySelects(el);
-    // Load Day 1 times into the time selects
-    const day1Times = window._currentDayTimes['1'] || {};
-    if (el.startDaySelect) el.startDaySelect.value = '1';
-    if (el.endDaySelect) el.endDaySelect.value = '1';
-    buildTimeOptions(el.startTimeSelect, 'Select start time');
-    if (day1Times.startTime) el.startTimeSelect.value = day1Times.startTime;
-    buildTimeOptions(el.endTimeSelect, 'Select end time');
-    if (day1Times.endTime) el.endTimeSelect.value = day1Times.endTime;
+    renderTrainingDayTimeRows(el);
   } else {
     if (el.dateInput) el.dateInput.value = session.date || '';
     if (el.startTimeSelect) {
@@ -1308,12 +1293,97 @@ function renderPublicTables(el) {
 function setMultiDayUI(el, isMultiDay) {
   const singleDate = el.dateInput;
   const rangeGroup = el.dateRangeGroup;
-  const startDay = el.startDaySelect;
-  const endDay = el.endDaySelect;
   if (singleDate) singleDate.style.display = isMultiDay ? 'none' : '';
   if (rangeGroup) rangeGroup.style.display = isMultiDay ? 'flex' : 'none';
-  if (startDay) startDay.style.display = isMultiDay ? '' : 'none';
-  if (endDay) endDay.style.display = isMultiDay ? '' : 'none';
+  // One Start/End pair for a single day; one pair per day for a multi-day session
+  if (el.timeRowSingle) el.timeRowSingle.style.display = isMultiDay ? 'none' : '';
+  if (el.dayTimesList) {
+    el.dayTimesList.style.display = isMultiDay ? '' : 'none';
+    if (isMultiDay) renderTrainingDayTimeRows(el);
+    else el.dayTimesList.innerHTML = '';
+  }
+}
+
+const MAX_TRAINING_DAYS = 31;
+
+// Number of calendar days from the start date to the end date, inclusive (0 if not a valid range).
+function getTrainingRangeDayCount(el) {
+  const start = el.startDateInput?.value || '';
+  const end = el.endDateInput?.value || '';
+  if (!start || !end) return 0;
+  const [sy, sm, sd] = start.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const days = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86400000) + 1;
+  return Number.isFinite(days) && days > 0 ? days : 0;
+}
+
+// Copy what's typed in the per-day rows into window._currentDayTimes.
+function captureTrainingDayTimeRows(el) {
+  if (!el.dayTimesList) return;
+  window._currentDayTimes = window._currentDayTimes || {};
+  el.dayTimesList.querySelectorAll('.training-day-time-row').forEach((row) => {
+    const day = row.dataset.day;
+    window._currentDayTimes[day] = {
+      startTime: row.querySelector('.training-day-start')?.value.trim() || '',
+      endTime: row.querySelector('.training-day-end')?.value.trim() || '',
+    };
+  });
+}
+
+// One stacked row per day in the range, each with Start Time | End Time side by side.
+function renderTrainingDayTimeRows(el) {
+  const list = el.dayTimesList;
+  if (!list) return;
+  captureTrainingDayTimeRows(el);
+  const dayCount = getTrainingRangeDayCount(el);
+  list.innerHTML = '';
+  if (!dayCount) {
+    list.innerHTML = '<p class="training-day-times-hint">Choose a start and end date to enter times for each day.</p>';
+    return;
+  }
+  if (dayCount > MAX_TRAINING_DAYS) {
+    list.innerHTML = `<p class="training-day-times-hint">Multi-day sessions can span up to ${MAX_TRAINING_DAYS} days.</p>`;
+    return;
+  }
+  const times = window._currentDayTimes || {};
+  for (let day = 1; day <= dayCount; day += 1) {
+    const key = String(day);
+    const row = document.createElement('div');
+    row.className = 'training-day-time-row';
+    row.dataset.day = key;
+    const dateLabel = formatDateNice(getDayDate(el.startDateInput.value, day));
+    const startId = `trainingDay${day}Start`;
+    const endId = `trainingDay${day}End`;
+    row.innerHTML = `
+      <div class="training-day-time-heading">Day ${day}${dateLabel ? ` · ${escapeTrainingHtml(dateLabel)}` : ''}</div>
+      <div class="training-time-row">
+        <div class="training-time-field">
+          <label for="${startId}">Start Time</label>
+          <input type="text" id="${startId}" class="training-day-start" placeholder="e.g. 3:00 PM" autocomplete="off" />
+        </div>
+        <div class="training-time-field">
+          <label for="${endId}">End Time</label>
+          <input type="text" id="${endId}" class="training-day-end" placeholder="e.g. 4:00 PM" autocomplete="off" />
+        </div>
+      </div>
+    `;
+    row.querySelector('.training-day-start').value = times[key]?.startTime || '';
+    row.querySelector('.training-day-end').value = times[key]?.endTime || '';
+    list.appendChild(row);
+  }
+}
+
+// Times for the days in the current range that have at least one time entered.
+function collectTrainingDayTimes(el) {
+  captureTrainingDayTimeRows(el);
+  const dayCount = getTrainingRangeDayCount(el);
+  const result = {};
+  Object.entries(window._currentDayTimes || {}).forEach(([day, t]) => {
+    if (Number(day) < 1 || Number(day) > dayCount) return;
+    if (!t?.startTime && !t?.endTime) return;
+    result[day] = { startTime: t.startTime || '', endTime: t.endTime || '' };
+  });
+  return result;
 }
 
 function updateDaySelects(el) {
@@ -1384,11 +1454,10 @@ function setupAdmin(el) {
 
     el.multiDayCheckbox.addEventListener('change', () => {
       const isMultiDay = el.multiDayCheckbox.checked;
-      setMultiDayUI(el, isMultiDay);
       window._currentDayTimes = {};
-      if (isMultiDay) {
-        updateDaySelects(el);
-      } else {
+      if (el.dayTimesList) el.dayTimesList.innerHTML = '';
+      setMultiDayUI(el, isMultiDay);
+      if (!isMultiDay) {
         if (el.startTimeSelect) el.startTimeSelect.value = '';
         if (el.endTimeSelect) el.endTimeSelect.value = '';
         if (el.startDaySelect) el.startDaySelect.value = '';
@@ -1396,6 +1465,13 @@ function setupAdmin(el) {
       }
     });
   }
+
+  // Changing the date range adds or removes per-day time rows (typed times are kept)
+  [el.startDateInput, el.endDateInput].forEach((input) => {
+    input?.addEventListener('change', () => {
+      if (el.multiDayCheckbox?.checked) renderTrainingDayTimeRows(el);
+    });
+  });
 
   // Day selector sync: when either changes, sync both and load that day's times
   function onDayChange(changedSel, otherSel) {
@@ -2444,6 +2520,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     dateRangeGroup: document.getElementById('trainingDateRangeGroup'),
     startDateInput: document.getElementById('trainingStartDateInput'),
     endDateInput: document.getElementById('trainingEndDateInput'),
+    timeRowSingle: document.getElementById('trainingTimeRowSingle'),
+    dayTimesList: document.getElementById('trainingDayTimesList'),
     startDaySelect: document.getElementById('trainingStartDaySelect'),
     endDaySelect: document.getElementById('trainingEndDaySelect'),
     startTimeSelect: document.getElementById('trainingStartTimeSelect'),

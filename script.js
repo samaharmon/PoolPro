@@ -860,6 +860,9 @@ window.openSettings = function () {
   setupDataExport();
   setupClearData();
   updateSettingsModalForRole();
+  // Employees: read account details for the first page of 10 now; other pages read when opened.
+  settingsEmployeesActive = true;
+  renderEmployeesTable();
   const modal = document.getElementById('settingsModal');
   closeDropdownMenus();
   showSharedModalOverlay();
@@ -961,23 +964,17 @@ async function findLinkedLifeguardAccountsByEmail(email) {
   const normalizedEmail = (email || '').trim().toLowerCase();
   if (!normalizedEmail) return [];
 
-  const snap = await getDocs(collection(db, 'lifeguardAccounts'));
+  // Only the accounts tied to this email, instead of reading every account.
+  const accounts = collection(db, 'lifeguardAccounts');
+  const snaps = await Promise.all(['authEmail', 'employeeEmail', 'email', 'id']
+    .map((field) => getDocs(query(accounts, where(field, '==', normalizedEmail)))));
   const matches = [];
-  snap.forEach((docSnap) => {
-    const data = docSnap.data() || {};
-    const emails = [
-      data.authEmail,
-      data.employeeEmail,
-      data.email,
-      data.id,
-    ].map((value) => String(value || '').trim().toLowerCase()).filter(Boolean);
-    if (emails.includes(normalizedEmail)) {
-      matches.push({
-        username: docSnap.id,
-        data,
-      });
-    }
-  });
+  const seen = new Set();
+  snaps.forEach((snap) => snap.forEach((docSnap) => {
+    if (seen.has(docSnap.id)) return;
+    seen.add(docSnap.id);
+    matches.push({ username: docSnap.id, data: docSnap.data() || {} });
+  }));
   return matches;
 }
 
@@ -1248,6 +1245,7 @@ function setupAccountManagement() {
 }
 
 window.closeSettings = function () {
+  settingsEmployeesActive = false;
   if (roleTableEditing.size) flushRoleTableEdits();
   const modal = document.getElementById('settingsModal');
   if (modal) {
@@ -1585,13 +1583,17 @@ function persistCurrentPageLifeguardSession(employee, account, accessMode = 'lif
 async function findLifeguardAccountForLogin(loginValue) {
   const login = normalizeIdentityKey(loginValue);
   if (!login) return null;
-  if (!lifeguardAccountsLoaded) await loadLifeguardAccounts();
-  return lifeguardAccountsData.find((account) => {
+  const match = () => lifeguardAccountsData.find((account) => {
     const normalized = normalizeLifeguardAccountRecord(account, account.username || '');
     return getLifeguardAccountIdentityKeys(normalized).includes(login) ||
       normalizeIdentityKey(normalized.authEmail?.split('@')[0] || '') === login ||
       normalizeIdentityKey(normalized.employeeEmail?.split('@')[0] || '') === login;
   }) || null;
+  // Look up just this person's account (email or username), not the whole collection.
+  await fetchLifeguardAccountsForKeys([login]);
+  if (match() || login.includes('@')) return match();
+  await fetchLifeguardAccountsByEmailPrefix(login);
+  return match();
 }
 
 // Same rule as the home page: a verified email, or a supervisor's manual verification of the account
@@ -3139,6 +3141,8 @@ function maybeShowImportantUpdatesNotice() {
 // then a folded "Employee Tools" section holding every normal link, then Logout.
 // Everyone else keeps the original order.
 const SUPERVISOR_MENU_COPIES = ['operational-status', 'resources', 'todo-list'];
+// Supervisor Tools order (copies are matched by their data-nav-copy value)
+const SUPERVISOR_TOOLS_ORDER = ['dashboard', 'employees', 'operational-status', 'testing', 'training-setup', 'todo-list', 'resources', 'site-editor', 'settings'];
 
 function arrangeSupervisorMenuLayout(menu, sup) {
   if (!menu) return;
@@ -3187,24 +3191,38 @@ function arrangeSupervisorMenuLayout(menu, sup) {
     toggle.type = 'button';
     toggle.className = 'dropdown-group-toggle';
     toggle.innerHTML = '<span class="dropdown-group-label">Employee Tools</span><span class="dropdown-group-arrow" aria-hidden="true">▾</span>';
-    toggle.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const collapsed = menu.classList.toggle('employee-tools-collapsed');
-      toggle.setAttribute('aria-expanded', String(!collapsed));
-      requestAnimationFrame(() => updateDropdownMenuBounds(menu));
-    });
+    // Clicks are handled by one document-level listener (below), so copies of this menu
+    // (e.g. the floating header's cloned menu) fold and unfold too.
   }
 
-  // Settings stays last in Supervisor Tools; the copies go just before it
-  const settings = supervisorItems.filter((el) => el.dataset.nav === 'settings');
-  const otherSupervisor = supervisorItems.filter((el) => el.dataset.nav !== 'settings');
-  [...otherSupervisor, ...copies, ...settings, toggle, ...employeeItems, ...logout].forEach((el) => menu.appendChild(el));
+  const toolKey = (el) => el.dataset.nav || el.dataset.navCopy || '';
+  const rank = (el) => {
+    const idx = SUPERVISOR_TOOLS_ORDER.indexOf(toolKey(el));
+    // Unlisted supervisor links keep their order, just before Settings
+    return idx >= 0 ? idx : SUPERVISOR_TOOLS_ORDER.indexOf('settings') - 0.5;
+  };
+  const supervisorTools = [...supervisorItems, ...copies]
+    .map((el, i) => ({ el, i }))
+    .sort((a, b) => (rank(a.el) - rank(b.el)) || (a.i - b.i))
+    .map(({ el }) => el);
+  [...supervisorTools, toggle, ...employeeItems, ...logout].forEach((el) => menu.appendChild(el));
   employeeItems.forEach((el) => el.classList.add('employee-tool'));
   menu.classList.add('supervisor-layout');
   if (!menu.classList.contains('show')) menu.classList.add('employee-tools-collapsed');
   toggle.setAttribute('aria-expanded', String(!menu.classList.contains('employee-tools-collapsed')));
 }
+
+// Fold / unfold Employee Tools in any copy of the menu
+document.addEventListener('click', (event) => {
+  const toggle = event.target.closest?.('.dropdown-group-toggle');
+  if (!toggle) return;
+  const menu = toggle.closest('.dropdown-menu');
+  if (!menu) return;
+  event.preventDefault();
+  const collapsed = menu.classList.toggle('employee-tools-collapsed');
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  requestAnimationFrame(() => updateDropdownMenuBounds(menu));
+});
 
 // Each time a supervisor opens the menu, Employee Tools starts folded
 document.addEventListener('click', (event) => {
@@ -7527,7 +7545,8 @@ function renderDashboard(logs) {
           extraRows: [['Type', closureLog?.closureReason || '—']],
         });
         // Blank until weekly backwashing is marked complete on the System Maintenance Log
-        cells[6].textContent = backwashDone ? '✓' : '';
+        // (fixed-size box so the check glyph's taller fallback font can't stretch the row)
+        cells[6].innerHTML = backwashDone ? '<span class="dashboard-backwash-check" aria-label="Complete">✓</span>' : '';
         cells[6].style.color = backwashDone ? '#2e7d32' : '';
 
         tbody.appendChild(tr);
@@ -7930,6 +7949,10 @@ function setupOperationalStatusLog() {
 let employeesData = [];
 let lifeguardAccountsData = [];
 let lifeguardAccountsLoaded = false;
+const LIFEGUARD_ACCOUNT_CACHE_MS = 5 * 60 * 1000;
+const lifeguardAccountLookupAt = new Map();
+let unverifiedAccountsLoadedAt = 0;
+let settingsEmployeesActive = false;
 let editingEmployeeIdx = -1;
 let employeeMarketFilter = 'all';
 let employeePoolFilter = 'all';
@@ -8003,8 +8026,12 @@ function ensureUnverifiedAccountsSection() {
   const section = document.createElement('div');
   section.id = 'unverifiedAccountsSection';
   section.className = 'employee-unverified-section';
+  section.classList.add('collapsed');
   section.innerHTML = `
-    <h4>Unverified Account Attempts</h4>
+    <button type="button" class="employee-unverified-toggle" aria-expanded="false" aria-controls="unverifiedAccountsBody">
+      <span class="employee-unverified-title">Unverified Account Attempts</span><span class="settings-section-caret">▾</span>
+    </button>
+    <div id="unverifiedAccountsBody" class="employee-unverified-body">
     <p class="section-subtitle">PoolPro signup records that have not completed app email verification.</p>
     <div id="unverifiedAccountsTableSection" class="sanitation-section">
       <table class="employee-table employee-unverified-table">
@@ -8016,7 +8043,25 @@ function ensureUnverifiedAccountsSection() {
         <tbody id="unverifiedAccountsTableBody"></tbody>
       </table>
     </div>
+    </div>
   `;
+  // Folded by default: the full account list is read only when this is opened.
+  section.querySelector('.employee-unverified-toggle').addEventListener('click', async (event) => {
+    const toggle = event.currentTarget;
+    const opening = section.classList.contains('collapsed');
+    section.classList.toggle('collapsed', !opening);
+    toggle.setAttribute('aria-expanded', String(opening));
+    if (!opening) return;
+    if (unverifiedAccountsLoadedAt && (Date.now() - unverifiedAccountsLoadedAt) < LIFEGUARD_ACCOUNT_CACHE_MS) {
+      renderUnverifiedAccountsTable();
+      return;
+    }
+    const tbody = document.getElementById('unverifiedAccountsTableBody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="${UNVERIFIED_ACCOUNT_COLUMNS.length}">Loading…</td></tr>`;
+    await loadLifeguardAccounts();
+    renderUnverifiedAccountsTable();
+    renderEmployeesTable();
+  });
 
   const deleteAllWrap = document.getElementById('employeeDeleteAllBtn')?.parentElement;
   if (deleteAllWrap && deleteAllWrap.parentElement === tableSection.parentElement) {
@@ -8249,7 +8294,6 @@ async function loadEmployees() {
     } else {
       employeesData = [];
     }
-    await loadLifeguardAccounts();
     renderEmployeesTable();
     renderUnverifiedAccountsTable();
   } catch (err) {
@@ -8271,17 +8315,99 @@ async function loadEmployees() {
   }
 }
 
+// Reads EVERY lifeguard account. Only the "Unverified Account Attempts" fold-out in Settings
+// needs this (unverified = verification fields missing, which Firestore can't query for).
 async function loadLifeguardAccounts() {
   try {
     const snap = await getDocs(collection(db, 'lifeguardAccounts'));
     lifeguardAccountsData = snap.docs
       .map((docSnap) => normalizeLifeguardAccountRecord(docSnap.data(), docSnap.id));
     lifeguardAccountsLoaded = true;
+    unverifiedAccountsLoadedAt = Date.now();
   } catch (err) {
     lifeguardAccountsLoaded = false;
-    lifeguardAccountsData = [];
     console.error('[ChemLog] Error loading lifeguard accounts:', err);
   }
+}
+
+// Everything else looks up only the accounts it needs and keeps them in lifeguardAccountsData.
+
+function mergeLifeguardAccounts(records = []) {
+  if (!records.length) return;
+  const byUsername = new Map(lifeguardAccountsData.map((account) => [normalizeIdentityKey(account.username || account.id || ''), account]));
+  records.forEach((record) => byUsername.set(normalizeIdentityKey(record.username || record.id || ''), record));
+  lifeguardAccountsData = [...byUsername.values()];
+}
+
+function collectLifeguardAccountSnaps(results) {
+  const records = [];
+  results.forEach((result) => {
+    if (!result) return;
+    if (Array.isArray(result.docs)) {
+      result.docs.forEach((docSnap) => records.push(normalizeLifeguardAccountRecord(docSnap.data(), docSnap.id)));
+    } else if (typeof result.exists === 'function' && result.exists()) {
+      records.push(normalizeLifeguardAccountRecord(result.data(), result.id));
+    }
+  });
+  return records;
+}
+
+// Look up accounts by email (authEmail / employeeEmail / email fields) or username (doc id).
+// Keys looked up in the last 5 minutes are skipped unless forced.
+async function fetchLifeguardAccountsForKeys(rawKeys = [], { force = false } = {}) {
+  const now = Date.now();
+  const keys = [...new Set(rawKeys.map(normalizeEmployeeLookupKey).filter(Boolean))]
+    .filter((key) => force || (now - (lifeguardAccountLookupAt.get(key) || 0)) >= LIFEGUARD_ACCOUNT_CACHE_MS);
+  if (!keys.length) return [];
+  const accounts = collection(db, 'lifeguardAccounts');
+  const emails = keys.filter((key) => key.includes('@'));
+  const usernames = keys.filter((key) => !key.includes('@') && !key.includes('/'));
+  const reads = [];
+  for (let i = 0; i < emails.length; i += 10) {
+    const chunk = emails.slice(i, i + 10);
+    ['authEmail', 'employeeEmail', 'email'].forEach((field) => {
+      reads.push(getDocs(query(accounts, where(field, 'in', chunk))));
+    });
+  }
+  usernames.forEach((username) => reads.push(getDoc(doc(db, 'lifeguardAccounts', username))));
+  const results = await Promise.all(reads.map((read) => read.catch((err) => {
+    console.warn('[PoolPro] Lifeguard account lookup failed:', err);
+    return null;
+  })));
+  const records = collectLifeguardAccountSnaps(results);
+  mergeLifeguardAccounts(records);
+  keys.forEach((key) => lifeguardAccountLookupAt.set(key, now));
+  return records;
+}
+
+// Login by the part of an email before "@" (e.g. "jdoe" for jdoe@example.com).
+async function fetchLifeguardAccountsByEmailPrefix(prefix) {
+  const login = normalizeIdentityKey(prefix);
+  if (!login || login.includes('@')) return [];
+  const accounts = collection(db, 'lifeguardAccounts');
+  const results = await Promise.all(['authEmail', 'employeeEmail'].map((field) =>
+    getDocs(query(accounts, where(field, '>=', `${login}@`), where(field, '<', `${login}@\uf8ff`), limit(5)))
+      .catch((err) => { console.warn('[PoolPro] Lifeguard account prefix lookup failed:', err); return null; })
+  ));
+  const records = collectLifeguardAccountSnaps(results);
+  mergeLifeguardAccounts(records);
+  return records;
+}
+
+function getEmployeeAccountLookupKeys(employee = {}) {
+  const normalized = normalizeEmployeeRecord(employee);
+  const emailKeys = [normalized.email, normalized.id].map(normalizeEmployeeLookupKey).filter((key) => key.includes('@'));
+  if (emailKeys.length) return [...new Set(emailKeys)];
+  return [normalizeEmployeeLookupKey(normalized.username || normalized.id)].filter(Boolean);
+}
+
+// Settings > Employees: read the accounts for the 10 employees on the page being viewed.
+async function ensureEmployeePageAccounts(pageEmployees = []) {
+  const keys = pageEmployees.flatMap(({ emp }) => getEmployeeAccountLookupKeys(emp));
+  const pending = keys.filter((key) => (Date.now() - (lifeguardAccountLookupAt.get(key) || 0)) >= LIFEGUARD_ACCOUNT_CACHE_MS);
+  if (!pending.length) return;
+  await fetchLifeguardAccountsForKeys(pending);
+  renderEmployeesTable();
 }
 
 async function saveEmployees() {
@@ -8757,6 +8883,9 @@ function renderEmployeesTable() {
 
   syncEmployeeActionButtons();
   renderEmployeePagination(totalPages);
+  if (settingsEmployeesActive) {
+    ensureEmployeePageAccounts(pageEmployees).catch((err) => console.warn('[PoolPro] Unable to load employee accounts:', err));
+  }
 }
 
 function isUnverifiedAccountAttempt(account = {}) {
@@ -8782,8 +8911,11 @@ function renderUnverifiedAccountsTable() {
   if (!tbody) return;
   tbody.innerHTML = '';
 
-  if (!lifeguardAccountsLoaded) {
-    tbody.innerHTML = `<tr><td colspan="${UNVERIFIED_ACCOUNT_COLUMNS.length}">Unable to load account attempts right now.</td></tr>`;
+  if (!unverifiedAccountsLoadedAt) {
+    // Not read yet (the fold-out is closed), or the read failed.
+    if (!lifeguardAccountsLoaded && document.getElementById('unverifiedAccountsSection')?.classList.contains('collapsed') === false) {
+      tbody.innerHTML = `<tr><td colspan="${UNVERIFIED_ACCOUNT_COLUMNS.length}">Unable to load account attempts right now.</td></tr>`;
+    }
     return;
   }
 
@@ -8897,7 +9029,7 @@ async function overrideEmailVerificationForAccount(account = {}) {
     emailVerificationOverrideAt: overrideAt,
     emailVerificationOverrideBy: supervisor,
   }, { merge: true });
-  await loadLifeguardAccounts();
+  await fetchLifeguardAccountsForKeys([normalized.username], { force: true });
   renderEmployeesTable();
   renderUnverifiedAccountsTable();
 }
@@ -9261,6 +9393,7 @@ async function saveRoleTableEdit(rowKey) {
   const entry = roleTableEditing.get(rowKey);
   if (!entry) return;
   if (isRoleEditDirty(entry)) {
+    await prefetchLifeguardAccountsForMember(entry.memberKey);
     getPermissionStorageKeysForMember(entry.memberKey).forEach((identityKey) => {
       if (!identityKey) return;
       if (!rolesPermissionsData.individualPermissions) rolesPermissionsData.individualPermissions = {};
@@ -9491,6 +9624,7 @@ function syncEmployeeRoleFieldsForMember(memberKey) {
 
 async function syncLifeguardAccountRoleFieldsForMember(memberKey) {
   const normalizedMemberKey = normalizeIdentityKey(memberKey);
+  await prefetchLifeguardAccountsForMember(normalizedMemberKey);
   if (!normalizedMemberKey || !Array.isArray(lifeguardAccountsData) || !lifeguardAccountsData.length) return false;
   let changed = false;
   const writes = [];
@@ -9544,6 +9678,18 @@ function getIndividualPermissionOverride(memberKey, permissionKey) {
   const individual = rolesPermissionsData.individualPermissions?.[memberKey] || {};
   if (!Object.prototype.hasOwnProperty.call(individual, permissionKey)) return undefined;
   return !!individual[permissionKey];
+}
+
+async function prefetchLifeguardAccountsForMember(memberKey) {
+  const normalizedMemberKey = normalizeIdentityKey(memberKey);
+  if (!normalizedMemberKey) return;
+  const employee = findEmployeeByRoleKey(normalizedMemberKey);
+  const keys = [normalizedMemberKey, ...(employee ? getEmployeeAccountLookupKeys(employee) : [])];
+  try {
+    await fetchLifeguardAccountsForKeys(keys);
+  } catch (err) {
+    console.warn('[PoolPro] Unable to look up accounts for role member:', err);
+  }
 }
 
 function getPermissionStorageKeysForMember(memberKey) {
@@ -9664,7 +9810,8 @@ function openRolePermissionModal(roleKey, memberKey) {
       saveButton.disabled = true;
       saveButton.textContent = 'Saving...';
       try {
-        storageKeys.forEach((identityKey) => {
+        await prefetchLifeguardAccountsForMember(memberKey);
+        [...new Set([...storageKeys, ...getPermissionStorageKeysForMember(memberKey)])].forEach((identityKey) => {
           if (!identityKey) return;
           rolesPermissionsData.individualPermissions[identityKey] = { ...draftOverrides };
           cleanupIndividualPermissionOverrides(identityKey);

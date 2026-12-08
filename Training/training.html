@@ -139,13 +139,11 @@
           <!-- Right column: Date, Start Time, End Time, Capacity -->
           <div class="admin-form-col">
             <div class="form-group">
-              <div class="multi-day-label-row">
-                <label for="trainingDateInput" style="margin-bottom:0;">Date</label>
-                <label style="display:flex;align-items:center;gap:6px;font-weight:normal;font-size:13px;margin-bottom:0;">
-                  <input type="checkbox" id="multiDayCheckbox" class="market-filter-checkbox" style="margin-right:4px;" />
-                  Multiple Days
-                </label>
-              </div>
+              <label for="trainingDateInput">Date</label>
+              <label class="multi-day-checkbox-row" for="multiDayCheckbox">
+                <input type="checkbox" id="multiDayCheckbox" class="market-filter-checkbox" />
+                <span>Multiple Days</span>
+              </label>
               <!-- Single day -->
               <input type="date" id="trainingDateInput" />
               <!-- Multi-day range (hidden unless checkbox checked) -->
@@ -155,23 +153,22 @@
                 <input type="date" id="trainingEndDateInput" />
               </div>
             </div>
-            <div class="form-group">
-              <label for="trainingStartTimeSelect">Start Time</label>
-              <div class="time-with-day-wrap">
-                <select id="trainingStartDaySelect" class="day-select" style="display:none;">
-                  <option value="">Day #</option>
-                </select>
-                <input type="text" id="trainingStartTimeSelect" placeholder="e.g. 3:00 PM" autocomplete="off" />
+            <!-- Start / End Time side by side. Multiple days: one row per day in the date range. -->
+            <div class="form-group training-times-group">
+              <div id="trainingTimeRowSingle" class="training-time-row">
+                <div class="training-time-field">
+                  <label for="trainingStartTimeSelect">Start Time</label>
+                  <input type="text" id="trainingStartTimeSelect" placeholder="e.g. 3:00 PM" autocomplete="off" />
+                </div>
+                <div class="training-time-field">
+                  <label for="trainingEndTimeSelect">End Time</label>
+                  <input type="text" id="trainingEndTimeSelect" placeholder="e.g. 4:00 PM" autocomplete="off" />
+                </div>
               </div>
-            </div>
-            <div class="form-group">
-              <label for="trainingEndTimeSelect">End Time</label>
-              <div class="time-with-day-wrap">
-                <select id="trainingEndDaySelect" class="day-select" style="display:none;">
-                  <option value="">Day #</option>
-                </select>
-                <input type="text" id="trainingEndTimeSelect" placeholder="e.g. 4:00 PM" autocomplete="off" />
-              </div>
+              <div id="trainingDayTimesList" class="training-day-times" style="display:none;"></div>
+              <!-- Legacy day pickers (no longer shown; kept so older code paths still find them) -->
+              <select id="trainingStartDaySelect" class="day-select" hidden><option value="">Day #</option></select>
+              <select id="trainingEndDaySelect" class="day-select" hidden><option value="">Day #</option></select>
             </div>
             <div class="form-group">
               <label for="trainingCapacityInput">Capacity</label>

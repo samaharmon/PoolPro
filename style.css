@@ -8916,3 +8916,58 @@ body.dark-mode .settings-section-caret,
 .dashboard-market-heading .dashboard-refresh-btn:disabled { cursor: wait; }
 .dashboard-market-heading .dashboard-refresh-btn.is-refreshing { animation: dashboard-refresh-spin 0.9s linear infinite; }
 @keyframes dashboard-refresh-spin { to { transform: rotate(360deg); } }
+
+/* Settings > Employees: "Unverified Account Attempts" fold-out (reads accounts only when opened) */
+.employee-unverified-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 20px;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+.employee-unverified-toggle .settings-section-caret { transition: transform 0.2s ease; }
+.employee-unverified-section.collapsed .employee-unverified-toggle .settings-section-caret { transform: rotate(-90deg); }
+.employee-unverified-section.collapsed .employee-unverified-body { display: none; }
+
+/* Hourly Status Reports: weekly backwash check must not change the row height */
+.dashboard-backwash-check {
+  /* A block keeps the cell's larger font from adding a tall text line; the glyph may overflow its 14px box */
+  display: block;
+  height: 14px;
+  line-height: 14px;
+  overflow: visible;
+  text-align: center;
+}
+
+/* Opening and Closing Reports: identical column widths in every table */
+#jobFormsContent .dashboard-cleanliness-table {
+  --table-min-width: 640px;
+  table-layout: fixed;
+  width: 100% !important;
+  min-width: 640px;
+}
+#jobFormsContent .dashboard-cleanliness-table th,
+#jobFormsContent .dashboard-cleanliness-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+/* Market tables: Facility Name | Form | Respondent | Timestamp */
+#jobFormsContent .dashboard-cleanliness-table:not(.dashboard-detail-table) th:nth-child(1) { width: 28% !important; }
+#jobFormsContent .dashboard-cleanliness-table:not(.dashboard-detail-table) th:nth-child(2) { width: 22% !important; }
+#jobFormsContent .dashboard-cleanliness-table:not(.dashboard-detail-table) th:nth-child(3) { width: 28% !important; }
+#jobFormsContent .dashboard-cleanliness-table:not(.dashboard-detail-table) th:nth-child(4) { width: 22% !important; }
+/* Single-facility table: Form | Facility Name | Respondent | Timestamp */
+#jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(1) { width: 22% !important; }
+#jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(2) { width: 28% !important; }
+#jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(3) { width: 28% !important; }
+#jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(4) { width: 22% !important; }
