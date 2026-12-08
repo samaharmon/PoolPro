@@ -1313,7 +1313,7 @@ function showDashboardTabPanel(which) {
 
 function renderDashboardTabContent(activeTab) {
   if (activeTab === 'chemistry') {
-    renderDashboard(allLogs);
+    renderDashboard(selectDashboardChemLogs());
     return;
   }
 
@@ -6932,14 +6932,47 @@ function renderDashboardPagination(container, { page, totalRows, totalPages: sup
 // more than DASHBOARD_REFRESH_MS old. The active tab auto-refreshes on that same
 // interval while the dashboard is open and the browser tab is visible.
 const DASHBOARD_REFRESH_MS = 5 * 60 * 1000;
+// 'chemDay' becomes 'chemDay:YYYY-MM-DD' for the date picked on the Hourly Status Reports tab,
+// so that tab reads only the chosen day's chemistry logs.
 const DASHBOARD_TAB_SOURCES = {
-  chemistry: ['sanitation', 'chem', 'opStatus'],
+  chemistry: ['sanitation', 'chemDay', 'opStatus'],
   jobforms: ['duty'],
   managerial: ['managerial', 'des', 'inventory'],
   supplies: ['inventory', 'resolvedSupply'],
-  metrics: ['chem', 'managerial'],
+  metrics: ['chemRecent', 'managerial'],
 };
 const dashboardSourceState = {};
+const dashboardChemLogsByDate = new Map();
+let metricsChemLogs = [];
+
+function getDashboardChemDate() {
+  return dashboardDateFilter || getTodayDateValue();
+}
+
+// Read every chemistry log submitted on one calendar day (local time).
+async function loadDashboardChemLogsForDay(dateValue) {
+  const [year, month, day] = String(dateValue).split('-').map(Number);
+  const start = new Date(year, month - 1, day, 0, 0, 0, 0);
+  const end = new Date(year, month - 1, day + 1, 0, 0, 0, 0);
+  if (Number.isNaN(start.getTime())) {
+    dashboardChemLogsByDate.set(dateValue, []);
+    return;
+  }
+  const snap = await getDocs(query(
+    collection(db, 'poolSubmissions'),
+    where('timestamp', '>=', Timestamp.fromDate(start)),
+    where('timestamp', '<', Timestamp.fromDate(end)),
+    orderBy('timestamp', 'desc')
+  ));
+  dashboardChemLogsByDate.set(dateValue, mapDashboardDocs(snap));
+  if (dateValue === getDashboardChemDate()) allLogs = dashboardChemLogsByDate.get(dateValue);
+}
+
+// Point allLogs at the chosen day's logs (already read) and return them.
+function selectDashboardChemLogs() {
+  allLogs = dashboardChemLogsByDate.get(getDashboardChemDate()) || [];
+  return allLogs;
+}
 
 function mapDashboardDocs(snap) {
   return snap ? snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })) : [];
@@ -6959,9 +6992,10 @@ const DASHBOARD_SOURCE_LOADERS = {
     const snap = await getDoc(doc(db, 'settings', 'sanitation'));
     sanitationSelections = snap.exists() ? (snap.data().pools || {}) : {};
   },
-  chem: async () => {
+  // Metrics charts trends over time, so it keeps reading the newest 500 logs.
+  chemRecent: async () => {
     const snap = await getDocs(query(collection(db, 'poolSubmissions'), orderBy('timestamp', 'desc'), limit(500)));
-    allLogs = mapDashboardDocs(snap);
+    metricsChemLogs = mapDashboardDocs(snap);
   },
   opStatus: () => loadOperationalStatusLogs(),
   duty: () => optionalDashboardRead('cleanliness reports', async () => {
@@ -6984,12 +7018,21 @@ const DASHBOARD_SOURCE_LOADERS = {
 };
 
 function getDashboardTabSources(tab) {
-  return DASHBOARD_TAB_SOURCES[tab] || DASHBOARD_TAB_SOURCES.chemistry;
+  const keys = DASHBOARD_TAB_SOURCES[tab] || DASHBOARD_TAB_SOURCES.chemistry;
+  return keys.map((key) => (key === 'chemDay' ? `chemDay:${getDashboardChemDate()}` : key));
+}
+
+function getDashboardSourceLoader(key) {
+  if (key.startsWith('chemDay:')) return () => loadDashboardChemLogsForDay(key.slice('chemDay:'.length));
+  return DASHBOARD_SOURCE_LOADERS[key];
 }
 
 function isDashboardSourceFresh(key) {
   const state = dashboardSourceState[key];
-  return !!state?.loadedAt && (Date.now() - state.loadedAt) < DASHBOARD_REFRESH_MS;
+  if (!state?.loadedAt) return false;
+  // A past day's logs no longer change, so they stay cached (the refresh button still re-reads).
+  if (key.startsWith('chemDay:') && key.slice('chemDay:'.length) < getTodayDateValue()) return true;
+  return (Date.now() - state.loadedAt) < DASHBOARD_REFRESH_MS;
 }
 
 function dashboardTabNeedsLoad(tab) {
@@ -7015,7 +7058,7 @@ function ensureDashboardSources(keys, { force = false } = {}) {
     if (state.promise) return state.promise;
     if (!force && isDashboardSourceFresh(key)) return null;
     state.promise = Promise.resolve()
-      .then(() => DASHBOARD_SOURCE_LOADERS[key]())
+      .then(() => getDashboardSourceLoader(key)())
       .then(() => { state.loadedAt = Date.now(); })
       .finally(() => { state.promise = null; });
     return state.promise;
@@ -7024,6 +7067,7 @@ function ensureDashboardSources(keys, { force = false } = {}) {
 
 async function loadDashboardData({ force = false, quiet = false } = {}) {
   const activeTab = !isSupervisor() ? 'chemistry' : getActiveDashboardTab();
+  const chemDate = getDashboardChemDate();
   const container = document.getElementById(DASHBOARD_PANEL_IDS[activeTab] || 'dashboardContent');
   if (!container) return;
   if (!canAccessPoolChemistryDashboard()) {
@@ -7038,7 +7082,9 @@ async function loadDashboardData({ force = false, quiet = false } = {}) {
     await ensureDashboardSources(getDashboardTabSources(activeTab), { force });
     dashboardDataLoaded = true;
     // Only draw if the user is still on this tab; the other tab draws itself when opened.
-    const stillActive = (!isSupervisor() ? 'chemistry' : getActiveDashboardTab()) === activeTab;
+    // (and, on Hourly Status Reports, still on the same date; a newer load draws the new date).
+    const stillActive = (!isSupervisor() ? 'chemistry' : getActiveDashboardTab()) === activeTab
+      && (activeTab !== 'chemistry' || getDashboardChemDate() === chemDate);
     if (stillActive) renderDashboardTabContent(activeTab);
   } catch (err) {
     console.error('[ChemLog] Error loading dashboard data:', err);
@@ -7311,7 +7357,18 @@ function renderDashboard(logs) {
   if (!container) return;
   container.innerHTML = '';
 
-  renderDashboardFilterBar(container, () => renderDashboard(logs));
+  renderDashboardFilterBar(container, () => {
+    // A new date reads that day's logs only if they haven't been read yet.
+    if (dashboardTabNeedsLoad('chemistry')) {
+      [...container.children].forEach((el) => {
+        if (!el.classList.contains('dashboard-filter-bar')) el.remove();
+      });
+      container.insertAdjacentHTML('beforeend', '<p style="padding:16px;color:#666;">Loading…</p>');
+      loadDashboardData({ quiet: true });
+      return;
+    }
+    renderDashboard(selectDashboardChemLogs());
+  });
 
   const marketMap = getDashboardMarketMap({ docs: true });
   const marketsToShow = getVisibleDashboardMarkets(marketMap);
@@ -7839,8 +7896,8 @@ async function saveOperationalStatusLog() {
     await Promise.all(writes);
     await loadOperationalStatusLogs();
     renderOperationalStatusLog();
-    if (allLogs.length && document.getElementById('supervisorDashboard')?.classList.contains('show')) {
-      renderDashboard(allLogs);
+    if (isDashboardShowing()) {
+      renderDashboard(selectDashboardChemLogs());
     }
     setOperationalMessage('Changes saved.');
   } catch (err) {
@@ -12481,7 +12538,11 @@ async function refreshAfterDataStorageDelete(categoryKey) {
   if (affected.has('employees') || affected.has('all')) await loadEmployees();
   if (affected.has('resources') || affected.has('all')) await loadResourcesDocuments();
   if (affected.has('operationalStatus') || affected.has('all')) operationalStatusLogs = [];
-  if (affected.has('poolChemistry') || affected.has('all')) allLogs = [];
+  if (affected.has('poolChemistry') || affected.has('all')) {
+    allLogs = [];
+    metricsChemLogs = [];
+    dashboardChemLogsByDate.clear();
+  }
   if (affected.has('cleanlinessReports') || affected.has('all')) allDutyReports = [];
   if (affected.has('inspectionReports') || affected.has('all')) {
     allManagerialReports = [];
@@ -14112,7 +14173,7 @@ function metricsRecordMatchesFilters(record) {
 
 function buildChemMetricSamples(metricType) {
   const samples = [];
-  allLogs.forEach((log) => {
+  metricsChemLogs.forEach((log) => {
     const facilityName = String(log.poolLocation || '').trim();
     if (!facilityName) return;
     const poolDoc = getDashboardPoolDocByName(facilityName);
