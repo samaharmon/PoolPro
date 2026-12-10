@@ -849,13 +849,8 @@ window.openSettings = function () {
   ensureSettingsModalScrollBody();
   ensureAccountManagementSection();
   ensureDataStorageSettingsSection();
-  ensureResourcesSettingsSection();
   ensureAlertsRemindersSettingsSection();
-  setupResourcesSettingsUI();
-  refreshResourceControls();
-  renderResourcesSettingsTable();
   loadAlertsRemindersSettings().catch((err) => console.error('[PoolPro] Error refreshing alerts and reminders for settings:', err));
-  loadResourcesDocuments().catch((err) => console.error('[PoolPro] Error refreshing resources for settings:', err));
   setupSettingsAccordions();
   setupDataExport();
   setupClearData();
@@ -2233,7 +2228,49 @@ window.sendSupervisorNotification = function () {
 // POOLS — populate all pool <select> dropdowns
 // ============================================================
 
-let poolsCache = [];
+let poolsCache = [];      // facilities in the markets chosen under Settings > Market (what lists show)
+let poolsCacheAll = [];   // every facility, for lookups by id or name
+
+// Settings > Market controls which markets' facilities appear in lists across the site.
+// A facility with no market is always shown. No saved choice (or none ticked) shows everything.
+function getPoolMarketList(pool) {
+  const markets = Array.isArray(pool?.markets) ? pool.markets : (pool?.market ? [pool.market] : []);
+  return markets.map((market) => String(market || '').trim()).filter(Boolean);
+}
+
+function isPoolInSelectedMarkets(pool) {
+  const selected = getSelectedDashboardMarkets();
+  if (!selected) return true;
+  const markets = getPoolMarketList(pool);
+  return !markets.length || markets.some((market) => selected.includes(market));
+}
+
+function filterPoolsBySelectedMarkets(pools) {
+  return (pools || []).filter(isPoolInSelectedMarkets);
+}
+
+// Re-applies Settings > Market to every facility list on the page (no new reads).
+function applyMarketVisibilityChange() {
+  if (poolsCacheAll.length) populatePoolSelects(poolsCacheAll);
+  renderResourcesPageTable();
+  window.dispatchEvent(new CustomEvent('poolpro:markets-changed'));
+}
+
+// Keeps a saved value selectable when its facility is in a hidden market, so editing a record never drops it.
+function setSelectValueKeepingSaved(select, value) {
+  if (!select) return;
+  const saved = (value || '').toString();
+  if (saved && !Array.from(select.options).some((option) => option.value === saved)) {
+    const option = document.createElement('option');
+    option.value = saved;
+    option.textContent = saved;
+    option.dataset.savedValue = 'true';
+    select.appendChild(option);
+  }
+  select.value = saved;
+}
+
+window.poolproFilterPoolsByMarket = filterPoolsBySelectedMarkets;
 
 // Build market→pools map, sorted alphabetically within each market
 function groupPoolsByMarket(pools) {
@@ -2278,8 +2315,11 @@ function wireFacilityPersist(select) {
 }
 
 function populatePoolSelects(pools) {
-  poolsCache = pools || [];
-  window._poolsForDuties = pools || []; // expose for duties.js
+  poolsCacheAll = pools || [];
+  pools = filterPoolsBySelectedMarkets(poolsCacheAll);
+  poolsCache = pools;
+  window._allPools = poolsCacheAll;
+  window._poolsForDuties = pools; // expose for duties.js (market-filtered)
   window.dispatchEvent(new CustomEvent('poolpro:pools-ready', {
     detail: { pools: poolsCache },
   }));
@@ -2497,7 +2537,6 @@ function populatePoolSelects(pools) {
   populateEmployeePoolFilter(employeeMarketFilter);
   refreshResourceControls();
   renderResourcesPageTable();
-  renderResourcesSettingsTable();
 
   const dashboard = document.getElementById('supervisorDashboard');
   if (dashboard?.classList.contains('show') && canAccessPoolChemistryDashboard()) {
@@ -2930,6 +2969,7 @@ async function loadRolesPermissions() {
   renderEmployeesTable();
   renderUnverifiedAccountsTable();
   renderRolesPermissionsSettings();
+  ensureResourcesPageEditor();
   return rolesPermissionsData;
 }
 
@@ -3355,7 +3395,7 @@ function ensureStandardSettingsSections() {
   wrapper.innerHTML = `
     <div class="settings-section">
       <h3>Market</h3>
-      <p class="section-subtitle">Select which markets' pools are visible on the supervisor dashboard.</p>
+      <p class="section-subtitle">Select which markets' facilities are visible to you across this site.</p>
       <div id="marketSection" class="sanitation-section overlay-disabled">
         <div class="market-options">
           <label class="market-option"><input type="checkbox" class="market-filter-checkbox" name="marketFilter" value="Columbia"> Columbia</label>
@@ -3949,7 +3989,7 @@ function getAlertReminderEmployeeLabel(employeeKey) {
 
 function getAlertReminderFacilityLabel(facilityKey) {
   const normalizedKey = normalizeAlertFacilityKey(facilityKey);
-  const pool = poolsCache.find((poolDoc) => normalizeAlertFacilityKey(getPoolName(poolDoc)) === normalizedKey);
+  const pool = poolsCacheAll.find((poolDoc) => normalizeAlertFacilityKey(getPoolName(poolDoc)) === normalizedKey);
   return getPoolName(pool) || facilityKey;
 }
 
@@ -4751,7 +4791,7 @@ function getAlertSubmissionDate(record = {}, config = {}) {
 
 async function getAlertReminderFacilityPoolDoc(facilityKey) {
   if (!facilityKey) return null;
-  const cached = poolsCache.find((poolDoc) => normalizeAlertFacilityKey(getPoolName(poolDoc)) === facilityKey);
+  const cached = poolsCacheAll.find((poolDoc) => normalizeAlertFacilityKey(getPoolName(poolDoc)) === facilityKey);
   if (cached) return cached;
 
   try {
@@ -4760,7 +4800,10 @@ async function getAlertReminderFacilityPoolDoc(facilityKey) {
       id: docSnap.id,
       ...docSnap.data(),
     }));
-    if (pools.length) poolsCache = pools;
+    if (pools.length) {
+      poolsCacheAll = pools;
+      poolsCache = filterPoolsBySelectedMarkets(pools);
+    }
     return pools.find((poolDoc) => normalizeAlertFacilityKey(getPoolName(poolDoc)) === facilityKey) || null;
   } catch (err) {
     console.warn('[PoolPro] Unable to load facility rules for alert reminder completion checks:', err);
@@ -5605,14 +5648,14 @@ function setupChemForm() {
   const locationSelect = document.getElementById('poolLocation');
   if (locationSelect) {
     locationSelect.addEventListener('change', async () => {
-      const pool = poolsCache.find(p => p.id === locationSelect.value);
+      const pool = poolsCacheAll.find(p => p.id === locationSelect.value);
       const latestPool = pool ? await getFreshPoolDoc(pool.id, pool) : null;
       updateVisiblePoolSections(latestPool ? (latestPool.numPools || 2) : 2);
       updatePoolSectionTitles(latestPool);
       await updateChemAutoControllerSections(latestPool || null);
       await updateChemLogPhotoSections(latestPool || null);
     });
-    const initialPool = poolsCache.find(p => p.id === locationSelect.value);
+    const initialPool = poolsCacheAll.find(p => p.id === locationSelect.value);
     updateVisiblePoolSections(initialPool ? (initialPool.numPools || 2) : 2);
     updatePoolSectionTitles(initialPool || null);
     updateChemAutoControllerSections(initialPool || null).catch((err) => {
@@ -5635,7 +5678,7 @@ function setupChemForm() {
       return;
     }
 
-    const pool = poolsCache.find(p => p.id === poolId);
+    const pool = poolsCacheAll.find(p => p.id === poolId);
     let poolName = pool?.name || poolId;
     const submissionRef = doc(collection(db, 'poolSubmissions'));
 
@@ -5994,9 +6037,11 @@ async function getFreshPoolDoc(poolId, fallbackPool) {
     const snap = await getDoc(doc(db, 'pools', poolId));
     if (!snap.exists()) return fallbackPool || null;
     const freshPool = { id: snap.id, ...snap.data() };
-    const idx = poolsCache.findIndex((pool) => pool.id === freshPool.id);
-    if (idx >= 0) poolsCache[idx] = freshPool;
-    else poolsCache.push(freshPool);
+    [poolsCacheAll, poolsCache].forEach((list) => {
+      const idx = list.findIndex((pool) => pool.id === freshPool.id);
+      if (idx >= 0) list[idx] = freshPool;
+      else if (list === poolsCacheAll || isPoolInSelectedMarkets(freshPool)) list.push(freshPool);
+    });
     return freshPool;
   } catch (err) {
     console.warn('[ChemLog] Unable to fetch latest pool rules; using cached pool rules.', err);
@@ -6175,7 +6220,7 @@ function stripHtml(html) {
 
 // Look up concern level for a pH value at a given pool facility + pool index (0-based)
 function getPhConcernLevel(poolName, poolIdx, phValue) {
-  const poolDoc = poolsCache.find(p => (p.name || p.id) === poolName);
+  const poolDoc = poolsCacheAll.find(p => (p.name || p.id) === poolName);
   if (!poolDoc) return 'none';
   const method = getSanitationMethodForPool(poolDoc, poolIdx);
   const poolRules = normalizePoolRules(poolDoc);
@@ -6184,7 +6229,7 @@ function getPhConcernLevel(poolName, poolIdx, phValue) {
 
 // Look up concern level for a Cl value at a given pool facility + pool index (0-based)
 function getClConcernLevel(poolName, poolIdx, clValue) {
-  const poolDoc = poolsCache.find(p => (p.name || p.id) === poolName);
+  const poolDoc = poolsCacheAll.find(p => (p.name || p.id) === poolName);
   if (!poolDoc) return 'none';
   const method = getSanitationMethodForPool(poolDoc, poolIdx);
   const poolRules = normalizePoolRules(poolDoc);
@@ -7152,7 +7197,7 @@ function decorateDashboardMarketHeadings(root) {
       btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'dashboard-refresh-btn';
-      btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 2.34-5.66" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M4 4v5h5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       btn.addEventListener('click', async (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -7397,7 +7442,7 @@ function renderDashboard(logs) {
   }
 
   if (dashboardPoolFilter !== 'all') {
-    const selectedPool = poolsCache.find((pool) => getPoolName(pool) === dashboardPoolFilter);
+    const selectedPool = poolsCacheAll.find((pool) => getPoolName(pool) === dashboardPoolFilter);
     if (selectedPool) {
       renderChemistryPoolDetail(container, logs, selectedPool);
       wrapResponsiveTables(container);
@@ -7691,7 +7736,7 @@ function openOperationalClosureModal(poolLabel, closureReason) {
 function getOperationalSelectedFacility() {
   const select = document.getElementById('operationalPoolLocation');
   const poolId = select?.value || '';
-  return poolsCache.find((pool) => pool.id === poolId) || null;
+  return poolsCacheAll.find((pool) => pool.id === poolId) || null;
 }
 
 function canEditWeeklyBackwashCompletion() {
@@ -8181,7 +8226,7 @@ function populateEmployeeForm(employee) {
   if (firstNameField) firstNameField.value = normalized.firstName || '';
   if (lastNameField) lastNameField.value = normalized.lastName || '';
   if (phoneField) phoneField.value = formatPhoneDisplay(normalized.phone || '');
-  if (homePoolField) homePoolField.value = normalized.homePool || '';
+  if (homePoolField) setSelectValueKeepingSaved(homePoolField, normalized.homePool || '');
 }
 
 function clearEmployeeForm() {
@@ -10277,8 +10322,6 @@ let pendingResourceFile = null;
 let resourceSourceType = 'file';
 let resourcePageMarketFilter = 'all';
 let resourcePagePoolFilter = 'all';
-let resourceSettingsMarketFilter = 'all';
-let resourceSettingsPoolFilter = 'all';
 let resourcesDocumentsLoading = true;
 let resourcesDocumentsLoadError = '';
 let resourcesDocumentsLoadPromise = null;
@@ -10317,89 +10360,105 @@ function getResourceStorage() {
   return getStorage(getApp());
 }
 
-function ensureResourcesSettingsSection() {
-  if (document.getElementById('resourceSettings')) return;
-  const employeeSettings = document.getElementById('employeeSettings');
-  if (!employeeSettings) return;
+// Supervisor-only check for the Resources editor. Requires a fresh supervisor session, a signed-in
+// Firebase account, and supervisor membership in settings/rolesPermissions (or the site developer).
+// Firestore rules enforce the same check on the server, so this only decides what the page shows.
+function canManageResources() {
+  if (!isSupervisor() || !rolesPermissionsLoaded) return false;
+  const email = normalizeIdentityKey(auth.currentUser?.email);
+  if (!email || !auth.currentUser?.emailVerified) return false;
+  return email === SITE_DEVELOPER_EMAIL || hasRoleMembershipForKeys([email], 'supervisor');
+}
 
-  const section = document.createElement('section');
-  section.className = 'settings-section settings-group';
-  section.id = 'resourceSettings';
-  section.innerHTML = `
-    <h3>Resources</h3>
-    <div class="resource-section-header">
-      <button type="button" id="resourceDeleteAllBtn" class="submit-btn danger-button resource-delete-all-btn">Delete All Resources</button>
-    </div>
-    <p class="section-subtitle">Upload and manage the documents, videos, and website links available on the Resources page.</p>
-    <div class="settings-row resource-type-row" style="margin-top: 20px;">
-      <label for="resourceSourceTypeSelect" class="settings-field-label">Resource Type</label>
-      <select id="resourceSourceTypeSelect" class="training-filter-select" aria-label="Resource type">
-        <option value="file">File Upload</option>
-        <option value="esign-pdf">E-Sign PDF</option>
-        <option value="link">Website Link</option>
-      </select>
-    </div>
-    <div class="settings-row resource-file-row" style="margin-top: 20px;">
-      <label for="resourceFileInput" class="settings-field-label" id="resourceFileLabel">Resource File</label>
-      <input type="file" id="resourceFileInput" aria-label="Resource file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.ppt,.pptx,.jpg,.jpeg,.png,.mp4,.mov,.webm,.avi,.mkv,.m4v" />
-      <input type="url" id="resourceLinkInput" class="resource-link-input hidden" aria-label="Resource link" placeholder="https://example.com/resource" />
-    </div>
-    <div class="settings-row resource-add-row">
-      <div class="settings-field">
-        <label for="resourceDocumentNameInput">Document Name</label>
-        <input type="text" id="resourceDocumentNameInput" />
+function isResourceEditorActive() {
+  return !!document.getElementById('resourceSettings') && canManageResources();
+}
+
+// Builds (or removes) the "Edit Resources" section on the Resources page, directly above the Documents table.
+function ensureResourcesPageEditor() {
+  const pageTableBody = document.getElementById('resourcesTableBody');
+  if (!pageTableBody) return;
+  const documentsSection = pageTableBody.closest('.section');
+  const documentsWrap = documentsSection?.closest('.form-container');
+  const existing = document.getElementById('resourceSettings');
+
+  if (!canManageResources()) {
+    existing?.closest('.resource-editor-wrap')?.remove();
+    existing?.remove();
+    const tableSection = document.getElementById('resourceTableSection');
+    if (tableSection) {
+      tableSection.classList.remove('resource-page-table-section', 'overlay-disabled', 'resource-table-section');
+      tableSection.removeAttribute('id');
+    }
+    resourceTableEditable = false;
+    resourceEditingId = '';
+    renderResourcesPageTable();
+    return;
+  }
+  if (existing || !documentsWrap) return;
+
+  // The table itself carries the edit-mode state (no extra wrapper, so its scroll container is unchanged).
+  const table = pageTableBody.closest('table');
+  if (table) {
+    table.id = 'resourceTableSection';
+    table.classList.add('resource-page-table-section', 'overlay-disabled', 'resource-table-section');
+  }
+
+  const wrap = document.createElement('div');
+  wrap.className = 'form-container resource-table-page-wrap resource-editor-wrap';
+  wrap.innerHTML = `
+    <div class="section" id="resourceSettings">
+      <div class="resource-editor-header">
+        <h2>Edit Resources</h2>
+        <button type="button" id="resourceDeleteAllBtn" class="submit-btn danger-button resource-delete-all-btn">Delete All Resources</button>
       </div>
-      <div class="settings-field">
-        <label for="resourceDescriptionInput">Description</label>
-        <input type="text" id="resourceDescriptionInput" />
-      </div>
-      <div class="settings-field">
-        <label for="resourcePoolInput">Facility</label>
-        <select id="resourcePoolInput">
-          <option value="">Select facility</option>
+      <p class="section-subtitle">Upload and manage the documents, videos, and website links available on the Resources page. Turn on Edit, then select a row in the table below to change or remove it.</p>
+      <div class="settings-row resource-type-row" style="margin-top: 20px;">
+        <label for="resourceSourceTypeSelect" class="settings-field-label">Resource Type</label>
+        <select id="resourceSourceTypeSelect" class="training-filter-select" aria-label="Resource type">
+          <option value="file">File Upload</option>
+          <option value="esign-pdf">E-Sign PDF</option>
+          <option value="link">Website Link</option>
         </select>
       </div>
-    </div>
-    <div class="employee-add-btn-row">
-      <button type="button" class="submit-btn button-shadow employee-action-btn" id="resourceAddBtn">Add</button>
-      <button type="button" class="submit-btn button-shadow employee-action-btn resource-signees-btn hidden" id="resourceSigneesBtn">List of Signees</button>
-      <button type="button" class="submit-btn button-shadow employee-action-btn hidden" id="resourceDeleteBtn">Delete</button>
-    </div>
-    <div class="training-filter-bar employee-filter-bar" id="resourceFilterBar" style="margin: 20px 0 4px;">
-      <span class="filter-by-label">Filter By:</span>
-      <select id="resourceMarketFilter" class="training-filter-select" aria-label="Filter resources by market">
-        <option value="all">All Markets</option>
-      </select>
-      <select id="resourcePoolFilter" class="training-filter-select" aria-label="Filter resources by facility">
-        <option value="all">All</option>
-      </select>
-    </div>
-    <div id="resourceTableSection" class="sanitation-section overlay-disabled resource-table-section">
-      <div class="table-scroll-shell resource-table-scroll-shell">
-        <div class="table-scroll-wrap resource-table-scroll-wrap">
-          <table class="employee-table resource-table resource-table-admin">
-            <thead>
-              <tr>
-                <th>Document Name</th>
-                <th>Upload Date</th>
-                <th>Description</th>
-                <th>Market</th>
-                <th>Facility</th>
-              </tr>
-            </thead>
-            <tbody id="resourceTableBody"></tbody>
-          </table>
+      <div class="settings-row resource-file-row" style="margin-top: 20px;">
+        <label for="resourceFileInput" class="settings-field-label" id="resourceFileLabel">Resource File</label>
+        <input type="file" id="resourceFileInput" aria-label="Resource file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.ppt,.pptx,.jpg,.jpeg,.png,.mp4,.mov,.webm,.avi,.mkv,.m4v" />
+        <input type="url" id="resourceLinkInput" class="resource-link-input hidden" aria-label="Resource link" placeholder="https://example.com/resource" />
+      </div>
+      <div class="settings-row resource-add-row">
+        <div class="settings-field">
+          <label for="resourceDocumentNameInput">Document Name</label>
+          <input type="text" id="resourceDocumentNameInput" />
+        </div>
+        <div class="settings-field">
+          <label for="resourceDescriptionInput">Description</label>
+          <input type="text" id="resourceDescriptionInput" />
+        </div>
+        <div class="settings-field">
+          <label for="resourcePoolInput">Facility</label>
+          <select id="resourcePoolInput">
+            <option value="">Select facility</option>
+          </select>
         </div>
       </div>
+      <div class="employee-add-btn-row">
+        <button type="button" class="submit-btn button-shadow employee-action-btn" id="resourceAddBtn">Add</button>
+        <button type="button" class="submit-btn button-shadow employee-action-btn resource-signees-btn hidden" id="resourceSigneesBtn">List of Signees</button>
+        <button type="button" class="submit-btn button-shadow employee-action-btn hidden" id="resourceDeleteBtn">Delete</button>
+      </div>
+      <div class="resource-editor-toggle-slot" id="resourceEditorToggleSlot"></div>
     </div>
   `;
-  employeeSettings.insertAdjacentElement('afterend', section);
-  wrapResponsiveTables(section);
+  documentsWrap.parentElement.insertBefore(wrap, documentsWrap);
+  setupResourcesSettingsUI();
+  refreshResourceControls();
+  renderResourcesPageTable();
 }
 
 function ensureResourceSettingsUi() {
-  const tableSection = document.getElementById('resourceTableSection');
-  if (!tableSection) return;
+  const slot = document.getElementById('resourceEditorToggleSlot');
+  if (!slot || !canManageResources()) return;
 
   if (!document.getElementById('resourceControls')) {
     const controlsRow = document.createElement('div');
@@ -10411,24 +10470,7 @@ function ensureResourceSettingsUi() {
         <button type="button" class="editAndSave active" id="resourceSaveBtn" disabled>Save</button>
       </div>
     `;
-    tableSection.parentElement?.insertBefore(controlsRow, tableSection);
-  }
-
-  const table = tableSection.querySelector('.resource-table');
-  if (table && !table.closest('.table-scroll-wrap')) {
-    const shell = document.createElement('div');
-    shell.className = 'table-scroll-shell resource-table-scroll-shell';
-    const wrap = document.createElement('div');
-    wrap.className = 'table-scroll-wrap resource-table-scroll-wrap';
-    wrap.style.setProperty('--table-min-width', '980px');
-    tableSection.insertBefore(shell, table);
-    shell.appendChild(wrap);
-    wrap.appendChild(table);
-  }
-
-  const headerRow = tableSection.querySelector('.resource-table thead tr');
-  while (headerRow && headerRow.children.length > 5) {
-    headerRow.lastElementChild?.remove();
+    slot.appendChild(controlsRow);
   }
 }
 
@@ -10451,7 +10493,7 @@ function populateResourceForm(item) {
   if (nameInput) nameInput.value = normalized.documentName || '';
   if (descriptionInput) descriptionInput.value = normalized.description || '';
   populateResourcePoolOptions(poolInput, 'all', false);
-  if (poolInput) poolInput.value = normalized.pool || '';
+  setSelectValueKeepingSaved(poolInput, normalized.pool || '');
 }
 
 function syncResourceActionButtons() {
@@ -10469,17 +10511,17 @@ function syncResourceActionButtons() {
 }
 
 function selectResourceRow(resourceId) {
-  if (!resourceTableEditable || !resourceId) return;
+  if (!resourceTableEditable || !resourceId || !canManageResources()) return;
   const resource = resourcesData.find((item) => item.id === resourceId);
   if (!resource) return;
   populateResourceForm(resource);
   syncResourceActionButtons();
-  renderResourcesSettingsTable();
+  renderResourcesPageTable();
 }
 
 function setResourceTableEditable(editable) {
   ensureResourceSettingsUi();
-  resourceTableEditable = !!editable;
+  resourceTableEditable = !!editable && canManageResources();
   const editBtn = document.getElementById('resourceEditBtn');
   const saveBtn = document.getElementById('resourceSaveBtn');
   const controls = document.getElementById('resourceControls');
@@ -10502,7 +10544,7 @@ function setResourceTableEditable(editable) {
   }
 
   syncResourceActionButtons();
-  renderResourcesSettingsTable();
+  renderResourcesPageTable();
 }
 
 function setupResourceOverlay() {
@@ -10526,7 +10568,7 @@ function setupResourceOverlay() {
 
 function getPoolMarket(poolName) {
   if (isResourceAllFacilities(poolName)) return RESOURCE_ALL_FACILITIES_VALUE;
-  const match = poolsCache.find((pool) => getPoolName(pool) === poolName);
+  const match = poolsCacheAll.find((pool) => getPoolName(pool) === poolName);
   if (!match) return '';
   const markets = Array.isArray(match.markets) ? match.markets : (match.market ? [match.market] : []);
   return markets[0] || '';
@@ -10617,7 +10659,13 @@ function formatResourceDate(uploadDate, uploadedAt) {
 }
 
 function getFilteredResources({ market = 'all', pool = 'all' } = {}) {
+  const selectedMarkets = getSelectedDashboardMarkets();
   return resourcesData
+    .filter((item) => {
+      if (!selectedMarkets || isResourceAllFacilities(item.pool)) return true;
+      const itemMarket = getResourceMarket(item);
+      return !itemMarket || selectedMarkets.includes(itemMarket);
+    })
     .filter((item) => (market === RESOURCE_FILTER_ALL_VALUE ? true : getResourceMarket(item) === market || isResourceAllFacilities(item.pool)))
     .filter((item) => (pool === RESOURCE_FILTER_ALL_VALUE ? true : item.pool === pool || isResourceAllFacilities(item.pool)))
     .sort(sortResourcesDescending);
@@ -10627,7 +10675,7 @@ function populateResourcePoolOptions(selectEl, market = 'all', includeAll = fals
   if (!selectEl) return;
   const current = selectEl.value;
   const defaultValue = includeAll ? RESOURCE_FILTER_ALL_VALUE : '';
-  const defaultLabel = includeAll ? 'All' : 'Select facility';
+  const defaultLabel = includeAll ? 'All Facilities' : 'Select facility';
   selectEl.innerHTML = `<option value="${defaultValue}">${defaultLabel}</option>`;
 
   if (!includeAll) {
@@ -10690,11 +10738,9 @@ function populateResourceMarketOptions(selectEl, includeAll = false) {
 }
 
 function refreshResourceControls() {
-  populateResourceMarketOptions(document.getElementById('resourceMarketFilter'), true);
   populateResourceMarketOptions(document.getElementById('resourcesMarketFilter'), true);
 
   populateResourcePoolOptions(document.getElementById('resourcePoolInput'), 'all', false);
-  populateResourcePoolOptions(document.getElementById('resourcePoolFilter'), document.getElementById('resourceMarketFilter')?.value || 'all', true);
   populateResourcePoolOptions(document.getElementById('resourcesPoolFilter'), document.getElementById('resourcesMarketFilter')?.value || 'all', true);
 }
 
@@ -10812,56 +10858,24 @@ function renderResourcesPageTable() {
     return;
   }
 
+  const editorActive = isResourceEditorActive();
   rows.forEach((item) => {
     const tr = document.createElement('tr');
     tr.innerHTML = buildResourceRowCells(item, false);
-    tbody.appendChild(tr);
-  });
-}
-
-function renderResourcesSettingsTable() {
-  const tbody = document.getElementById('resourceTableBody');
-  if (!tbody) return;
-  tbody.innerHTML = '';
-
-  if (resourcesDocumentsLoading && !resourcesData.length) {
-    tbody.innerHTML = getResourceLoadingRowHtml(5);
-    const wrapper = tbody.closest('.table-scroll-wrap');
-    if (wrapper) requestAnimationFrame(() => updateTableScrollShadow(wrapper));
-    syncResourceActionButtons();
-    return;
-  }
-
-  const rows = getFilteredResources({
-    market: resourceSettingsMarketFilter,
-    pool: resourceSettingsPoolFilter,
-  });
-
-  if (!rows.length) {
-    tbody.innerHTML = resourcesDocumentsLoadError
-      ? `<tr><td colspan="5" style="text-align:center;font-style:italic;">${escapeHtml(resourcesDocumentsLoadError)}</td></tr>`
-      : '<tr><td colspan="5" style="text-align:center;font-style:italic;">No resources found.</td></tr>';
-    const wrapper = tbody.closest('.table-scroll-wrap');
-    if (wrapper) requestAnimationFrame(() => updateTableScrollShadow(wrapper));
-    syncResourceActionButtons();
-    return;
-  }
-
-  rows.forEach((item) => {
-    const tr = document.createElement('tr');
-    tr.dataset.resourceId = item.id;
-    if (resourceTableEditable) tr.classList.add('resource-row-clickable');
-    if (resourceTableEditable && item.id === resourceEditingId) {
-      tr.classList.add('resource-row-selected');
+    if (editorActive) {
+      tr.dataset.resourceId = item.id;
+      if (resourceTableEditable) tr.classList.add('resource-row-clickable');
+      if (resourceTableEditable && item.id === resourceEditingId) tr.classList.add('resource-row-selected');
+      tr.addEventListener('click', (event) => {
+        if (!resourceTableEditable) return;
+        event.preventDefault();
+        event.stopPropagation();
+        selectResourceRow(item.id);
+      }, true);
     }
-    tr.innerHTML = buildResourceRowCells(item, true);
-    tr.addEventListener('click', () => selectResourceRow(item.id));
     tbody.appendChild(tr);
   });
-
-  const wrapper = tbody.closest('.table-scroll-wrap');
-  if (wrapper) requestAnimationFrame(() => updateTableScrollShadow(wrapper));
-  syncResourceActionButtons();
+  if (editorActive) syncResourceActionButtons();
 }
 
 function getResourceLoadingRowHtml(colspan) {
@@ -11250,7 +11264,7 @@ function renderResourceSigneesRoster(modal, resource, signatures) {
 }
 
 async function openResourceSigneesModal(resource) {
-  if (!isSupervisor() || !resource?.id || !isResourceESignPdf(resource)) return;
+  if (!canManageResources() || !resource?.id || !isResourceESignPdf(resource)) return;
   const modal = getResourceSigneesModal();
   const title = modal.querySelector('#resourceSigneesTitle');
   const subtitle = modal.querySelector('#resourceSigneesSubtitle');
@@ -11766,6 +11780,7 @@ async function uploadResourceFile(file, resourceId) {
 }
 
 async function deleteResourceRecord(item) {
+  if (!canManageResources() || !item?.id) return;
   try {
     await deleteResourceBackingFile(item);
     await deleteDoc(doc(db, 'resourcesDocuments', item.id));
@@ -11853,7 +11868,6 @@ async function loadResourcesDocuments({ force = false } = {}) {
     }
 
     renderResourcesPageTable();
-    renderResourcesSettingsTable();
     try {
       const snap = await withResourceLoadTimeout(getDocs(collection(db, 'resourcesDocuments')));
       resourcesData = snap.docs.map((docSnap) => normalizeResourceRecord(docSnap.data(), docSnap.id));
@@ -11869,7 +11883,6 @@ async function loadResourcesDocuments({ force = false } = {}) {
     } finally {
       resourcesDocumentsLoading = false;
       renderResourcesPageTable();
-      renderResourcesSettingsTable();
       resourcesDocumentsLoadPromise = null;
     }
   })();
@@ -11910,11 +11923,10 @@ function setupResourcesSettingsUI() {
   const addBtn = document.getElementById('resourceAddBtn');
   const signeesBtn = document.getElementById('resourceSigneesBtn');
   const deleteBtn = document.getElementById('resourceDeleteBtn');
-  const marketFilter = document.getElementById('resourceMarketFilter');
-  const poolFilter = document.getElementById('resourcePoolFilter');
   const deleteAllBtn = document.getElementById('resourceDeleteAllBtn');
 
-  if (!sourceSelect || !fileInput || !linkInput || !poolInput || !addBtn || !signeesBtn || !deleteBtn || !marketFilter || !poolFilter || !deleteAllBtn) return;
+  if (!sourceSelect || !fileInput || !linkInput || !poolInput || !addBtn || !signeesBtn || !deleteBtn || !deleteAllBtn) return;
+  if (!canManageResources()) return;
   if (addBtn.dataset.bound === 'true') return;
   addBtn.dataset.bound = 'true';
 
@@ -11927,30 +11939,19 @@ function setupResourcesSettingsUI() {
     pendingResourceFile = fileInput.files?.[0] || null;
   });
 
-  marketFilter.value = 'all';
-  poolFilter.value = 'all';
-
-  marketFilter.addEventListener('change', () => {
-    resourceSettingsMarketFilter = marketFilter.value || 'all';
-    resourceSettingsPoolFilter = 'all';
-    populateResourcePoolOptions(poolFilter, resourceSettingsMarketFilter, true);
-    poolFilter.value = 'all';
-    renderResourcesSettingsTable();
-  });
-
-  poolFilter.addEventListener('change', () => {
-    resourceSettingsPoolFilter = poolFilter.value || 'all';
-    renderResourcesSettingsTable();
-  });
-
   setupResourceOverlay();
 
   signeesBtn.addEventListener('click', () => {
+    if (!canManageResources()) return;
     const resource = resourcesData.find((item) => item.id === resourceEditingId);
     if (resource) openResourceSigneesModal(resource);
   });
 
   addBtn.addEventListener('click', async () => {
+    if (!canManageResources()) {
+      alert('Only supervisors can add or change resources.');
+      return;
+    }
     const documentName = document.getElementById('resourceDocumentNameInput')?.value.trim() || '';
     const description = document.getElementById('resourceDescriptionInput')?.value.trim() || '';
     const pool = poolInput.value || '';
@@ -12104,7 +12105,7 @@ function setupResourcesSettingsUI() {
   });
 
   deleteBtn.addEventListener('click', async () => {
-    if (!resourceEditingId) return;
+    if (!canManageResources() || !resourceEditingId) return;
     const selected = resourcesData.find((item) => item.id === resourceEditingId);
     if (!selected) return;
     if (!(await showPoolProConfirmation({ title: 'Remove Document', message: `Remove "${selected.documentName || selected.fileName || 'this document'}"?`, confirmText: 'Remove' }))) return;
@@ -12113,6 +12114,7 @@ function setupResourcesSettingsUI() {
   });
 
   deleteAllBtn.addEventListener('click', async () => {
+    if (!canManageResources()) return;
     if (!resourcesData.length) {
       alert('There are no files to delete.');
       return;
@@ -12198,7 +12200,7 @@ async function loadSanitationMethods() {
   const container = document.getElementById('sanitationTablesContainer');
   if (!container) return;
 
-  if (!poolsCache.length) {
+  if (!poolsCacheAll.length) {
     setTimeout(loadSanitationMethods, 300);
     return;
   }
@@ -12407,6 +12409,7 @@ function setupMarketEditSave() {
   saveBtn.addEventListener('click', () => {
     const selected = Array.from(section.querySelectorAll('.market-filter-checkbox:checked')).map(c => c.value);
     localStorage.setItem('chemlogMarkets', JSON.stringify(selected));
+    applyMarketVisibilityChange();
     section.classList.add('overlay-disabled');
     saveBtn.classList.add('active');
     editBtn.classList.remove('active');
@@ -12797,6 +12800,7 @@ function setupMarketFilters() {
     cb.addEventListener('change', () => {
       const selected = Array.from(checkboxes).filter(c => c.checked).map(c => c.value);
       localStorage.setItem('chemlogMarkets', JSON.stringify(selected));
+      applyMarketVisibilityChange();
     });
   });
 }
@@ -13045,7 +13049,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.setupDropdownVisibility();
   ensureStandardSettingsSections();
   ensureDataStorageSettingsSection();
-  ensureResourcesSettingsSection();
   ensureAlertsRemindersSettingsSection();
   ensureSettingsModalScrollBody();
   resetOrphanedSharedModalOverlay();
@@ -13064,6 +13067,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Firebase Auth state listener — keeps localStorage flags in sync and updates nav
   onAuthStateChanged(auth, async (user) => {
     if (accountDeletionInProgress) return;
+    ensureResourcesPageEditor();
     const role = hasFreshSupervisorToken()
       ? 'supervisor'
       : (sessionStorage.getItem('chemlogRole') || localStorage.getItem('chemlogRole'));
@@ -13121,9 +13125,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Market filter checkboxes in settings
   setupMarketFilters();
   setupResourcesPageFilters();
-  setupResourcesSettingsUI();
+  ensureResourcesPageEditor();
   renderResourcesPageTable();
-  renderResourcesSettingsTable();
   loadResourcesDocuments().catch((err) => {
     console.error('[PoolPro] Error loading resources during startup:', err);
   });
@@ -13191,7 +13194,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 // ============================================================
 
 function getDashboardPoolDocByName(poolName) {
-  return poolsCache.find((pool) => getPoolName(pool) === poolName) || null;
+  return poolsCacheAll.find((pool) => getPoolName(pool) === poolName) || null;
 }
 
 function getPrimaryMarketName(poolDoc) {
@@ -13791,6 +13794,11 @@ function getLatestInventoryRows() {
 function renderSupplyNeedActions(container) {
   const row = document.createElement('div');
   row.className = 'supply-dashboard-actions';
+  // Edit | Save sliding toggle, the same control used in the Site Editor
+  const toggleWrap = document.createElement('div');
+  toggleWrap.className = 'toggle-btn supply-edit-toggle';
+  const controls = document.createElement('div');
+  controls.className = 'sanitation-controls';
   const edit = document.createElement('button');
   edit.type = 'button';
   edit.className = `editAndSave${supplyNeededEditMode ? ' active' : ''}`;
@@ -13799,9 +13807,13 @@ function renderSupplyNeedActions(container) {
   save.type = 'button';
   save.className = `editAndSave${!supplyNeededEditMode ? ' active' : ''}`;
   save.textContent = 'Save';
+  save.disabled = !supplyNeededEditMode;
+  controls.append(edit, save);
+  toggleWrap.appendChild(controls);
+  setSegmentedToggleThumb(controls, supplyNeededEditMode ? 'edit' : 'save');
   const undo = document.createElement('button');
   undo.type = 'button';
-  undo.className = 'editAndSave';
+  undo.className = 'editAndSave supply-undo-btn';
   undo.textContent = 'Undo';
   undo.disabled = !supplyUndoItem;
   edit.addEventListener('click', () => {
@@ -13835,14 +13847,14 @@ function renderSupplyNeedActions(container) {
     await setDoc(doc(db, 'settings', 'resolvedSupplyNeeds'), { items: supplyResolvedItems }, { merge: true }).catch(() => {});
     renderSuppliesDashboard();
   });
-  row.append(edit, save, undo);
+  row.append(toggleWrap, undo);
   container.appendChild(row);
 }
 
 function renderNeededSuppliesSection(container, rows) {
   const section = document.createElement('div');
   section.className = 'dashboard-market-section supply-dashboard-section';
-  section.innerHTML = '<h2 class="dashboard-market-heading">Needed Supplies</h2>';
+  section.innerHTML = '<h2 class="dashboard-market-heading">Urgent Supply Needs</h2>';
   renderSupplyNeedActions(section);
 
   const tableWrap = document.createElement('div');
@@ -13912,6 +13924,25 @@ function renderNeededSuppliesSection(container, rows) {
 
   table.appendChild(tbody);
   tableWrap.appendChild(table);
+  if (!supplyNeededEditMode) {
+    // Dim exactly the table body (not the header, never past the table) while not editing
+    const overlay = document.createElement('div');
+    overlay.className = 'supply-needed-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    tableWrap.appendChild(overlay);
+    const sync = () => {
+      const wrapRect = tableWrap.getBoundingClientRect();
+      const bodyRect = tbody.getBoundingClientRect();
+      if (!bodyRect.height) return;
+      overlay.style.top = `${bodyRect.top - wrapRect.top}px`;
+      overlay.style.left = `${bodyRect.left - wrapRect.left}px`;
+      overlay.style.width = `${bodyRect.width}px`;
+      overlay.style.height = `${bodyRect.height}px`;
+    };
+    requestAnimationFrame(sync);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(table);
+    window.addEventListener('resize', sync, { passive: true });
+  }
   section.appendChild(tableWrap);
   container.appendChild(section);
 }

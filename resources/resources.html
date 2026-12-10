@@ -58,14 +58,20 @@
       <div class="form-container resource-table-page-wrap">
         <div class="section">
           <h2>Documents</h2>
-          <div class="training-filter-bar" style="margin-bottom: 16px;">
+          <div class="training-filter-bar dashboard-filter-bar resource-page-filter-bar" style="margin-bottom: 16px;">
             <span class="filter-by-label">Filter By:</span>
-            <select id="resourcesMarketFilter" class="training-filter-select">
-              <option value="all">All Markets</option>
-            </select>
-            <select id="resourcesPoolFilter" class="training-filter-select">
-              <option value="all">All Pools</option>
-            </select>
+            <label class="dashboard-filter-field">
+              <span class="dashboard-filter-caption">Market</span>
+              <select id="resourcesMarketFilter" class="training-filter-select" aria-label="Filter resources by market">
+                <option value="all">All Markets</option>
+              </select>
+            </label>
+            <label class="dashboard-filter-field">
+              <span class="dashboard-filter-caption">Facility</span>
+              <select id="resourcesPoolFilter" class="training-filter-select" aria-label="Filter resources by facility">
+                <option value="all">All Facilities</option>
+              </select>
+            </label>
           </div>
 
           
@@ -99,7 +105,7 @@
       </div>
       <div class="settings-section">
         <h3>Market</h3>
-        <p class="section-subtitle">Select which markets' pools are visible on the supervisor dashboard.</p>
+        <p class="section-subtitle">Select which markets' facilities are visible to you across this site.</p>
         <div id="marketSection" class="sanitation-section overlay-disabled">
           <div class="market-options">
             <label class="market-option">

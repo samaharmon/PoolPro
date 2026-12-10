@@ -825,9 +825,21 @@ function getPoolName(poolDoc = {}) {
   return String(poolDoc.name || poolDoc.id || '').trim();
 }
 
+// Settings > Market: only list facilities in the markets this user chose (no choice saved = all).
+function isPoolInSelectedMarkets(pool) {
+  let selected = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem('chemlogMarkets') || '[]');
+    selected = Array.isArray(saved) && saved.length ? saved : null;
+  } catch (_) { selected = null; }
+  if (!selected) return true;
+  const markets = Array.isArray(pool?.markets) ? pool.markets : (pool?.market ? [pool.market] : []);
+  return !markets.filter(Boolean).length || markets.some((market) => selected.includes(market));
+}
+
 function getComplianceMarketMap() {
   const marketMap = {};
-  poolsData.forEach((pool) => {
+  poolsData.filter(isPoolInSelectedMarkets).forEach((pool) => {
     const markets = Array.isArray(pool.markets) && pool.markets.length
       ? pool.markets
       : (pool.market ? [pool.market] : ['Other']);

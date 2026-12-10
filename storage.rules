@@ -3,8 +3,10 @@ service firebase.storage {
   match /b/{bucket}/o {
 
     // Uploaded documents shown on the Resources page
+    // New uploads are stored in Firestore (resourcesDocuments/*/fileChunks); only reads of older files remain here.
     match /resources/{allPaths=**} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if false;
     }
 
     // Cleanliness Report photo uploads

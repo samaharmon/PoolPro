@@ -1179,7 +1179,7 @@ function populatePoolOptions({ loading = false } = {}) {
     homePoolOptions,
     getEmployeeHomePoolOptions(),
     cachedOptions
-  );
+  ).filter(isHomePoolInSelectedMarkets);
   const hasCurrentValue = currentValue && facilityOptions.some((option) => option.name === currentValue);
   if (currentValue && !hasCurrentValue) {
     facilityOptions.push({ name: currentValue, markets: ['Current selection'] });
@@ -1491,6 +1491,18 @@ async function loadEmployees() {
   } catch (err) {
     console.error('Failed to load employees:', err);
   }
+}
+
+// Settings > Market: only list facilities in the markets this user chose (no choice saved = all).
+function isHomePoolInSelectedMarkets(pool) {
+  let selected = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem('chemlogMarkets') || '[]');
+    selected = Array.isArray(saved) && saved.length ? saved : null;
+  } catch (_) { selected = null; }
+  if (!selected) return true;
+  const markets = (Array.isArray(pool?.markets) ? pool.markets : []).filter(Boolean);
+  return !markets.length || markets.some((market) => selected.includes(market));
 }
 
 async function loadPools() {

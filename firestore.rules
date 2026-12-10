@@ -2,6 +2,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // A supervisor is a signed-in account with a verified email that is the site developer
+    // or is listed under roles.supervisor in settings/rolesPermissions.
+    function isSupervisorAccount() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && (request.auth.token.email.lower() == 'samaharmon@icloud.com'
+          || request.auth.token.email.lower()
+            in get(/databases/$(database)/documents/settings/rolesPermissions).data.roles.supervisor);
+    }
+
     // Chemistry submissions
     match /poolSubmissions/{docId} {
       allow read, write: if true;
@@ -23,8 +34,16 @@ service cloud.firestore {
     }
 
     // App settings (includes settings/trainingSchedule, settings/employeePerformance, settings/setQuestionTypes)
+    // The supervisor list (roles.supervisor in settings/rolesPermissions) can only be changed by a supervisor.
+    // Others may still update the document (account sign-up adds the new user to the lifeguard,
+    // attendant, or pool manager list) as long as the supervisor list stays exactly the same.
     match /settings/{docId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create, update: if docId != 'rolesPermissions'
+        || isSupervisorAccount()
+        || (resource != null
+          && request.resource.data.roles.supervisor == resource.data.roles.supervisor);
+      allow delete: if docId != 'rolesPermissions' || isSupervisorAccount();
     }
 
     // Training signups
@@ -119,14 +138,16 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Uploaded resources metadata
+    // Uploaded resources metadata: everyone can view; only supervisors can add, change, or delete
     match /resourcesDocuments/{documentId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isSupervisorAccount();
     }
 
     // Resource files stored as Firestore fallback chunks when Firebase Storage CORS blocks browser uploads
     match /resourcesDocuments/{documentId}/fileChunks/{chunkId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isSupervisorAccount();
     }
 
     // Typed E-Sign PDF acknowledgments for uploaded resources

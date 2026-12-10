@@ -8893,12 +8893,18 @@ body.dark-mode .settings-section-caret,
 }
 
 /* Operations Dashboard: refresh button to the right of each market subheader */
+.dashboard-market-heading:has(.dashboard-refresh-btn) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .dashboard-market-heading .dashboard-refresh-btn {
-  margin-left: 10px;
+  margin-left: 0;
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 1px solid currentColor;
+  border: none !important;
+  color: #fff !important;
   border-radius: 0;
   background: transparent;
   color: inherit;
@@ -8915,7 +8921,7 @@ body.dark-mode .settings-section-caret,
 .dashboard-market-heading .dashboard-refresh-btn:focus-visible { opacity: 1; }
 .dashboard-market-heading .dashboard-refresh-btn:disabled { cursor: wait; }
 .dashboard-market-heading .dashboard-refresh-btn.is-refreshing { animation: dashboard-refresh-spin 0.9s linear infinite; }
-@keyframes dashboard-refresh-spin { to { transform: rotate(360deg); } }
+@keyframes dashboard-refresh-spin { to { transform: rotate(-360deg); } }
 
 /* Settings > Employees: "Unverified Account Attempts" fold-out (reads accounts only when opened) */
 .employee-unverified-toggle {
@@ -8971,3 +8977,41 @@ body.dark-mode .settings-section-caret,
 #jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(2) { width: 28% !important; }
 #jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(3) { width: 28% !important; }
 #jobFormsContent .dashboard-cleanliness-table.dashboard-detail-table th:nth-child(4) { width: 22% !important; }
+
+/* Supplies: Edit | Save toggle + Undo; overlay is sized by script to the table body */
+.supply-dashboard-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.supply-dashboard-actions .toggle-btn {
+  margin: 0;
+}
+.supply-needed-table-wrap.overlay-disabled::after {
+  content: none;
+  display: none;
+}
+.supply-needed-overlay {
+  position: absolute;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+/* Resources page: supervisor-only "Edit Resources" section above the Documents table */
+.resource-editor-wrap { margin-bottom: 24px; }
+.resource-editor-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.resource-editor-header h2 { margin: 0; }
+.resource-editor-toggle-slot .toggle-btn { margin: 18px 0 0; }
+.resource-page-table-section { position: relative; }
+.resource-page-table-section.overlay-disabled tbody td { box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, 0.28); }
+.resource-page-table-section:not(.overlay-disabled) tbody tr.resource-row-clickable:hover td { background-color: rgba(105, 20, 14, 0.18); }
+
+/* Resources page filter bar matches the Operations Dashboard Facility filter */
+.resource-page-filter-bar { gap: 10px; }
+.resource-page-filter-bar .dashboard-filter-field { flex: 0 0 auto; gap: 0; }
+.resource-page-filter-bar .dashboard-filter-field > .dashboard-filter-caption {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.resource-page-filter-bar .dashboard-filter-field .training-filter-select { flex: 0 0 auto; width: 150px; max-width: 100%; }
+table#resourceTableSection.resource-page-table-section { overflow: visible; }
