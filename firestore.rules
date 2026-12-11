@@ -39,11 +39,14 @@ service cloud.firestore {
     // attendant, or pool manager list) as long as the supervisor list stays exactly the same.
     match /settings/{docId} {
       allow read: if true;
-      allow create, update: if docId != 'rolesPermissions'
+      // rolesPermissions and alertsReminders (the supervisor-only Alerts and Reminders page)
+      // are written by supervisors only
+      allow create, update: if !(docId in ['rolesPermissions', 'alertsReminders'])
         || isSupervisorAccount()
-        || (resource != null
+        || (docId == 'rolesPermissions'
+          && resource != null
           && request.resource.data.roles.supervisor == resource.data.roles.supervisor);
-      allow delete: if docId != 'rolesPermissions' || isSupervisorAccount();
+      allow delete: if !(docId in ['rolesPermissions', 'alertsReminders']) || isSupervisorAccount();
     }
 
     // Training signups

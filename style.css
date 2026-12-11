@@ -5514,7 +5514,9 @@ td.concern-major {
 }
 
 .alerts-role-option input {
-  width: auto !important;
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 18px;
   min-height: 0;
   margin: 0;
 }
@@ -5577,9 +5579,11 @@ td.concern-major {
 }
 
 .alerts-reminder-toggle input {
-  width: auto !important;
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 18px;
   min-height: 0;
-  margin-top: 3px;
+  margin-top: 1px;
 }
 
 .alerts-editor-toolbar {
@@ -9168,3 +9172,130 @@ tbody.poolpro-overlay-fade-in td {
 #resourceTableToolbar.resource-table-toolbar { background: transparent !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
 #resourceSettings select#resourcePoolInput { height: 30px !important; min-height: 30px !important; padding: 0 8px !important; line-height: 28px !important; }
 #resourceSettings select#resourcePoolInput { border-width: 0 0 2px !important; }
+
+/* ================================================================
+   Settings page (settings/settings.html): one shared Settings for every page.
+   The old modal markup is shown in place, full width, under a grey subheader.
+   ================================================================ */
+.page-subheader {
+  position: sticky;
+  top: var(--floating-header-offset, 0px);
+  z-index: 1200;
+  background: #6b6b6b;
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-align: center;
+  padding: 8px 16px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+  transition: top 0.36s ease;
+}
+
+body.settings-page .header {
+  box-shadow: none;
+}
+
+/* The settings body fills the page down to the footer */
+body.settings-page .settings-page-body {
+  width: 100%;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+body.settings-page #settingsModal {
+  flex: 1 0 auto;
+  display: flex !important;
+  flex-direction: column;
+  position: static !important;
+  transform: none !important;
+  opacity: 1 !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  z-index: auto;
+}
+
+body.settings-page #settingsModal .settings-modal-content {
+  flex: 1 0 auto;
+  display: block !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  border: none !important;
+  box-shadow: none;
+}
+
+body.settings-page #settingsModal .settings-modal-scroll {
+  overflow: visible !important;
+  padding: 20px clamp(14px, 3vw, 40px) 48px;
+}
+
+body.settings-page .settings-saved-toast {
+  top: calc(var(--floating-header-offset, 0px) + 40px);
+}
+
+/* Alerts and Reminders page */
+.alerts-page-form {
+  width: 100%;
+}
+
+.alerts-page-form #alertReminderFacilityExcludeSelect {
+  width: 100%;
+  max-width: 420px;
+}
+
+/* Security: Edit/Save toggle above the overlay */
+.security-controls-row {
+  margin: 14px 0 12px;
+}
+
+/* Data Storage: buttons match the height of the dropdowns beside them;
+   Export uses the Pool Chemistry Log submit button's background */
+.data-storage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.data-storage-row select {
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+}
+
+.data-storage-row .submit-btn {
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin-top: 0;
+  padding: 0 20px;
+  font-size: 16px;
+  line-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#exportCsvBtn {
+  background: linear-gradient(135deg, #69140e, #202834);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Security: the inactivity select keeps a standard field width on the full-width page */
+#securityTimeoutSelect {
+  width: 100%;
+  max-width: var(--settings-field-width, 220px);
+}
+
+/* Checkboxes site-wide: unchecked boxes have a light grey background.
+   Checked boxes keep their existing styling. */
+input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeToggle) {
+  background-color: #d9d9d9 !important;
+}

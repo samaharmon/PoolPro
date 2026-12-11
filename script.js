@@ -467,7 +467,7 @@ window.addEventListener('resize', closeDashboardValuePopover);
 function getPagePrefix() {
   const parts = window.location.pathname.split('/').filter(Boolean);
   parts.pop();
-  const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'des-logbooks', 'DES-Logbooks', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo'];
+  const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'des-logbooks', 'DES-Logbooks', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts'];
   const last = parts[parts.length - 1] || '';
   return subDirs.includes(last) ? '../' : '';
 }
@@ -548,6 +548,31 @@ function injectInventoryMenuLinks() {
   });
 }
 
+function isSettingsPage() {
+  return /\/settings\/settings\.html$/i.test(window.location.pathname);
+}
+
+function isAlertsRemindersPage() {
+  return /\/alerts\/alerts\.html$/i.test(window.location.pathname);
+}
+
+// "Alerts and Reminders" (supervisor-only page), placed after To Do Lists in Supervisor Tools
+function injectAlertsRemindersMenuLinks() {
+  const prefix = getPagePrefix();
+  const onPage = isAlertsRemindersPage();
+  document.querySelectorAll('.dropdown-menu').forEach((menu) => {
+    if (menu.querySelector('[data-nav="alerts-reminders"]')) return;
+    const anchor = menu.querySelector('.supervisor-only[data-nav="settings"]');
+    const link = document.createElement('a');
+    link.href = onPage ? 'alerts.html' : `${prefix}alerts/alerts.html`;
+    link.className = `dropdown-item supervisor-only${onPage ? ' active-page' : ''}`;
+    link.dataset.nav = 'alerts-reminders';
+    link.textContent = 'Alerts and Reminders';
+    if (anchor) anchor.insertAdjacentElement('beforebegin', link);
+    else menu.appendChild(link);
+  });
+}
+
 function injectTodoMenuLinks() {
   const prefix = getPagePrefix();
   const isTodoPage = /\/todo\/todo\.html$/i.test(window.location.pathname);
@@ -563,7 +588,7 @@ function injectTodoMenuLinks() {
     link.href = isTodoPage ? 'todo.html' : `${prefix}todo/todo.html`;
     link.className = `dropdown-item${isTodoPage ? ' active-page' : ''}`;
     link.dataset.nav = 'todo-list';
-    link.textContent = 'To Do List';
+    link.textContent = 'To Do Lists';
     anchorLink.insertAdjacentElement('afterend', link);
   });
 }
@@ -650,6 +675,8 @@ function createFloatingHeader(sourceHeader) {
       closeDropdownMenus();
     }
     floating.classList.toggle('visible', visible);
+    // Lets a page's sticky subheader sit just below the floating header
+    document.documentElement.style.setProperty('--floating-header-offset', visible ? `${floating.offsetHeight}px` : '0px');
   };
 
   window.addEventListener('scroll', updateFloatingHeader, { passive: true });
@@ -819,7 +846,7 @@ function hideSharedModalOverlayIfUnused() {
   if (!overlay) return;
   const settingsModal = document.getElementById('settingsModal');
   const feedbackModal = document.getElementById('feedbackModal');
-  const settingsOpen = settingsModal?.classList.contains('visible');
+  const settingsOpen = !isSettingsPage() && settingsModal?.classList.contains('visible');
   const feedbackOpen = feedbackModal?.classList.contains('visible');
   if (settingsOpen || feedbackOpen) return;
   overlay.classList.remove('visible');
@@ -835,7 +862,7 @@ function resetOrphanedSharedModalOverlay() {
   if (!overlay) return;
   const settingsModal = document.getElementById('settingsModal');
   const feedbackModal = document.getElementById('feedbackModal');
-  const settingsOpen = settingsModal?.classList.contains('visible');
+  const settingsOpen = !isSettingsPage() && settingsModal?.classList.contains('visible');
   const feedbackOpen = feedbackModal?.classList.contains('visible');
   if (settingsOpen || feedbackOpen) return;
   overlay.classList.remove('visible');
@@ -844,13 +871,17 @@ function resetOrphanedSharedModalOverlay() {
 
 window.addEventListener('load', resetOrphanedSharedModalOverlay);
 
+// Settings lives on one page (settings/settings.html). Every Settings menu link opens it.
 window.openSettings = function () {
+  if (!isSettingsPage()) {
+    closeDropdownMenus();
+    window.location.href = `${getPagePrefix()}settings/settings.html`;
+    return;
+  }
   ensureStandardSettingsSections();
   ensureSettingsModalScrollBody();
   ensureAccountManagementSection();
   ensureDataStorageSettingsSection();
-  ensureAlertsRemindersSettingsSection();
-  loadAlertsRemindersSettings().catch((err) => console.error('[PoolPro] Error refreshing alerts and reminders for settings:', err));
   setupSettingsAccordions();
   setupDataExport();
   setupClearData();
@@ -860,10 +891,7 @@ window.openSettings = function () {
   renderEmployeesTable();
   const modal = document.getElementById('settingsModal');
   closeDropdownMenus();
-  showSharedModalOverlay();
-  if (modal) {
-    openPoolProModal(modal, 'block');
-  }
+  if (modal) modal.classList.add('visible');
 };
 
 function getAgreementDocIdForContext(context) {
@@ -1382,6 +1410,10 @@ function setupAccountManagement() {
 }
 
 window.closeSettings = function () {
+  if (isSettingsPage()) {
+    if (roleTableEditing.size) flushRoleTableEdits();
+    return;
+  }
   settingsEmployeesActive = false;
   if (roleTableEditing.size) flushRoleTableEdits();
   const modal = document.getElementById('settingsModal');
@@ -1542,7 +1574,7 @@ window.logout = async function () {
   } catch (_) { /* ignore */ }
   const _parts = window.location.pathname.split('/').filter(Boolean);
   _parts.pop();
-  const _subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo'];
+  const _subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts'];
   const _last = _parts[_parts.length - 1] || '';
   window.location.href = (_subDirs.includes(_last) ? '../' : '') + 'index.html';
 };
@@ -2238,7 +2270,7 @@ window.goToTrainingSetup = function () {
     sessionStorage.setItem('trainingIntentAdmin', '1');
     const parts = window.location.pathname.split('/').filter(Boolean);
     parts.pop();
-    const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo'];
+    const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts'];
     const lastPart = parts[parts.length - 1] || '';
     const prefix = subDirs.includes(lastPart) ? '../' : '';
     navigateWithPoolProFade(prefix + 'Training/training.html');
@@ -3196,6 +3228,7 @@ function getCurrentPagePermissionKey() {
   if (/\/employees\/employees\.html$/i.test(path)) return 'performanceTracking';
   if (/\/testing\/testing\.html$/i.test(path)) return 'auditingForms';
   if (/\/Editor\/newRules\.html$/i.test(path) || /\/editor\/newRules\.html$/i.test(path)) return 'rulesEditor';
+  if (/\/settings\/settings\.html$/i.test(path)) return 'settings';
   return '';
 }
 
@@ -3211,7 +3244,7 @@ function enforceCurrentPageAccess() {
   }
   if (!permissionKey || canAccessPage(permissionKey)) return;
   const title = pageTitleForPermission(permissionKey);
-  const container = document.querySelector('.container') || document.querySelector('main') || document.body;
+  const container = document.querySelector('.container, .settings-page-body') || document.querySelector('main') || document.body;
   container.innerHTML = `
     <h2 class="page-content-title">${escapeHtml(title)}</h2>
     <div class="form-container">
@@ -3219,6 +3252,29 @@ function enforceCurrentPageAccess() {
         <h2>Access Required</h2>
         <p>You do not have permission to view ${escapeHtml(title)}.</p>
       </div>
+    </div>
+  `;
+}
+
+// The Alerts and Reminders page is for supervisors only.
+function enforceAlertsRemindersPageAccess() {
+  if (!isAlertsRemindersPage()) return;
+  const host = document.getElementById('alertsRemindersPageHost');
+  if (!host) return;
+  if (isSupervisor()) {
+    host.querySelector('.alerts-access-required')?.remove();
+    if (!document.getElementById('alertsRemindersSettings')) {
+      ensureAlertsRemindersSettingsSection();
+      if (alertsRemindersLoaded) renderAlertsReminderLists();
+    }
+    return;
+  }
+  document.getElementById('alertsRemindersSettings')?.remove();
+  if (host.querySelector('.alerts-access-required')) return;
+  host.innerHTML = `
+    <div class="section alerts-access-required">
+      <h2>Access Required</h2>
+      <p>Only supervisors can view Alerts and Reminders.</p>
     </div>
   `;
 }
@@ -3326,7 +3382,7 @@ function maybeShowImportantUpdatesNotice() {
 // Everyone else keeps the original order.
 const SUPERVISOR_MENU_COPIES = ['operational-status', 'resources', 'todo-list'];
 // Supervisor Tools order (copies are matched by their data-nav-copy value)
-const SUPERVISOR_TOOLS_ORDER = ['dashboard', 'employees', 'operational-status', 'testing', 'training-setup', 'todo-list', 'resources', 'site-editor', 'settings'];
+const SUPERVISOR_TOOLS_ORDER = ['dashboard', 'employees', 'operational-status', 'testing', 'training-setup', 'todo-list', 'alerts-reminders', 'resources', 'site-editor', 'settings'];
 
 function arrangeSupervisorMenuLayout(menu, sup) {
   if (!menu) return;
@@ -3443,6 +3499,10 @@ window.setupDropdownVisibility = function () {
   document.querySelectorAll('[data-nav="lifeguard-settings"]').forEach((el) => {
     el.style.display = limitedSettings ? '' : 'none';
   });
+  document.querySelectorAll('[data-nav="alerts-reminders"]').forEach((el) => {
+    el.style.display = sup ? '' : 'none';
+  });
+  enforceAlertsRemindersPageAccess();
   document.querySelectorAll('.lifeguard-only').forEach((item) => {
     if (item.dataset.nav === 'lifeguard-settings') return;
     item.style.display = lifeguard ? '' : 'none';
@@ -3474,7 +3534,7 @@ window.setupDropdownVisibility = function () {
 function footerLogoPrefix() {
   const parts = window.location.pathname.split('/').filter(Boolean);
   const lastDir = parts.length > 1 ? parts[parts.length - 2] : '';
-  const subDirs = ['chem', 'training', 'editor', 'employees', 'testing', 'main', 'duties', 'des-logbooks', 'managerial', 'resources', 'operational', 'des', 'inventory', 'todo', 'Chem', 'Training', 'Editor', 'Main', 'Duties', 'DES-Logbooks', 'Managerial', 'Employees', 'Testing', 'Resources', 'Operational', 'DES', 'Inventory', 'Todo', 'ToDo'];
+  const subDirs = ['chem', 'training', 'editor', 'employees', 'testing', 'main', 'duties', 'des-logbooks', 'managerial', 'resources', 'operational', 'des', 'inventory', 'todo', 'Chem', 'Training', 'Editor', 'Main', 'Duties', 'DES-Logbooks', 'Managerial', 'Employees', 'Testing', 'Resources', 'Operational', 'DES', 'Inventory', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts'];
   return subDirs.includes(lastDir) ? '../' : '';
 }
 
@@ -3865,21 +3925,18 @@ function getAlertReminderFacilityOptionsMarkup() {
   return options.join('');
 }
 
+// Alerts and Reminders has its own supervisor-only page (alerts/alerts.html).
 function ensureAlertsRemindersSettingsSection() {
-  const modalContent = document.querySelector('#settingsModal .settings-modal-content');
-  if (!modalContent) return;
+  const host = document.getElementById('alertsRemindersPageHost');
+  if (!host || !isSupervisor()) return;
 
-  let section = document.getElementById('alertsRemindersSettings') || findSettingsSectionByTitle('Alerts and Reminders');
+  let section = document.getElementById('alertsRemindersSettings');
   const wasNew = !section;
   if (!section) {
     section = document.createElement('section');
-    section.className = 'settings-section settings-group alerts-reminders-section';
+    section.className = 'section alerts-reminders-section';
     section.id = 'alertsRemindersSettings';
-    const dataStorageSection = findSettingsSectionByTitle('Data Storage');
-    const scrollBody = modalContent.querySelector(':scope > .settings-modal-scroll');
-    if (dataStorageSection) dataStorageSection.insertAdjacentElement('beforebegin', section);
-    else if (scrollBody) scrollBody.appendChild(section);
-    else modalContent.appendChild(section);
+    host.appendChild(section);
   }
 
   section.id = 'alertsRemindersSettings';
@@ -3893,7 +3950,6 @@ function ensureAlertsRemindersSettingsSection() {
   }
 
   section.innerHTML = `
-    <h3>Alerts and Reminders</h3>
     <p class="section-subtitle">Create reminders that appear on a full-screen yellow popup after users log in.</p>
     <div class="alerts-reminders-form sanitation-section">
       <h4>Display Settings</h4>
@@ -8704,6 +8760,12 @@ function setupSecuritySettingsUI() {
   saveBtn.classList.add('editAndSave');
   saveBtn.style.marginTop = '';
 
+  // The Edit/Save toggle sits above the overlay's top border, not below the fields
+  const toggleRow = controls.closest('.security-controls-row') || controls.closest('.toggle-btn');
+  if (toggleRow && toggleRow.nextElementSibling !== contentWrap && toggleRow.parentElement === contentWrap.parentElement) {
+    contentWrap.insertAdjacentElement('beforebegin', toggleRow);
+  }
+
   const timeoutOptions = Array.from({ length: 10 }, (_, i) => {
     const hours = i + 1;
     return { value: String(hours * 60), label: `${hours} hour${hours === 1 ? '' : 's'}` };
@@ -13010,7 +13072,8 @@ function setupDarkMode() {
 // ============================================================
 
 function setupMarketFilters() {
-  const checkboxes = document.querySelectorAll('.market-filter-checkbox');
+  // Only the Market section's boxes (other checkboxes borrow the .market-filter-checkbox look)
+  const checkboxes = document.querySelectorAll('input.market-filter-checkbox[name="marketFilter"]');
   if (!checkboxes.length) return;
   try {
     const saved = JSON.parse(localStorage.getItem('chemlogMarkets') || '[]');
@@ -13269,6 +13332,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   injectResourcesMenuLinks();
   injectInventoryMenuLinks();
   injectTodoMenuLinks();
+  injectAlertsRemindersMenuLinks();
   injectDesPreInspectionMenuLinks();
   injectLifeguardSettingsMenuLinks();
   window.setupDropdownVisibility();
@@ -13340,6 +13404,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   normalizeSharedHeaderCopy();
   setupFloatingHeaders();
   removeSiteAppearanceSections();
+  // Settings page: lay out the sections now; they fill in as their data loads
+  if (isSettingsPage() && hasActivePoolProSession() && canAccessPage('settings')) {
+    window.openSettings();
+  } else if (isSettingsPage() && !hasActivePoolProSession()) {
+    const body = document.querySelector('.settings-page-body');
+    if (body) {
+      body.innerHTML = `
+        <div class="container">
+          <div class="form-container">
+            <div class="section">
+              <h2>Sign In Required</h2>
+              <p>Please log in to PoolPro to view Settings.</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
 
   // Show/hide supervisor-only dropdown items (initial render before auth resolves)
   window.setupDropdownVisibility();
@@ -13377,6 +13459,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupSecuritySettingsUI();
   applySecuritySessionTimeout();
   maybeShowActiveAlertRemindersOnPageLoad();
+  // Settings page: build and show every section the signed-in user may see
+  if (isSettingsPage() && hasActivePoolProSession() && canAccessPage('settings')) window.openSettings();
 
   // Market section edit/save toggle
   setupMarketEditSave();

@@ -39,9 +39,9 @@
             <a href="../duties/duties.html" class="dropdown-item" data-nav="duties">Opening and Closing Reports</a>
             <a href="des-logbooks.html" class="dropdown-item active-page attendant-supervisor-only" data-nav="des-logbooks">DES Logbook Report</a>
             <a href="../chem/chem.html" class="dropdown-item supervisor-only" data-nav="dashboard" onclick="goToDashboard(); return false;">Operations Dashboard</a>
-            <a href="../Training/training.html" class="dropdown-item supervisor-only" data-nav="training-setup" onclick="goToTrainingSetup(); return false;">Training Setup</a>
+            <a href="../Training/training.html" class="dropdown-item supervisor-only" data-nav="training-setup" onclick="goToTrainingSetup(); return false;">Trainings</a>
             <a href="../employees/employees.html" class="dropdown-item supervisor-only" data-nav="employees">Performance Dashboard</a>
-            <a href="../testing/testing.html" class="dropdown-item supervisor-only" data-nav="testing">Audits</a>
+            <a href="../testing/testing.html" class="dropdown-item supervisor-only" data-nav="testing">Auditing</a>
             <a href="#" class="dropdown-item supervisor-only" data-nav="settings" onclick="openSettings(); return false;">Settings</a>
             <a href="#" class="dropdown-item logout" data-nav="logout" onclick="logout(); return false;">Logout</a>
           </div>
@@ -90,14 +90,6 @@
   </div>
 
   <div class="modal-overlay" id="settingsOverlay"></div>
-  <div id="settingsModal">
-    <div class="modal-content settings-modal-content">
-      <div class="modal-header">
-        <h2>Settings</h2>
-        <span class="close" onclick="closeSettings()">&times;</span>
-      </div>
-    </div>
-  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script type="module" src="../script.js"></script>

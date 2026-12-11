@@ -5612,3 +5612,9 @@ tbody.poolpro-overlay-fade-in td {
   gap: 12px;
   margin: 4px 0 14px;
 }
+
+/* Checkboxes site-wide: unchecked boxes have a light grey background.
+   Checked boxes keep their existing styling. */
+input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeToggle) {
+  background-color: #d9d9d9 !important;
+}

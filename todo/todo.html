@@ -40,13 +40,13 @@
             <a href="../duties/duties.html" class="dropdown-item" data-nav="duties">Opening and Closing Reports</a>
             <a href="../operational/operational.html" class="dropdown-item" data-nav="operational-status">System Maintenance Log</a>
             <a href="../inventory/inventory.html" class="dropdown-item" data-nav="inventory">Inventory</a>
-            <a href="todo.html" class="dropdown-item active-page" data-nav="todo-list">To Do List</a>
+            <a href="todo.html" class="dropdown-item active-page" data-nav="todo-list">To Do Lists</a>
             <a href="../resources/resources.html" class="dropdown-item" data-nav="resources">Resources</a>
             <a href="../des/des.html" class="dropdown-item" data-nav="des-pre-inspection">DES Pre-Inspection</a>
             <a href="../chem/chem.html#supervisorDashboard" class="dropdown-item supervisor-only" data-nav="dashboard" onclick="goToDashboard(); return false;">Operations Dashboard</a>
-            <a href="../Training/training.html" class="dropdown-item supervisor-only" data-nav="training-setup" onclick="goToTrainingSetup(); return false;">Training Setup</a>
+            <a href="../Training/training.html" class="dropdown-item supervisor-only" data-nav="training-setup" onclick="goToTrainingSetup(); return false;">Trainings</a>
             <a href="../employees/employees.html" class="dropdown-item supervisor-only" data-nav="employees">Performance Dashboard</a>
-            <a href="../testing/testing.html" class="dropdown-item supervisor-only" data-nav="testing">Audits</a>
+            <a href="../testing/testing.html" class="dropdown-item supervisor-only" data-nav="testing">Auditing</a>
             <a href="../Editor/newRules.html" class="dropdown-item supervisor-only" data-nav="site-editor" onclick="goToEditor(); return false;">Site Editor</a>
             <a href="#" class="dropdown-item supervisor-only" data-nav="settings" onclick="openSettings(); return false;">Settings</a>
             <a href="#" class="dropdown-item logout" data-nav="logout" onclick="logout(); return false;">Logout</a>
@@ -198,14 +198,6 @@
   </div>
 
   <div class="modal-overlay" id="settingsOverlay"></div>
-  <div id="settingsModal">
-    <div class="modal-content settings-modal-content">
-      <div class="modal-header">
-        <h2>Settings</h2>
-        <span class="close" onclick="closeSettings()">&times;</span>
-      </div>
-    </div>
-  </div>
 
   <div id="todoProofModal" class="todo-proof-modal hidden" aria-hidden="true">
     <div class="todo-proof-card" role="dialog" aria-modal="true" aria-labelledby="todoProofTitle">
