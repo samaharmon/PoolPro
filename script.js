@@ -30,7 +30,7 @@ import { requireUserAgreement } from './agreement.js';
 // `where` is not re-exported by firebase.js; this is the same SDK module (same URL), so it shares the db instance.
 import { where } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
-import { sendEmailVerification } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
+import { sendEmailVerification, sendPasswordResetEmail, verifyBeforeUpdateEmail } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-storage.js';
 
 // ============================================================
@@ -892,8 +892,12 @@ function ensureAccountManagementSection() {
   section.innerHTML = `
     <h3>Account Management</h3>
     <p class="section-subtitle" id="accountManagementDescription">
-      Permanently delete the currently signed-in PoolPro account.
+      Change the email address or password for the currently signed-in PoolPro account, or permanently delete it.
     </p>
+    <div class="account-action-row">
+      <button type="button" class="submit-btn account-action-btn" id="changeAccountEmailBtn">Change Email Address</button>
+      <button type="button" class="submit-btn account-action-btn" id="changeAccountPasswordBtn">Change Password</button>
+    </div>
     <button type="button" class="submit-btn danger-button" id="deleteCurrentAccountBtn">Delete Account</button>
     <p class="form-message" id="accountManagementMessage"></p>
   `;
@@ -1230,9 +1234,147 @@ async function handleDeleteCurrentAccount() {
   }
 }
 
+// ---- Change password: Firebase emails a password-reset link (its built-in template) ----
+async function handleChangeAccountPassword() {
+  const context = getCurrentAgreementContext();
+  const email = normalizeIdentityKey(auth.currentUser?.email || context?.email);
+  setAccountManagementMessage('');
+  if (!email) {
+    setAccountManagementMessage('Sign in before changing your password.', true);
+    return;
+  }
+  const confirmed = await showPoolProConfirmation({
+    title: 'Change Password',
+    message: `We'll email a link to ${email}. Open it to choose a new password.`,
+    confirmText: 'Send Link',
+  });
+  if (!confirmed) return;
+  const btn = document.getElementById('changeAccountPasswordBtn');
+  if (btn) btn.disabled = true;
+  try {
+    await sendPasswordResetEmail(auth, email);
+    setAccountManagementMessage(`Password link sent to ${email}. Check your inbox (and spam folder).`);
+  } catch (err) {
+    console.error('[PoolPro] Unable to send password reset email:', err);
+    const code = err?.code || '';
+    setAccountManagementMessage(code === 'auth/too-many-requests'
+      ? 'Too many requests. Wait a few minutes, then try again.'
+      : 'Unable to send the password link right now.', true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ---- Change email: Firebase emails a confirmation link to the new address (its built-in template).
+// PoolPro records are keyed by email, so the new address is added to this person's role lists and
+// saved as pendingAuthEmail on their login account now; the home page finishes the switch on the
+// first sign-in after the link is confirmed (see completePendingEmailChange in Main/home.js).
+async function handleChangeAccountEmail() {
+  const context = getCurrentAgreementContext();
+  const user = auth.currentUser;
+  const currentEmail = normalizeIdentityKey(user?.email);
+  setAccountManagementMessage('');
+  if (!user || !currentEmail) {
+    setAccountManagementMessage('Sign out and sign back in, then try changing your email again.', true);
+    return;
+  }
+  const newEmailRaw = await showPoolProPrompt({
+    title: 'Change Email Address',
+    message: `Your current email is ${currentEmail}. Enter the new email address.`,
+    confirmText: 'Continue',
+    placeholder: 'name@example.com',
+    autocomplete: 'email',
+  });
+  if (newEmailRaw === null || newEmailRaw === undefined) return;
+  const newEmail = normalizeIdentityKey(newEmailRaw);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    setAccountManagementMessage('Enter a valid email address.', true);
+    return;
+  }
+  if (newEmail === currentEmail) {
+    setAccountManagementMessage('That is already your email address.', true);
+    return;
+  }
+  const password = await showPoolProPrompt({
+    title: 'Confirm Email Change',
+    message: 'Enter your password to confirm.',
+    confirmText: 'Send Confirmation',
+    inputType: 'password',
+    autocomplete: 'current-password',
+  });
+  if (!password) return;
+
+  const btn = document.getElementById('changeAccountEmailBtn');
+  if (btn) btn.disabled = true;
+  setAccountManagementMessage('Sending confirmation email...');
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+    await prepareRecordsForEmailChange(context, currentEmail, newEmail);
+    await verifyBeforeUpdateEmail(user, newEmail, { url: `${window.location.origin}/index.html` });
+    setAccountManagementMessage(`Confirmation link sent to ${newEmail}. Open it to finish the change, then sign in with your new email address.`);
+  } catch (err) {
+    console.error('[PoolPro] Unable to start email change:', err);
+    const code = err?.code || '';
+    const friendly = code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+      ? 'Incorrect password. Email change cancelled.'
+      : code === 'auth/email-already-in-use'
+        ? 'That email address is already used by another PoolPro account.'
+        : code === 'auth/invalid-email'
+          ? 'Enter a valid email address.'
+          : code === 'auth/too-many-requests'
+            ? 'Too many requests. Wait a few minutes, then try again.'
+            : 'Unable to change your email right now.';
+    setAccountManagementMessage(friendly, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function prepareRecordsForEmailChange(context, oldEmail, newEmail) {
+  // Role lists: give the new address the same roles and permission overrides as the old one.
+  const rolesRef = doc(db, 'settings', ROLE_PERMISSIONS_DOC_ID);
+  const rolesSnap = await getDoc(rolesRef);
+  const next = normalizeRolesPermissionsData(rolesSnap.exists() ? rolesSnap.data() : {});
+  let changed = false;
+  Object.keys(next.roles).forEach((roleKey) => {
+    const members = next.roles[roleKey];
+    if (members.includes(oldEmail) && !members.includes(newEmail)) {
+      members.push(newEmail);
+      changed = true;
+    }
+  });
+  if (next.individualPermissions[oldEmail] && !next.individualPermissions[newEmail]) {
+    next.individualPermissions[newEmail] = { ...next.individualPermissions[oldEmail] };
+    changed = true;
+  }
+  if (changed) {
+    await setDoc(rolesRef, next, { merge: false });
+    rolesPermissionsData = next;
+  }
+
+  // Login account (lifeguards, attendants, managers): remember the pending address.
+  const username = normalizeIdentityKey(context?.role === 'lifeguard' ? context.username : '');
+  if (username) {
+    await setDoc(doc(db, 'lifeguardAccounts', username), { pendingAuthEmail: newEmail }, { merge: true });
+  } else {
+    const matches = await getDocs(query(collection(db, 'lifeguardAccounts'), where('authEmail', '==', oldEmail)));
+    await Promise.all(matches.docs.map((docSnap) => setDoc(docSnap.ref, { pendingAuthEmail: newEmail }, { merge: true })));
+  }
+}
+
 function setupAccountManagement() {
   ensureAccountManagementSection();
   updateSettingsModalForRole();
+  const emailBtn = document.getElementById('changeAccountEmailBtn');
+  if (emailBtn && emailBtn.dataset.bound !== 'true') {
+    emailBtn.dataset.bound = 'true';
+    emailBtn.addEventListener('click', handleChangeAccountEmail);
+  }
+  const passwordBtn = document.getElementById('changeAccountPasswordBtn');
+  if (passwordBtn && passwordBtn.dataset.bound !== 'true') {
+    passwordBtn.dataset.bound = 'true';
+    passwordBtn.addEventListener('click', handleChangeAccountPassword);
+  }
   const btn = document.getElementById('deleteCurrentAccountBtn');
   if (!btn || btn.dataset.accountDeleteBound === 'true') return;
   btn.dataset.accountDeleteBound = 'true';
@@ -1786,7 +1928,8 @@ function getFriendlySignInError(err) {
 
 // Supervisor re-sign-in for the timeout modal. Same rules as the home page's Supervisor login:
 // Firebase password, verified email (or a supervisor's manual verification), supervisor role.
-async function signInSupervisorFromSessionModal(email, password) {
+async function signInSupervisorFromSessionModal(emailRaw, password) {
+  const email = normalizeIdentityKey(emailRaw); // emails are not case sensitive
   await signInWithEmailAndPassword(auth, email, password);
   if (!auth.currentUser?.emailVerified) await auth.currentUser?.reload?.();
   if (!auth.currentUser?.emailVerified) {
@@ -1832,7 +1975,7 @@ async function handleCurrentPageLoginSubmit(event) {
   const passwordInput = modal?.querySelector('#poolproSessionLoginPassword');
   const submitButton = modal?.querySelector('#poolproSessionLoginSubmit');
   const message = modal?.querySelector('#poolproSessionLoginMessage');
-  const login = (loginInput?.value || '').trim();
+  const login = (loginInput?.value || '').trim().toLowerCase(); // not case sensitive
   const password = passwordInput?.value || '';
   const marker = getExpiredLifeguardSessionMarker() || {};
   // The role comes from the previous session; signing in here can never raise it.
@@ -1993,7 +2136,8 @@ async function enforceAgreementForCurrentUser() {
 }
 
 // Firebase Auth sign-in bridge — used by home.js and training.js
-window.supervisorSignIn = async function (email, password) {
+window.supervisorSignIn = async function (emailRaw, password) {
+  const email = normalizeIdentityKey(emailRaw); // emails are not case sensitive
   const userCredential = await signInWithEmailAndPassword(auth, email, password);
   await userCredential.user?.reload?.();
   if (!auth.currentUser?.emailVerified) {
@@ -10385,6 +10529,7 @@ function ensureResourcesPageEditor() {
   if (!canManageResources()) {
     existing?.closest('.resource-editor-wrap')?.remove();
     existing?.remove();
+    document.getElementById('resourceTableToolbar')?.remove();
     const tableSection = document.getElementById('resourceTableSection');
     if (tableSection) {
       tableSection.classList.remove('resource-page-table-section', 'overlay-disabled', 'resource-table-section');
@@ -10410,7 +10555,6 @@ function ensureResourcesPageEditor() {
     <div class="section" id="resourceSettings">
       <div class="resource-editor-header">
         <h2>Edit Resources</h2>
-        <button type="button" id="resourceDeleteAllBtn" class="submit-btn danger-button resource-delete-all-btn">Delete All Resources</button>
       </div>
       <p class="section-subtitle">Upload and manage the documents, videos, and website links available on the Resources page. Turn on Edit, then select a row in the table below to change or remove it.</p>
       <div class="settings-row resource-type-row" style="margin-top: 20px;">
@@ -10447,10 +10591,20 @@ function ensureResourcesPageEditor() {
         <button type="button" class="submit-btn button-shadow employee-action-btn resource-signees-btn hidden" id="resourceSigneesBtn">List of Signees</button>
         <button type="button" class="submit-btn button-shadow employee-action-btn hidden" id="resourceDeleteBtn">Delete</button>
       </div>
-      <div class="resource-editor-toggle-slot" id="resourceEditorToggleSlot"></div>
     </div>
   `;
   documentsWrap.parentElement.insertBefore(wrap, documentsWrap);
+
+  // Edit/Save toggle (left) and Delete All Resources (right) sit directly above the Documents table.
+  const toolbar = document.createElement('div');
+  toolbar.className = 'resource-table-toolbar';
+  toolbar.id = 'resourceTableToolbar';
+  toolbar.innerHTML = `
+    <div class="resource-editor-toggle-slot" id="resourceEditorToggleSlot"></div>
+    <button type="button" id="resourceDeleteAllBtn" class="submit-btn danger-button resource-delete-all-btn">Delete All Resources</button>
+  `;
+  const tableBlock = getResourcesTableBlock();
+  tableBlock?.parentElement?.insertBefore(toolbar, tableBlock);
   setupResourcesSettingsUI();
   refreshResourceControls();
   renderResourcesPageTable();
@@ -10836,6 +10990,58 @@ function buildResourceRowCells(item, includeActions = false) {
   `;
 }
 
+const RESOURCES_PAGE_SIZE = 10;
+let resourcePageNumber = 1;
+let resourcePageSortOrder = 'recent'; // 'recent' (newest first) or 'oldest'
+
+// The table plus any scroll wrapper added around it (toolbar goes above, pagination below).
+function getResourcesTableBlock() {
+  const table = document.getElementById('resourcesTableBody')?.closest('table');
+  return table?.closest('.table-scroll-shell') || table?.closest('.table-scroll-wrap') || table || null;
+}
+
+function renderResourcesPagination(totalPages) {
+  document.getElementById('resourcesPagination')?.remove();
+  const tableBlock = getResourcesTableBlock();
+  if (!tableBlock || totalPages < 1) return;
+
+  const container = document.createElement('div');
+  container.id = 'resourcesPagination';
+  container.className = 'emp-pagination-row resources-pagination-row';
+  const goTo = (page) => { resourcePageNumber = page; renderResourcesPageTable(); };
+
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'emp-pagination-arrow';
+  backBtn.textContent = '←';
+  backBtn.setAttribute('aria-label', 'Previous page');
+  backBtn.disabled = resourcePageNumber <= 1;
+  backBtn.addEventListener('click', () => goTo(resourcePageNumber - 1));
+
+  const select = document.createElement('select');
+  select.className = 'training-filter-select emp-pagination-select';
+  select.setAttribute('aria-label', 'Resources page');
+  for (let page = 1; page <= totalPages; page++) {
+    const option = document.createElement('option');
+    option.value = String(page);
+    option.textContent = `Page ${page}`;
+    option.selected = page === resourcePageNumber;
+    select.appendChild(option);
+  }
+  select.addEventListener('change', () => goTo(Number(select.value) || 1));
+
+  const fwdBtn = document.createElement('button');
+  fwdBtn.type = 'button';
+  fwdBtn.className = 'emp-pagination-arrow';
+  fwdBtn.textContent = '→';
+  fwdBtn.setAttribute('aria-label', 'Next page');
+  fwdBtn.disabled = resourcePageNumber >= totalPages;
+  fwdBtn.addEventListener('click', () => goTo(resourcePageNumber + 1));
+
+  container.append(backBtn, select, fwdBtn);
+  tableBlock.insertAdjacentElement('afterend', container);
+}
+
 function renderResourcesPageTable() {
   const tbody = document.getElementById('resourcesTableBody');
   if (!tbody) return;
@@ -10843,13 +11049,19 @@ function renderResourcesPageTable() {
 
   if (resourcesDocumentsLoading && !resourcesData.length) {
     tbody.innerHTML = getResourceLoadingRowHtml(4);
+    renderResourcesPagination(0);
     return;
   }
 
-  const rows = getFilteredResources({
+  const filtered = getFilteredResources({
     market: resourcePageMarketFilter,
     pool: resourcePagePoolFilter,
   });
+  if (resourcePageSortOrder === 'oldest') filtered.reverse();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / RESOURCES_PAGE_SIZE));
+  resourcePageNumber = Math.min(Math.max(1, resourcePageNumber), totalPages);
+  const rows = filtered.slice((resourcePageNumber - 1) * RESOURCES_PAGE_SIZE, resourcePageNumber * RESOURCES_PAGE_SIZE);
+  renderResourcesPagination(filtered.length ? totalPages : 0);
 
   if (!rows.length) {
     tbody.innerHTML = resourcesDocumentsLoadError
@@ -11900,9 +12112,21 @@ function setupResourcesPageFilters() {
   resourcePageMarketFilter = 'all';
   resourcePagePoolFilter = 'all';
 
+  const sortSelect = document.getElementById('resourcesSortOrder');
+  if (sortSelect) {
+    sortSelect.value = 'recent';
+    resourcePageSortOrder = 'recent';
+    sortSelect.addEventListener('change', () => {
+      resourcePageSortOrder = sortSelect.value === 'oldest' ? 'oldest' : 'recent';
+      resourcePageNumber = 1;
+      renderResourcesPageTable();
+    });
+  }
+
   marketFilter.addEventListener('change', () => {
     resourcePageMarketFilter = marketFilter.value || 'all';
     resourcePagePoolFilter = 'all';
+    resourcePageNumber = 1;
     populateResourcePoolOptions(poolFilter, resourcePageMarketFilter, true);
     poolFilter.value = 'all';
     renderResourcesPageTable();
@@ -11910,6 +12134,7 @@ function setupResourcesPageFilters() {
 
   poolFilter.addEventListener('change', () => {
     resourcePagePoolFilter = poolFilter.value || 'all';
+    resourcePageNumber = 1;
     renderResourcesPageTable();
   });
 }
@@ -15414,3 +15639,124 @@ window.openPhotoModal = function(url, gallery = []) {
   overlay.style.display = 'flex';
   requestAnimationFrame(() => overlay.classList.add('visible'));
 };
+
+// ============================================================
+// Translucent table overlays: fade in / fade out on every Edit / Save toggle
+// ============================================================
+// Overlays are drawn several ways (a ::before/::after layer on an .overlay-disabled element, a
+// separate overlay element, or tinted cells), and many tables are rebuilt when Edit/Save is
+// pressed, which would make them pop. So when an Edit/Save button is clicked we note where the
+// overlays are, and after the page updates we fade new ones in and fade a copy of removed ones out.
+const POOLPRO_OVERLAY_FADE_MS = 260;
+
+function getPoolProOverlayEntries() {
+  const entries = [];
+  const viewportH = window.innerHeight;
+  const addEntry = (key, rect, background, kind) => {
+    if (!rect || rect.width < 4 || rect.height < 4) return;
+    if (rect.bottom < 0 || rect.top > viewportH) return;
+    entries.push({ key, kind, rect: { top: rect.top, left: rect.left, width: rect.width, height: rect.height }, background });
+  };
+  const hasTint = (color) => {
+    const match = /rgba?\(([^)]+)\)/.exec(color || '');
+    if (!match) return false;
+    const parts = match[1].split(',').map((part) => part.trim());
+    return parts.length < 4 || Number(parts[3]) > 0;
+  };
+
+  document.querySelectorAll('.overlay-disabled').forEach((el) => {
+    if (!el.getClientRects().length) return;
+    const box = el.getBoundingClientRect();
+    ['::before', '::after'].forEach((pseudo) => {
+      const cs = getComputedStyle(el, pseudo);
+      if (!cs || cs.content === 'none' || cs.display === 'none') return;
+      if (cs.position !== 'absolute' && cs.position !== 'fixed') return;
+      if (Number(cs.opacity) === 0 || !hasTint(cs.backgroundColor)) return;
+      const top = parseFloat(cs.top) || 0;
+      const left = parseFloat(cs.left) || 0;
+      const width = parseFloat(cs.width) || box.width;
+      const height = parseFloat(cs.height) || box.height;
+      addEntry({ el, pseudo }, { top: box.top + top, left: box.left + left, width, height }, cs.backgroundColor, 'pseudo');
+    });
+  });
+
+  document.querySelectorAll('.training-table-body-overlay, .supply-needed-overlay').forEach((el) => {
+    const cs = getComputedStyle(el);
+    if (!el.getClientRects().length || Number(cs.opacity) === 0 || cs.display === 'none') return;
+    addEntry({ el }, el.getBoundingClientRect(), cs.backgroundColor, 'element');
+  });
+
+  document.querySelectorAll('.resource-page-table-section.overlay-disabled tbody').forEach((el) => {
+    addEntry({ el }, el.getBoundingClientRect(), 'rgba(0, 0, 0, 0.28)', 'tint');
+  });
+  return entries;
+}
+
+function overlayEntryId(entry) {
+  return entry.key.el;
+}
+
+function fadeOutPoolProOverlayCopy(entry) {
+  const ghost = document.createElement('div');
+  ghost.className = 'poolpro-overlay-ghost';
+  Object.assign(ghost.style, {
+    top: `${entry.rect.top}px`,
+    left: `${entry.rect.left}px`,
+    width: `${entry.rect.width}px`,
+    height: `${entry.rect.height}px`,
+    background: entry.background,
+  });
+  document.body.appendChild(ghost);
+  setTimeout(() => ghost.remove(), POOLPRO_OVERLAY_FADE_MS + 60);
+}
+
+function fadeInPoolProOverlay(el) {
+  el.classList.remove('poolpro-overlay-fade-in');
+  void el.offsetWidth;
+  el.classList.add('poolpro-overlay-fade-in');
+  setTimeout(() => el.classList.remove('poolpro-overlay-fade-in'), POOLPRO_OVERLAY_FADE_MS + 60);
+}
+
+function samePoolProOverlayPlace(a, b) {
+  return Math.abs(a.rect.top - b.rect.top) < 2 && Math.abs(a.rect.left - b.rect.left) < 2
+    && Math.abs(a.rect.width - b.rect.width) < 2 && Math.abs(a.rect.height - b.rect.height) < 2;
+}
+
+let poolproOverlayWatchUntil = 0;
+let poolproOverlayWatchFrame = 0;
+
+// Compares overlays frame by frame for a short time after an Edit/Save click, so a table that is
+// rebuilt only after a save finishes still fades.
+function watchPoolProOverlayChanges(previous) {
+  cancelAnimationFrame(poolproOverlayWatchFrame);
+  const step = () => {
+    const current = getPoolProOverlayEntries();
+    const currentEls = new Set(current.map(overlayEntryId));
+    const previousEls = new Set(previous.map(overlayEntryId));
+    previous.forEach((entry) => {
+      if (currentEls.has(overlayEntryId(entry)) || current.some((next) => samePoolProOverlayPlace(next, entry))) return;
+      // An overlay layer still on the page and fading by its own CSS transition needs no copy.
+      const { el: sourceEl, pseudo } = entry.key;
+      const fadingItself = entry.kind !== 'tint' && sourceEl.isConnected
+        && Number(getComputedStyle(sourceEl, pseudo || null).opacity) > 0.05
+        && (!pseudo || getComputedStyle(sourceEl, pseudo).content !== 'none');
+      if (!fadingItself) fadeOutPoolProOverlayCopy(entry);
+    });
+    current.forEach((entry) => {
+      if (previousEls.has(overlayEntryId(entry)) || previous.some((prev) => samePoolProOverlayPlace(prev, entry))) return;
+      fadeInPoolProOverlay(overlayEntryId(entry));
+    });
+    previous = current;
+    if (Date.now() < poolproOverlayWatchUntil) poolproOverlayWatchFrame = requestAnimationFrame(step);
+  };
+  poolproOverlayWatchFrame = requestAnimationFrame(step);
+}
+
+document.addEventListener('click', (event) => {
+  const toggle = event.target.closest?.('.editAndSave');
+  if (!toggle || toggle.disabled) return;
+  const before = getPoolProOverlayEntries();
+  poolproOverlayWatchUntil = Date.now() + 1500;
+  // Let the page's own Edit/Save handlers run first, then watch for overlays appearing or leaving.
+  setTimeout(() => watchPoolProOverlayChanges(before), 0);
+}, true);

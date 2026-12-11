@@ -9015,3 +9015,156 @@ body.dark-mode .settings-section-caret,
 }
 .resource-page-filter-bar .dashboard-filter-field .training-filter-select { flex: 0 0 auto; width: 150px; max-width: 100%; }
 table#resourceTableSection.resource-page-table-section { overflow: visible; }
+
+/* Resources page: Edit/Save toggle and Delete All sit in one row right above the Documents table */
+.resource-table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.resource-table-toolbar .toggle-btn,
+.resource-table-toolbar .resource-delete-all-btn { margin: 0; }
+.resources-pagination-row { margin-top: 14px; }
+/* Facility select matches the Document Name / Description text boxes beside it */
+#resourceSettings .resource-add-row .settings-field select#resourcePoolInput {
+  height: 30px; min-height: 30px; padding: 4px 8px; border-top-width: 0; line-height: normal;
+}
+#resourceSettings .resource-add-row .settings-field { justify-content: flex-start; }
+
+/* ============================================================
+   Settings modal: sections never grow wider than the modal, and
+   text boxes / dropdowns share one standard width (Employees,
+   Roles and Permissions). Shared by style.css and training.css.
+   ============================================================ */
+#settingsModal {
+  --settings-field-width: 220px;
+}
+
+#settingsModal .settings-section,
+#settingsModal .settings-section-body,
+#settingsModal .settings-section-body-inner,
+#settingsModal .table-scroll-shell,
+#settingsModal .table-scroll-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#settingsModal .settings-section-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Employees: add-employee boxes in two equal columns */
+#settingsModal .employee-add-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, var(--settings-field-width))) !important;
+  justify-content: start;
+  align-items: end;
+  gap: 10px 16px;
+}
+
+#settingsModal .employee-add-row .settings-field {
+  width: 100%;
+  min-width: 0;
+}
+
+#settingsModal .employee-add-row .settings-field input,
+#settingsModal .employee-add-row .settings-field select {
+  width: 100% !important;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* Roles and Permissions + Employees filter bars: same width for every box */
+#settingsModal #roleAssignmentSelect,
+#settingsModal #roleEmployeeSearch,
+#settingsModal #roleTableSearch,
+#settingsModal #roleMarketFilter,
+#settingsModal #rolePoolFilter,
+#settingsModal #roleRoleFilter,
+#settingsModal #employeeSettingsSearch,
+#settingsModal #employeeMarketFilter,
+#settingsModal #employeePoolFilter {
+  width: var(--settings-field-width) !important;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 0 auto !important;
+  box-sizing: border-box;
+}
+
+#settingsModal .roles-search-field,
+#settingsModal .employee-search-field {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0;
+}
+
+#settingsModal .roles-add-row .settings-field {
+  flex: 0 0 auto !important;
+  width: auto !important;
+}
+
+@media (max-width: 600px) {
+  #settingsModal .employee-add-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Settings > Sanitation Methods: each column only as wide as its contents */
+#settingsModal .sanitation-market-table-wrap {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+#settingsModal table.sanitation-table--settings {
+  width: auto !important;
+  min-width: 0 !important;
+  table-layout: auto !important;
+}
+
+#settingsModal table.sanitation-table--settings th,
+#settingsModal table.sanitation-table--settings td {
+  width: auto !important;
+  min-width: 0 !important;
+  white-space: nowrap;
+}
+
+/* Translucent overlays fade in/out when Edit / Save is toggled (driven from script.js) */
+@keyframes poolproOverlayFadeIn {
+  from { opacity: 0; }
+}
+
+@keyframes poolproOverlayFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.poolpro-overlay-fade-in::before,
+.poolpro-overlay-fade-in::after,
+.training-table-body-overlay.poolpro-overlay-fade-in,
+.supply-needed-overlay.poolpro-overlay-fade-in {
+  animation: poolproOverlayFadeIn 0.26s ease;
+}
+
+@keyframes poolproCellTintIn {
+  from { box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, 0); }
+}
+
+tbody.poolpro-overlay-fade-in td {
+  animation: poolproCellTintIn 0.26s ease;
+}
+
+.poolpro-overlay-ghost {
+  position: fixed;
+  z-index: 10050;
+  pointer-events: none;
+  animation: poolproOverlayFadeOut 0.26s ease forwards;
+}
+
+/* Settings > Account Management: Change Email / Change Password above Delete Account */
+.account-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 4px 0 14px;
+}
+#resourceTableToolbar.resource-table-toolbar { background: transparent !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+#resourceSettings select#resourcePoolInput { height: 30px !important; min-height: 30px !important; padding: 0 8px !important; line-height: 28px !important; }
+#resourceSettings select#resourcePoolInput { border-width: 0 0 2px !important; }

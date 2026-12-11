@@ -141,7 +141,7 @@ function showAuthGate() {
 }
 
 document.getElementById('empAuthLoginBtn')?.addEventListener('click', async () => {
-  const email = document.getElementById('empAuthEmail').value.trim();
+  const email = document.getElementById('empAuthEmail').value.trim().toLowerCase();
   const password = document.getElementById('empAuthPassword').value;
   const errEl = document.getElementById('empAuthError');
   errEl.classList.add('hidden');

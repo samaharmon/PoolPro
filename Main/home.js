@@ -1443,8 +1443,10 @@ function openModal(target) {
   setRole(role);
   if (roleToggle) roleToggle.style.display = 'none';
   modalOpenedAt = Date.now();
+  clearTimeout(modal._hideTimer);
   modal.style.display = 'flex';
-  requestAnimationFrame(() => modal.classList.add('visible'));
+  void modal.offsetWidth; // start from the hidden state so the fade-in always plays
+  modal.classList.add('visible');
   resetForms();
   setModalView('login');
   if (isFirstVisit && !hasShownFirstVisitPulse) {
@@ -1456,9 +1458,10 @@ function openModal(target) {
 function closeModal() {
   hideHomeActionLoadingOverlay();
   modal.classList.remove('visible');
-  setTimeout(() => {
-    modal.style.display = 'none';
-  }, 200);
+  clearTimeout(modal._hideTimer);
+  modal._hideTimer = setTimeout(() => {
+    if (!modal.classList.contains('visible')) modal.style.display = 'none';
+  }, 320); // matches the 0.3s fade-out in home.css
   pendingTarget = null;
   profileCompletionContext = null;
   restoreCreateAccountMode();
@@ -1643,14 +1646,82 @@ async function findLifeguardAccountByEmail(email) {
   if (!normalizedEmail) return null;
 
   const col = collection(db, 'lifeguardAccounts');
-  const [authSnap, empSnap] = await Promise.all([
+  const [authSnap, empSnap, pendingSnap] = await Promise.all([
     getDocs(query(col, where('authEmail', '==', normalizedEmail))),
     getDocs(query(col, where('employeeEmail', '==', normalizedEmail))),
+    // A new address from Settings > Change Email Address, before the first sign-in with it
+    getDocs(query(col, where('pendingAuthEmail', '==', normalizedEmail))),
   ]);
-  const hit = authSnap.docs[0] ?? empSnap.docs[0];
+  const hit = authSnap.docs[0] ?? empSnap.docs[0] ?? pendingSnap.docs[0];
   if (!hit) return null;
   const account = hit.data() || {};
   return { username: normalizeUsername(account.username || hit.id), ...account };
+}
+
+// Finishes a Settings > Change Email Address request once Firebase shows the new address on the
+// signed-in user: login account, employee record and role lists move from the old to the new email.
+async function findPendingEmailChangeAccount(email) {
+  const normalizedEmail = normalizeIdentityKey(email);
+  if (!normalizedEmail) return null;
+  const snap = await getDocs(query(collection(db, 'lifeguardAccounts'), where('pendingAuthEmail', '==', normalizedEmail)));
+  const hit = snap.docs[0];
+  if (!hit) return null;
+  const data = hit.data() || {};
+  return { username: normalizeUsername(data.username || hit.id), ...data };
+}
+
+async function completePendingEmailChange({ username = '', account = null, oldEmail = '' } = {}) {
+  const newEmail = normalizeIdentityKey(auth.currentUser?.email);
+  const previous = normalizeIdentityKey(oldEmail || account?.authEmail || '');
+  if (!newEmail || !previous || newEmail === previous) return account;
+  try {
+    if (username) {
+      const updates = { authEmail: newEmail, pendingAuthEmail: '' };
+      if (!account?.employeeEmail || normalizeIdentityKey(account.employeeEmail) === previous) updates.employeeEmail = newEmail;
+      await setDoc(doc(db, 'lifeguardAccounts', username), updates, { merge: true });
+      account = { ...(account || {}), ...updates };
+    }
+    const employeesRef = doc(db, 'settings', 'employees');
+    const employeesSnap = await getDoc(employeesRef);
+    const employees = Array.isArray(employeesSnap.data()?.employees) ? employeesSnap.data().employees : [];
+    let employeesChanged = false;
+    const nextEmployees = employees.map((employee) => {
+      const matches = normalizeIdentityKey(employee?.email) === previous || normalizeIdentityKey(employee?.id) === previous;
+      if (!matches) return employee;
+      employeesChanged = true;
+      return {
+        ...employee,
+        email: normalizeIdentityKey(employee.email) === previous ? newEmail : employee.email,
+        id: normalizeIdentityKey(employee.id) === previous ? newEmail : employee.id,
+      };
+    });
+    if (employeesChanged) {
+      await setDoc(employeesRef, { employees: nextEmployees }, { merge: true });
+      employeesCache = nextEmployees.map(normalizeEmployeeRecord);
+    }
+    const rolesRef = doc(db, 'settings', ROLE_PERMISSIONS_DOC_ID);
+    const rolesSnap = await getDoc(rolesRef);
+    const roles = normalizeRolesPermissionsData(rolesSnap.exists() ? rolesSnap.data() : {});
+    let rolesChanged = false;
+    Object.keys(roles.roles).forEach((roleKey) => {
+      const members = roles.roles[roleKey];
+      if (!members.includes(previous)) return;
+      roles.roles[roleKey] = [...new Set(members.map((member) => (member === previous ? newEmail : member)))];
+      rolesChanged = true;
+    });
+    if (roles.individualPermissions[previous]) {
+      roles.individualPermissions[newEmail] = roles.individualPermissions[newEmail] || roles.individualPermissions[previous];
+      delete roles.individualPermissions[previous];
+      rolesChanged = true;
+    }
+    if (rolesChanged) {
+      await setDoc(rolesRef, roles, { merge: false });
+      homeRolesPermissionsData = roles;
+    }
+  } catch (err) {
+    console.warn('Could not finish moving records to the new email address:', err);
+  }
+  return account;
 }
 
 async function assignSignupRolePermissions(employeeRecord, role = 'lifeguard') {
@@ -1967,7 +2038,7 @@ function markSupervisorLoggedIn(email, accessMode = 'supervisor') {
 }
 
 async function authenticateSupervisor(email, password, accessMode = 'supervisor') {
-  const e = (email || '').trim();
+  const e = (email || '').trim().toLowerCase(); // emails are not case sensitive
   const p = password || '';
   if (!e || !p) throw new Error('Please enter your email and password.');
   await assertLoginAttemptsRemaining('supervisor', e);
@@ -2012,6 +2083,10 @@ async function authenticateSupervisor(email, password, accessMode = 'supervisor'
         );
       }
     }
+    const pendingAccount = await findPendingEmailChangeAccount(e).catch(() => null);
+    if (pendingAccount) {
+      await completePendingEmailChange({ username: pendingAccount.username, account: pendingAccount, oldEmail: pendingAccount.authEmail });
+    }
     await assertAccessModeAllowed(accessMode, getIdentityKeysForSupervisor(e));
     markSupervisorLoggedIn(e, accessMode);
     await clearLoginFailures('supervisor', e);
@@ -2045,7 +2120,7 @@ async function authenticateSupervisor(email, password, accessMode = 'supervisor'
 }
 
 async function authenticateLifeguard(usernameRaw, passwordRaw, accessMode = 'lifeguard') {
-  const rawLogin = String(usernameRaw || '').trim();
+  const rawLogin = String(usernameRaw || '').trim().toLowerCase(); // usernames and emails are not case sensitive
   const looksLikeEmail = rawLogin.includes('@');
   let username = normalizeUsername(rawLogin);
   const password = passwordRaw || '';
@@ -2075,7 +2150,21 @@ async function authenticateLifeguard(usernameRaw, passwordRaw, accessMode = 'lif
   if (!authEmail) throw new Error('This account is missing an email address. Please contact your supervisor.');
 
   try {
-    await signInWithEmailAndPassword(auth, authEmail, password);
+    try {
+      await signInWithEmailAndPassword(auth, authEmail, password);
+    } catch (firstErr) {
+      // After a confirmed Change Email Address, Firebase only knows the new address.
+      const pendingEmail = normalizeIdentityKey(account?.pendingAuthEmail);
+      const firstCode = firstErr?.code || '';
+      const retryable = ['auth/user-not-found', 'auth/invalid-credential', 'auth/wrong-password', 'auth/invalid-login-credentials'].includes(firstCode);
+      if (!pendingEmail || pendingEmail === authEmail || !retryable) throw firstErr;
+      try {
+        await signInWithEmailAndPassword(auth, pendingEmail, password);
+      } catch (_) {
+        throw firstErr;
+      }
+      account = await completePendingEmailChange({ username, account, oldEmail: authEmail });
+    }
   } catch (err) {
     const code = err.code || '';
     if (
@@ -2120,7 +2209,7 @@ async function authenticateLifeguard(usernameRaw, passwordRaw, accessMode = 'lif
 
 async function authenticateForCurrentRole(identifier, password) {
   const accessMode = normalizeAccessMode(currentRole);
-  const login = String(identifier || '').trim();
+  const login = String(identifier || '').trim().toLowerCase(); // not case sensitive
 
   if (accessMode === 'supervisor') {
     await authenticateSupervisor(login, password, 'supervisor');
@@ -2798,6 +2887,24 @@ function triggerFirstVisitCreateAccountPulse() {
   setTimeout(() => btn.classList.remove('first-visit-pulse'), 5500);
 }
 
+// Phones and upright tablets: the note sits a little above the first role button
+// (it may overlap the logo). Wider screens keep the note beside the buttons (CSS).
+function positionFirstVisitTip() {
+  const tip = document.getElementById('firstVisitTip');
+  const menu = document.querySelector('.home-menu');
+  if (!tip || tip.hidden || !menu) return;
+  const narrowPortrait = window.matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
+  if (!narrowPortrait) {
+    tip.style.top = '';
+    tip.style.bottom = '';
+    return;
+  }
+  const gap = 14;
+  const top = Math.max(8, menu.getBoundingClientRect().top - tip.offsetHeight - gap);
+  tip.style.bottom = 'auto';
+  tip.style.top = `${Math.round(top)}px`;
+}
+
 function initFirstVisitTip() {
   try {
     if (localStorage.getItem(FIRST_VISIT_KEY)) return;
@@ -2812,6 +2919,9 @@ function initFirstVisitTip() {
   if (!tip) return;
 
   tip.hidden = false;
+  positionFirstVisitTip();
+  window.addEventListener('resize', positionFirstVisitTip);
+  window.addEventListener('orientationchange', positionFirstVisitTip);
 
   document.getElementById('firstVisitTipClose')?.addEventListener('click', () => {
     tip.hidden = true;
