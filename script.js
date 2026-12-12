@@ -81,6 +81,7 @@ let agreementGatePromise = null;
 let accountDeletionInProgress = false;
 let sanitationEditing = false;
 let sanitationMarketFilter = 'all';
+let sanitationFacilityFilter = 'all';
 const FEEDBACK_RESPONSES_ENABLED = true;
 const SESSION_WINDOW_MS = 6 * 60 * 60 * 1000;
 const LIFEGUARD_SESSION_KEY = 'poolproLifeguardSession';
@@ -3600,18 +3601,18 @@ function ensureStandardSettingsSections() {
     <div class="settings-section">
       <h3>Market</h3>
       <p class="section-subtitle">Select which markets' facilities are visible to you across this site.</p>
+      <div class="toggle-btn market-toggle-row">
+        <div class="sanitation-controls">
+          <button type="button" class="editAndSave active" id="marketEditBtn">Edit</button>
+          <button type="button" class="editAndSave" id="marketSaveBtn" disabled>Save</button>
+        </div>
+      </div>
       <div id="marketSection" class="sanitation-section overlay-disabled">
         <div class="market-options">
           <label class="market-option"><input type="checkbox" class="market-filter-checkbox" name="marketFilter" value="Columbia"> Columbia</label>
           <label class="market-option"><input type="checkbox" class="market-filter-checkbox" name="marketFilter" value="Greenville"> Greenville</label>
           <label class="market-option"><input type="checkbox" class="market-filter-checkbox" name="marketFilter" value="Charlotte"> Charlotte</label>
           <label class="market-option"><input type="checkbox" class="market-filter-checkbox" name="marketFilter" value="Charleston"> Charleston</label>
-        </div>
-      </div>
-      <div class="toggle-btn">
-        <div class="sanitation-controls">
-          <button type="button" class="editAndSave active" id="marketEditBtn">Edit</button>
-          <button type="button" class="editAndSave" id="marketSaveBtn" disabled>Save</button>
         </div>
       </div>
     </div>
@@ -8274,7 +8275,7 @@ function ensureUnverifiedAccountsSection() {
   section.classList.add('collapsed');
   section.innerHTML = `
     <button type="button" class="employee-unverified-toggle" aria-expanded="false" aria-controls="unverifiedAccountsBody">
-      <span class="employee-unverified-title">Unverified Account Attempts</span><span class="settings-section-caret">▾</span>
+      <span class="employee-unverified-title">Unverified Account Attempts</span>
     </button>
     <div id="unverifiedAccountsBody" class="employee-unverified-body">
     <p class="section-subtitle">PoolPro signup records that have not completed app email verification.</p>
@@ -12515,13 +12516,25 @@ function renderSanitationTables(container) {
     mPools.map((pool) => ({ market, pool }))
   );
 
+  // Facility list matches the Pool Chemistry Log's facility selector (grouped by market),
+  // narrowed to the chosen market
+  const facilityGroups = groups.filter(({ market }) => sanitationMarketFilter === 'all' || market === sanitationMarketFilter);
+  if (sanitationFacilityFilter !== 'all' &&
+    !facilityGroups.some(({ pools: mPools }) => mPools.some((pool) => String(pool.id) === sanitationFacilityFilter))) {
+    sanitationFacilityFilter = 'all';
+  }
+
   const filterBar = document.createElement('div');
   filterBar.className = 'training-filter-bar sanitation-filter-bar';
   filterBar.innerHTML = `
     <span class="filter-by-label">Filter By:</span>
-    <select id="sanitationMarketFilter" class="training-filter-select">
+    <select id="sanitationMarketFilter" class="training-filter-select" aria-label="Filter sanitation methods by market">
       <option value="all">All Markets</option>
-      ${groups.map(({ market }) => `<option value="${market}">${market}</option>`).join('')}
+      ${groups.map(({ market }) => `<option value="${escapeHtml(market)}">${escapeHtml(market)}</option>`).join('')}
+    </select>
+    <select id="sanitationFacilityFilter" class="training-filter-select" aria-label="Filter sanitation methods by facility">
+      <option value="all">All Facilities</option>
+      ${facilityGroups.map(({ market, pools: mPools }) => `<optgroup label="${escapeHtml(market)}">${mPools.map((pool) => `<option value="${escapeHtml(String(pool.id))}">${escapeHtml(pool.name || pool.id)}</option>`).join('')}</optgroup>`).join('')}
     </select>
   `;
   container.appendChild(filterBar);
@@ -12530,6 +12543,12 @@ function renderSanitationTables(container) {
   marketFilter.value = sanitationMarketFilter;
   marketFilter.addEventListener('change', () => {
     sanitationMarketFilter = marketFilter.value || 'all';
+    renderSanitationTables(container);
+  });
+  const facilityFilter = filterBar.querySelector('#sanitationFacilityFilter');
+  facilityFilter.value = sanitationFacilityFilter;
+  facilityFilter.addEventListener('change', () => {
+    sanitationFacilityFilter = facilityFilter.value || 'all';
     renderSanitationTables(container);
   });
 
@@ -12553,7 +12572,9 @@ function renderSanitationTables(container) {
   table.innerHTML = '<thead><tr><th>Facility</th><th>Pool</th><th>Bleach</th><th>Granular</th><th>Tablet</th><th>No Changes</th></tr></thead>';
   const tbody = document.createElement('tbody');
 
-  const filteredRows = rows.filter(({ market }) => sanitationMarketFilter === 'all' || market === sanitationMarketFilter);
+  const filteredRows = rows.filter(({ market, pool }) =>
+    (sanitationMarketFilter === 'all' || market === sanitationMarketFilter) &&
+    (sanitationFacilityFilter === 'all' || String(pool.id) === sanitationFacilityFilter));
 
   filteredRows.forEach(({ market, pool }) => {
     const numPools = Math.max(1, Number(pool.numPools || pool.poolCount || 1));
@@ -12634,7 +12655,31 @@ function setupSanitationControls() {}
 // EMPLOYEE TABLE — Section-level overlay with Edit/Save toggle
 // ============================================================
 
+// The Employees overlay starts below the table's header row, so only the employee rows are covered
+function syncEmployeeOverlayTop() {
+  const section = document.getElementById('employeeTableSection');
+  const thead = section?.querySelector('table thead');
+  if (!section || !thead || !section.getClientRects().length) return;
+  const top = Math.max(0, thead.getBoundingClientRect().bottom - section.getBoundingClientRect().top);
+  section.style.setProperty('--employee-overlay-top', `${Math.round(top)}px`);
+}
+
+function watchEmployeeOverlayTop() {
+  const section = document.getElementById('employeeTableSection');
+  if (!section || section.dataset.overlayTopWatched === 'true') return;
+  section.dataset.overlayTopWatched = 'true';
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(() => syncEmployeeOverlayTop());
+    observer.observe(section);
+    const thead = section.querySelector('table thead');
+    if (thead) observer.observe(thead);
+  }
+  window.addEventListener('resize', syncEmployeeOverlayTop, { passive: true });
+  syncEmployeeOverlayTop();
+}
+
 function setupEmployeeOverlay() {
+  watchEmployeeOverlayTop();
   ensureEmployeeSettingsUi();
   const editBtn = document.getElementById('employeeEditBtn');
   const saveBtn = document.getElementById('employeeSaveBtn');

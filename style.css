@@ -9110,16 +9110,21 @@ table#resourceTableSection.resource-page-table-section { overflow: visible; }
   }
 }
 
-/* Settings > Sanitation Methods: each column only as wide as its contents */
+/* Settings > Sanitation Methods: the table fills its container at minimum. On narrow
+   screens it scrolls sideways, with each column only as wide as its contents. */
 #settingsModal .sanitation-market-table-wrap {
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
+}
+
+#settingsModal .sanitation-settings-scroll {
+  width: 100%;
   overflow-x: auto;
 }
 
 #settingsModal table.sanitation-table--settings {
-  width: auto !important;
-  min-width: 0 !important;
+  width: 100% !important;
+  min-width: max-content !important;
   table-layout: auto !important;
 }
 
@@ -9298,4 +9303,47 @@ body.settings-page .settings-saved-toast {
    Checked boxes keep their existing styling. */
 input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeToggle) {
   background-color: #d9d9d9 !important;
+}
+
+/* Settings > Employees: the overlay covers the employee rows, not the header row
+   (--employee-overlay-top is the header's height, set by script.js) */
+#employeeTableSection::before {
+  top: var(--employee-overlay-top, 0px) !important;
+}
+
+/* Settings > Employees: "Unverified Account Attempts" matches the "Permissions" subheading size */
+.employee-unverified-toggle {
+  font-size: 1rem;
+}
+
+/* Delete Account / Delete Selected Data: the same solid red, so destructive actions stand out */
+#deleteCurrentAccountBtn,
+#clearAllData {
+  background: #c0392b !important;
+  color: #fff;
+}
+
+#deleteCurrentAccountBtn:hover,
+#clearAllData:hover {
+  background: #a93226 !important;
+}
+
+/* Search bars are the same height (and outline) as the filter dropdowns beside them */
+#roleEmployeeSearch,
+#roleTableSearch,
+#employeeSettingsSearch,
+#alertReminderEmployeeExcludeSearch {
+  height: 40px !important;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 8px 10px !important;
+  border-style: solid !important;
+  border-width: 1px 1px 2px !important;
+  border-color: var(--poolpro-search-border, #fff) !important;
+  line-height: normal;
+}
+
+/* Market: Edit/Save toggle sits right above the checkbox list */
+.market-toggle-row {
+  margin: 4px 0 12px;
 }
