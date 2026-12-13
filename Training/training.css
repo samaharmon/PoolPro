@@ -18,8 +18,8 @@ body {
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
-  animation: poolproPageFadeIn 0.28s ease both;
-  transition: opacity 0.25s ease;
+  animation: poolproPageFadeIn 0.3s ease both;
+  transition: opacity 0.3s ease;
 }
 
 body.page-exiting {
@@ -869,10 +869,10 @@ button:active,
   overflow: hidden;
   pointer-events: none;
   transition:
-    opacity 0.2s ease,
-    transform 0.2s ease,
-    max-height 0.25s ease,
-    visibility 0s linear 0.25s;
+    opacity 0.3s ease,
+    transform 0.3s ease,
+    max-height 0.3s ease,
+    visibility 0s linear 0.3s;
 }
 
 .dropdown-menu.show {
@@ -895,13 +895,13 @@ button:active,
   background: rgba(0, 0, 0, 0.85);
   opacity: 1;
   pointer-events: none;
-  transition: opacity 0.25s ease, visibility 0s linear 0s;
+  transition: opacity 0.3s ease, visibility 0s linear 0s;
 }
 
 .poolpro-loading-overlay.hidden {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+  transition: opacity 0.3s ease, visibility 0s linear 0.3s;
 }
 
 .poolpro-loading-spinner {
@@ -1641,7 +1641,7 @@ body.dark-mode #trainingNotesInput {
   width: 28px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.3s ease;
   z-index: 5;
 }
 
@@ -1747,7 +1747,7 @@ body.dark-mode .session-row-full td {
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.3s;
   z-index: 100;
 }
 
@@ -1915,7 +1915,7 @@ body.dark-mode .sanitation-table th {
   font-size: 28px;
   line-height: 1;
   color: #f0c9b6;
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
 .settings-section-body {
@@ -1925,7 +1925,7 @@ body.dark-mode .sanitation-table th {
   transform: translateY(0);
   overflow: hidden;
   transform-origin: top center;
-  transition: grid-template-rows 0.28s ease, opacity 0.22s ease, transform 0.28s ease;
+  transition: grid-template-rows 0.3s ease, opacity 0.3s ease, transform 0.3s ease;
 }
 
 .settings-section,
@@ -1942,7 +1942,7 @@ body.dark-mode .sanitation-table th {
   min-height: 0;
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 0.22s ease, transform 0.28s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .settings-section-body > * {
@@ -1990,7 +1990,7 @@ body.dark-mode .sanitation-table th {
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s ease;
 }
 
 #trainingLoginModal.modal.visible {
@@ -2005,7 +2005,7 @@ body.dark-mode .sanitation-table th {
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
   opacity: 0;
   transform: translateY(-10px);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 #trainingLoginModal.visible .training-modal-content {
@@ -2155,7 +2155,7 @@ button:active,
   max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: hidden;
   opacity: 0;
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 #settingsModal.visible {
@@ -2943,7 +2943,7 @@ body.dark-mode .help-text {
   opacity: 0;
   pointer-events: none;
   z-index: 5;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s ease;
 }
 
 .settings-modal-content .sanitation-section.overlay-disabled::before {
@@ -3212,7 +3212,7 @@ body.dark-mode .help-text {
   overflow: hidden;
   max-height: 3000px;
   opacity: 1;
-  transition: max-height 0.35s ease, opacity 0.25s ease;
+  transition: max-height 0.35s ease, opacity 0.3s ease;
 }
 
 .emp-metrics-body.hidden {
@@ -3545,7 +3545,7 @@ body {
   background: rgba(0, 0, 0, 0.28);
   opacity: 1;
   pointer-events: none;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.3s ease;
 }
 
 .training-edit-table-shell.is-editable .training-table-body-overlay {
@@ -3886,7 +3886,7 @@ body {
   background: rgba(0, 0, 0, 0.58);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.3s ease;
 }
 
 .roles-permission-modal.visible {
@@ -4041,7 +4041,7 @@ body {
   z-index: 6000;
   background-color: rgba(0, 0, 0, 0.72);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s ease;
 }
 
 .training-signup-confirm-modal.visible {
@@ -4058,7 +4058,7 @@ body {
   padding: 0;
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .training-signup-confirm-modal.visible .training-signup-confirm-card {
@@ -4520,7 +4520,7 @@ body {
   inset: 0;
   display: none;
   opacity: 0;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.3s ease;
 }
 
 .poolpro-confirm-modal {
@@ -4630,7 +4630,7 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s ease;
 }
 
 .attendance-modal.visible {
@@ -4649,7 +4649,7 @@ body {
   overflow: hidden;
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .attendance-modal.visible .modal-content.large {
@@ -5021,7 +5021,7 @@ table thead td {
   opacity: 0;
   visibility: hidden;
   transform: translateY(-6px);
-  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s;
 }
 
 .settings-saved-toast.visible {
@@ -5240,7 +5240,7 @@ body.dark-mode .settings-section-caret,
   z-index: 6;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.3s ease;
 }
 
 .dropdown-menu::before {
@@ -5587,7 +5587,7 @@ body.dark-mode .settings-section-caret,
 .poolpro-overlay-fade-in::after,
 .training-table-body-overlay.poolpro-overlay-fade-in,
 .supply-needed-overlay.poolpro-overlay-fade-in {
-  animation: poolproOverlayFadeIn 0.26s ease;
+  animation: poolproOverlayFadeIn 0.3s ease;
 }
 
 @keyframes poolproCellTintIn {
@@ -5602,7 +5602,7 @@ tbody.poolpro-overlay-fade-in td {
   position: fixed;
   z-index: 10050;
   pointer-events: none;
-  animation: poolproOverlayFadeOut 0.26s ease forwards;
+  animation: poolproOverlayFadeOut 0.3s ease forwards;
 }
 
 /* Settings > Account Management: Change Email / Change Password above Delete Account */
@@ -5617,4 +5617,32 @@ tbody.poolpro-overlay-fade-in td {
    Checked boxes keep their existing styling. */
 input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeToggle) {
   background-color: #d9d9d9 !important;
+}
+
+/* Supervisor menu: Settings sits right above Logout and the two share one continuous
+   gradient (each button shows half of a gradient twice its height) */
+.dropdown-menu .dropdown-item.menu-settings-gradient,
+.dropdown-menu.supervisor-layout .dropdown-item.logout {
+  background-color: transparent !important;
+  background-image: var(--poolpro-accent-gradient) !important;
+  background-size: 100% 200% !important;
+  background-repeat: no-repeat !important;
+  color: #fff !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+}
+
+.dropdown-menu .dropdown-item.menu-settings-gradient {
+  background-position: 0 0 !important;
+}
+
+.dropdown-menu.supervisor-layout .dropdown-item.logout {
+  background-position: 0 100% !important;
+}
+
+.dropdown-menu .dropdown-item.menu-settings-gradient:hover,
+.dropdown-menu.supervisor-layout .dropdown-item.logout:hover {
+  filter: brightness(0.82);
 }

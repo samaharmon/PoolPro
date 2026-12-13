@@ -194,7 +194,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
   flex: 0 0 auto;
   font-size: 28px;
   line-height: 1;
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
 .duties-manager-toggle[aria-expanded="false"] .duties-manager-caret {
@@ -207,7 +207,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
   opacity: 1;
   transform: translateY(0);
   overflow: hidden;
-  transition: grid-template-rows 0.32s ease, opacity 0.24s ease, transform 0.32s ease;
+  transition: grid-template-rows 0.32s ease, opacity 0.3s ease, transform 0.32s ease;
 }
 
 .duties-manager-body.collapsed {
@@ -219,7 +219,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 .duties-manager-body-inner {
   min-height: 0;
   overflow: hidden;
-  transition: opacity 0.24s ease, transform 0.32s ease;
+  transition: opacity 0.3s ease, transform 0.32s ease;
 }
 
 .duties-manager-section-open .duties-manager-body-inner {
@@ -549,7 +549,7 @@ body.dark-mode .duties-shift-option.active {
   padding: 24px;
   background: rgba(0, 0, 0, 0.72);
   opacity: 0;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.3s ease;
 }
 
 .duties-upload-progress-modal.visible {

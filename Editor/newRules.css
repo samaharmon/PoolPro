@@ -1348,7 +1348,7 @@ body.dark-mode .pool-rule-block {
 .rules-table.overlay-disabled {
   opacity: 0.5;
   pointer-events: none;
-  transition: opacity 0.15s;
+  transition: opacity 0.3s;
 }
 
 /* Full grey-out overlay for editable metadata sections when locked */

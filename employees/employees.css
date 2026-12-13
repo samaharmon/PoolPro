@@ -434,7 +434,7 @@ body.dark-mode .emp-table tbody tr:hover td {
   overflow: hidden;
   max-height: 6000px;
   opacity: 1;
-  transition: max-height 0.35s ease, opacity 0.25s ease;
+  transition: max-height 0.35s ease, opacity 0.3s ease;
 }
 
 .emp-metrics-body.hidden {

@@ -178,7 +178,7 @@ function showPageLoadingOverlay() {
   }, PAGE_LOADING_DELAY_MS);
 }
 
-function navigateWithPoolProFade(target, delay = 260) {
+function navigateWithPoolProFade(target, delay = 300) {
   if (!target) return;
   closeDropdownMenus();
   document.body.classList.add('page-exiting');
@@ -196,7 +196,7 @@ function openPoolProModal(modal, display = 'flex') {
   requestAnimationFrame(() => modal.classList.add('visible'));
 }
 
-function closePoolProModal(modal, delay = 280) {
+function closePoolProModal(modal, delay = 320) {
   if (!modal) return;
   modal.classList.add('poolpro-modal-closing');
   modal.classList.remove('visible');
@@ -855,7 +855,7 @@ function hideSharedModalOverlayIfUnused() {
     if (!settingsModal?.classList.contains('visible') && !feedbackModal?.classList.contains('visible')) {
       overlay.style.display = 'none';
     }
-  }, 250);
+  }, 320);
 }
 
 function resetOrphanedSharedModalOverlay() {
@@ -1421,7 +1421,7 @@ window.closeSettings = function () {
   if (modal) {
     closePoolProModal(modal);
   }
-  setTimeout(hideSharedModalOverlayIfUnused, 250);
+  setTimeout(hideSharedModalOverlayIfUnused, 320);
 };
 
 // Close settings modal when clicking the overlay
@@ -2296,7 +2296,7 @@ window.closeModal = function () {
   closePoolProModal(modal);
   setTimeout(() => {
     hideSharedModalOverlayIfUnused();
-  }, 250);
+  }, 320);
   const supSection = document.getElementById('supervisorNotifySection');
   if (supSection) supSection.style.display = 'none';
 };
@@ -3378,8 +3378,9 @@ function maybeShowImportantUpdatesNotice() {
   document.body.appendChild(overlay);
 }
 
-// Supervisor menu layout: "Supervisor Tools" first (with extra copies of a few everyday pages),
-// then a folded "Employee Tools" section holding every normal link, then Logout.
+// Supervisor menu layout: a folded "Employee Tools" section holding every normal link first,
+// then "Supervisor Tools" (with extra copies of a few everyday pages), then Settings and Logout,
+// which share one gradient.
 // Everyone else keeps the original order.
 const SUPERVISOR_MENU_COPIES = ['operational-status', 'resources', 'todo-list'];
 // Supervisor Tools order (copies are matched by their data-nav-copy value)
@@ -3401,7 +3402,7 @@ function arrangeSupervisorMenuLayout(menu, sup) {
 
   if (!sup) {
     menu.querySelectorAll('.supervisor-copy, .dropdown-group-toggle').forEach((el) => el.remove());
-    original.forEach((el) => { el.classList.remove('employee-tool'); menu.appendChild(el); });
+    original.forEach((el) => { el.classList.remove('employee-tool', 'menu-settings-gradient'); menu.appendChild(el); });
     menu.classList.remove('supervisor-layout', 'employee-tools-collapsed');
     return;
   }
@@ -3442,11 +3443,13 @@ function arrangeSupervisorMenuLayout(menu, sup) {
     // Unlisted supervisor links keep their order, just before Settings
     return idx >= 0 ? idx : SUPERVISOR_TOOLS_ORDER.indexOf('settings') - 0.5;
   };
-  const supervisorTools = [...supervisorItems, ...copies]
+  const settingsLinks = supervisorItems.filter((el) => el.dataset.nav === 'settings');
+  const supervisorTools = [...supervisorItems.filter((el) => el.dataset.nav !== 'settings'), ...copies]
     .map((el, i) => ({ el, i }))
     .sort((a, b) => (rank(a.el) - rank(b.el)) || (a.i - b.i))
     .map(({ el }) => el);
-  [...supervisorTools, toggle, ...employeeItems, ...logout].forEach((el) => menu.appendChild(el));
+  settingsLinks.forEach((el) => el.classList.add('menu-settings-gradient'));
+  [toggle, ...employeeItems, ...supervisorTools, ...settingsLinks, ...logout].forEach((el) => menu.appendChild(el));
   employeeItems.forEach((el) => el.classList.add('employee-tool'));
   menu.classList.add('supervisor-layout');
   if (!menu.classList.contains('show')) menu.classList.add('employee-tools-collapsed');
@@ -3522,7 +3525,7 @@ window.setupDropdownVisibility = function () {
       item.classList.remove('supervisor-group-start', 'supervisor-group-end');
     });
     const visibleSupervisorItems = Array.from(m.querySelectorAll('.supervisor-only'))
-      .filter((item) => item.style.display !== 'none');
+      .filter((item) => item.style.display !== 'none' && !item.classList.contains('menu-settings-gradient'));
     m.classList.toggle('supervisor-active', visibleSupervisorItems.length > 0);
     if (visibleSupervisorItems.length) {
       visibleSupervisorItems[0].classList.add('supervisor-group-start');
@@ -3951,9 +3954,18 @@ function ensureAlertsRemindersSettingsSection() {
   }
 
   section.innerHTML = `
-    <p class="section-subtitle">Create reminders that appear on a full-screen yellow popup after users log in.</p>
+    <div class="alerts-type-toggle" role="group" aria-label="Message type">
+      <div class="alerts-type-choice">
+        <button type="button" class="alerts-type-option active" data-alert-type="alert" aria-pressed="true">Alert</button>
+        <span class="alerts-type-help" tabindex="0" role="img" aria-label="About alerts">?<span class="alerts-type-callout" role="tooltip">Alerts are messages delivered to communicate changes in policy or facility operation.</span></span>
+      </div>
+      <div class="alerts-type-choice">
+        <button type="button" class="alerts-type-option" data-alert-type="reminder" aria-pressed="false">Reminder</button>
+        <span class="alerts-type-help" tabindex="0" role="img" aria-label="About reminders">?<span class="alerts-type-callout" role="tooltip">Reminders are messages delivered to prompt employees to complete tasks, many of which repeat on specific intervals.</span></span>
+      </div>
+    </div>
     <div class="alerts-reminders-form sanitation-section">
-      <h4>Display Settings</h4>
+      <h4>Message Display Settings</h4>
       <div class="settings-row alerts-reminders-grid">
         <div class="settings-field">
           <label for="alertReminderStartDate">Start Date</label>
@@ -3989,13 +4001,13 @@ function ensureAlertsRemindersSettingsSection() {
         </div>
       </div>
       <fieldset class="alerts-reminder-fieldset">
-        <legend>Roles</legend>
+        <legend>Show message to employees in these roles:</legend>
         <div class="alerts-role-checkboxes" id="alertReminderRoles">
           ${getAlertReminderRoleOptionsMarkup()}
         </div>
       </fieldset>
       <fieldset class="alerts-reminder-fieldset">
-        <legend>Excluded Employees</legend>
+        <legend>Exclude these employees:</legend>
         <div class="settings-field roles-search-field alert-reminder-exclusion-search-field">
           <label for="alertReminderEmployeeExcludeSearch">Employee</label>
           <input type="text" id="alertReminderEmployeeExcludeSearch" autocomplete="off" placeholder="Type a name, email, or username">
@@ -4010,14 +4022,10 @@ function ensureAlertsRemindersSettingsSection() {
         </div>
         <div id="alertReminderExcludedFacilities" class="alerts-excluded-facilities"></div>
       </fieldset>
-      <h4>Completion Cancellation</h4>
+      <h4>Message Termination</h4>
       <div class="settings-row alerts-reminders-grid alerts-reminders-cancel-grid">
-        <label class="alerts-reminder-toggle settings-field-full">
-          <input type="checkbox" id="alertReminderContinueUntilComplete" class="market-filter-checkbox">
-          <span>Continue showing until the selected completion condition is satisfied</span>
-        </label>
         <div class="settings-field settings-field-full">
-          <label for="alertReminderCancelForm">Cancel the alert if:</label>
+          <label for="alertReminderCancelForm">Terminate the message if:</label>
           <select id="alertReminderCancelForm" class="training-filter-select">
             ${getAlertReminderCancelFormOptionsMarkup()}
           </select>
@@ -4028,7 +4036,12 @@ function ensureAlertsRemindersSettingsSection() {
             ${getAlertReminderCancelPeriodOptionsMarkup()}
           </select>
         </div>
+        <label class="alerts-reminder-toggle settings-field-full">
+          <input type="checkbox" id="alertReminderContinueUntilComplete" class="market-filter-checkbox">
+          <span>Continue showing the message until the required completion conditions are met.</span>
+        </label>
       </div>
+      <h4>Message Content</h4>
       <div class="alerts-editor-toolbar" aria-label="Reminder formatting">
         <button type="button" data-alert-cmd="bold" aria-label="Bold"><strong>B</strong></button>
         <button type="button" data-alert-cmd="italic" aria-label="Italic"><em>I</em></button>
@@ -4329,9 +4342,27 @@ function applyAlertReminderEditorFontSize(value) {
   editor.dataset.fontSize = fontSize;
 }
 
+// Alert / Reminder toggle at the top of the Alerts and Reminders page.
+// Alerts show on the yellow popup; reminders on an orange one.
+function getSelectedAlertReminderType() {
+  const active = document.querySelector('.alerts-type-option.active');
+  return active?.dataset.alertType === 'reminder' ? 'reminder' : 'alert';
+}
+
+function setAlertReminderType(type) {
+  const value = type === 'reminder' ? 'reminder' : 'alert';
+  document.querySelectorAll('.alerts-type-option').forEach((btn) => {
+    const on = btn.dataset.alertType === value;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  document.getElementById('alertsRemindersSettings')?.setAttribute('data-alert-type', value);
+}
+
 function normalizeAlertReminder(item = {}) {
   return {
     id: String(item.id || generateAlertReminderId()),
+    type: item.type === 'reminder' ? 'reminder' : 'alert',
     startDate: String(item.startDate || ''),
     endDate: String(item.endDate || ''),
     startTime: String(item.startTime || ''),
@@ -4394,6 +4425,7 @@ function clearAlertsReminderForm() {
   });
   const repeat = document.getElementById('alertReminderRepeat');
   if (repeat) repeat.value = 'Daily';
+  setAlertReminderType('alert');
   const fontSize = document.getElementById('alertReminderFontSize');
   if (fontSize) fontSize.value = '';
   const cancelForm = document.getElementById('alertReminderCancelForm');
@@ -4439,6 +4471,7 @@ function populateAlertsReminderForm(reminder, source = 'active') {
     const input = document.getElementById(id);
     if (input) input.value = value;
   });
+  setAlertReminderType(normalized.type);
   setAlertReminderRoleCheckboxes(normalized.roles);
   setAlertReminderExcludedEmployees(normalized.excludedEmployees);
   setAlertReminderExcludedFacilities(normalized.excludedFacilities);
@@ -4460,6 +4493,7 @@ function getAlertsReminderFormValues() {
     startTime: document.getElementById('alertReminderStartTime')?.value || '',
     endTime: document.getElementById('alertReminderEndTime')?.value || '',
     repeat: document.getElementById('alertReminderRepeat')?.value || 'Daily',
+    type: getSelectedAlertReminderType(),
     fontSize: normalizeAlertReminderFontSize(document.getElementById('alertReminderFontSize')?.value || ''),
     roles: getSelectedAlertReminderRoles(),
     excludedEmployees: getSelectedAlertReminderExcludedEmployees(),
@@ -4560,7 +4594,9 @@ function renderReminderListItem(reminder, source) {
       ? ` • Cancels when ${getAlertCancelFormLabel(reminder.cancelFormKey)} is complete for the ${getAlertCancelPeriodLabel(reminder.cancelPeriod).toLowerCase()}`
       : '';
   const continueLabel = reminder.continueUntilComplete ? ' • Continues until completed/submitted' : '';
+  item.classList.add(`alerts-reminder-list-item--${reminder.type}`);
   loadBtn.innerHTML = `
+    <span class="alerts-reminder-type-badge">${reminder.type === 'reminder' ? 'Reminder' : 'Alert'}</span>
     <span class="alerts-reminder-list-title">${escapeHtml(preview)}</span>
     <span class="alerts-reminder-list-meta">${escapeHtml(reminder.startDate)} ${escapeHtml(reminder.startTime)} - ${escapeHtml(reminder.endDate)} ${escapeHtml(reminder.endTime)} • ${escapeHtml(reminder.repeat)} • ${escapeHtml(rolesLabel)}${escapeHtml(fontSizeLabel)}${escapeHtml(excludedLabel)}${escapeHtml(excludedStaffLabel)}${escapeHtml(cancelLabel)}${escapeHtml(continueLabel)}</span>
   `;
@@ -4597,6 +4633,11 @@ function setupAlertsRemindersUI() {
   setupAlertReminderFacilityExclusionSelect();
 
   section.addEventListener('click', async (event) => {
+    const typeBtn = event.target.closest('.alerts-type-option');
+    if (typeBtn) {
+      setAlertReminderType(typeBtn.dataset.alertType);
+      return;
+    }
     const toolbarBtn = event.target.closest('[data-alert-cmd]');
     if (toolbarBtn) {
       event.preventDefault();
@@ -4690,7 +4731,7 @@ function showPoolProPrompt({
       modal.removeEventListener('click', handleBackdropClick);
       document.removeEventListener('keydown', handleKeydown, true);
       closePoolProModal(modal);
-      setTimeout(() => resolve(value), 280);
+      setTimeout(() => resolve(value), 320);
     };
     const handleBackdropClick = (event) => {
       if (event.target === modal) close(null);
@@ -4739,7 +4780,7 @@ function showPoolProConfirmation({ title = 'Confirm Action', message = '', confi
       closePoolProModal(modal);
       setTimeout(() => {
         resolve(result);
-      }, 280);
+      }, 320);
     };
     modal.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => close(false), { once: true });
     modal.querySelector('[data-confirm-ok]')?.addEventListener('click', () => close(true), { once: true });
@@ -5170,10 +5211,17 @@ async function maybeShowActiveAlertRemindersOnPageLoad() {
     sessionStorage.setItem(key, 'true');
     due.push(item);
   }
-  if (due.length) showActiveAlertReminderPopup(due);
+  if (!due.length) return;
+  const alerts = due.filter((item) => item.type !== 'reminder');
+  const reminders = due.filter((item) => item.type === 'reminder');
+  if (alerts.length) {
+    showActiveAlertReminderPopup(alerts, 'alert', reminders.length ? () => showActiveAlertReminderPopup(reminders, 'reminder') : null);
+  } else {
+    showActiveAlertReminderPopup(reminders, 'reminder');
+  }
 }
 
-function showActiveAlertReminderPopup(reminders) {
+function showActiveAlertReminderPopup(reminders, type = 'alert', onClosed = null) {
   let modal = document.getElementById('poolproAlertReminderPopup');
   if (!modal) {
     modal = document.createElement('div');
@@ -5181,6 +5229,7 @@ function showActiveAlertReminderPopup(reminders) {
     modal.className = 'poolpro-alert-popup';
     document.body.appendChild(modal);
   }
+  modal.classList.toggle('poolpro-alert-popup--reminder', type === 'reminder');
   modal.innerHTML = `
     <div class="poolpro-alert-popup-card">
       <button type="button" class="poolpro-alert-popup-close" aria-label="Close">&times;</button>
@@ -5192,7 +5241,10 @@ function showActiveAlertReminderPopup(reminders) {
       </div>
     </div>
   `;
-  const close = () => closePoolProModal(modal);
+  const close = () => {
+    closePoolProModal(modal);
+    if (onClosed) setTimeout(onClosed, 450);
+  };
   modal.querySelector('.poolpro-alert-popup-close')?.addEventListener('click', close);
   openPoolProModal(modal);
 }
@@ -7888,14 +7940,14 @@ function closeOperationalClosureModal() {
   const modal = document.getElementById('operationalClosureModal');
   const overlay = document.getElementById('operationalClosureOverlay');
   if (modal) {
-    closePoolProModal(modal, 250);
+    closePoolProModal(modal, 320);
     modal.setAttribute('aria-hidden', 'true');
   }
   if (overlay) {
     overlay.classList.remove('visible');
     setTimeout(() => {
       if (!overlay.classList.contains('visible')) overlay.style.display = 'none';
-    }, 250);
+    }, 320);
   }
 }
 
@@ -8198,6 +8250,8 @@ let lifeguardAccountsLoaded = false;
 const LIFEGUARD_ACCOUNT_CACHE_MS = 5 * 60 * 1000;
 const lifeguardAccountLookupAt = new Map();
 let unverifiedAccountsLoadedAt = 0;
+const UNVERIFIED_ACCOUNTS_PER_PAGE = 10;
+let unverifiedAccountsPage = 1;
 let settingsEmployeesActive = false;
 let editingEmployeeIdx = -1;
 let employeeMarketFilter = 'all';
@@ -8272,11 +8326,10 @@ function ensureUnverifiedAccountsSection() {
   const section = document.createElement('div');
   section.id = 'unverifiedAccountsSection';
   section.className = 'employee-unverified-section';
-  section.classList.add('collapsed');
   section.innerHTML = `
-    <button type="button" class="employee-unverified-toggle" aria-expanded="false" aria-controls="unverifiedAccountsBody">
+    <h4 class="employee-unverified-toggle employee-unverified-heading">
       <span class="employee-unverified-title">Unverified Account Attempts</span>
-    </button>
+    </h4>
     <div id="unverifiedAccountsBody" class="employee-unverified-body">
     <p class="section-subtitle">PoolPro signup records that have not completed app email verification.</p>
     <div id="unverifiedAccountsTableSection" class="sanitation-section">
@@ -8291,13 +8344,10 @@ function ensureUnverifiedAccountsSection() {
     </div>
     </div>
   `;
-  // Folded by default: the full account list is read only when this is opened.
-  section.querySelector('.employee-unverified-toggle').addEventListener('click', async (event) => {
-    const toggle = event.currentTarget;
-    const opening = section.classList.contains('collapsed');
-    section.classList.toggle('collapsed', !opening);
-    toggle.setAttribute('aria-expanded', String(opening));
-    if (!opening) return;
+  // Always shown. The full account list is read once, when the table first scrolls into view.
+  const loadUnverifiedAccountsOnce = async () => {
+    if (section.dataset.unverifiedLoadStarted === 'true') return;
+    section.dataset.unverifiedLoadStarted = 'true';
     if (unverifiedAccountsLoadedAt && (Date.now() - unverifiedAccountsLoadedAt) < LIFEGUARD_ACCOUNT_CACHE_MS) {
       renderUnverifiedAccountsTable();
       return;
@@ -8307,7 +8357,17 @@ function ensureUnverifiedAccountsSection() {
     await loadLifeguardAccounts();
     renderUnverifiedAccountsTable();
     renderEmployeesTable();
-  });
+  };
+  if (typeof IntersectionObserver !== 'undefined') {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      loadUnverifiedAccountsOnce();
+    }, { rootMargin: '200px 0px' });
+    observer.observe(section);
+  } else {
+    loadUnverifiedAccountsOnce();
+  }
 
   const deleteAllWrap = document.getElementById('employeeDeleteAllBtn')?.parentElement;
   if (deleteAllWrap && deleteAllWrap.parentElement === tableSection.parentElement) {
@@ -9164,18 +9224,27 @@ function renderUnverifiedAccountsTable() {
   tbody.innerHTML = '';
 
   if (!unverifiedAccountsLoadedAt) {
-    // Not read yet (the fold-out is closed), or the read failed.
-    if (!lifeguardAccountsLoaded && document.getElementById('unverifiedAccountsSection')?.classList.contains('collapsed') === false) {
+    // Not read yet (the table has not scrolled into view), or the read failed.
+    document.getElementById('unverifiedAccountsPagination')?.remove();
+    if (!lifeguardAccountsLoaded && document.getElementById('unverifiedAccountsSection')?.dataset.unverifiedLoadStarted === 'true') {
       tbody.innerHTML = `<tr><td colspan="${UNVERIFIED_ACCOUNT_COLUMNS.length}">Unable to load account attempts right now.</td></tr>`;
     }
     return;
   }
 
-  const rows = getUnverifiedAccountRows();
-  if (!rows.length) {
+  const allRows = getUnverifiedAccountRows();
+  if (!allRows.length) {
+    document.getElementById('unverifiedAccountsPagination')?.remove();
     tbody.innerHTML = `<tr><td colspan="${UNVERIFIED_ACCOUNT_COLUMNS.length}">No unverified account attempts found.</td></tr>`;
     return;
   }
+
+  // 10 per page
+  const totalPages = Math.max(1, Math.ceil(allRows.length / UNVERIFIED_ACCOUNTS_PER_PAGE));
+  unverifiedAccountsPage = Math.min(Math.max(1, unverifiedAccountsPage), totalPages);
+  const pageStart = (unverifiedAccountsPage - 1) * UNVERIFIED_ACCOUNTS_PER_PAGE;
+  const rows = allRows.slice(pageStart, pageStart + UNVERIFIED_ACCOUNTS_PER_PAGE);
+  renderUnverifiedAccountsPagination(totalPages);
 
   rows.forEach((account) => {
     const tr = document.createElement('tr');
@@ -9284,6 +9353,59 @@ async function overrideEmailVerificationForAccount(account = {}) {
   await fetchLifeguardAccountsForKeys([normalized.username], { force: true });
   renderEmployeesTable();
   renderUnverifiedAccountsTable();
+}
+
+// Page arrows and a page picker under Unverified Account Attempts (only when there are more than 10)
+function renderUnverifiedAccountsPagination(totalPages) {
+  document.getElementById('unverifiedAccountsPagination')?.remove();
+  const tableSection = document.getElementById('unverifiedAccountsTableSection');
+  if (!tableSection || totalPages <= 1) return;
+
+  const container = document.createElement('div');
+  container.id = 'unverifiedAccountsPagination';
+  container.className = 'emp-pagination-row';
+  const goTo = (page) => { unverifiedAccountsPage = page; renderUnverifiedAccountsTable(); };
+
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'emp-pagination-arrow';
+  backBtn.textContent = '←';
+  backBtn.setAttribute('aria-label', 'Previous page');
+  if (unverifiedAccountsPage > 1) {
+    backBtn.addEventListener('click', () => goTo(unverifiedAccountsPage - 1));
+  } else {
+    backBtn.style.visibility = 'hidden';
+    backBtn.disabled = true;
+  }
+  container.appendChild(backBtn);
+
+  const sel = document.createElement('select');
+  sel.className = 'training-filter-select emp-pagination-select';
+  sel.setAttribute('aria-label', 'Page');
+  for (let p = 1; p <= totalPages; p++) {
+    const opt = document.createElement('option');
+    opt.value = String(p);
+    opt.textContent = `Page ${p}`;
+    if (p === unverifiedAccountsPage) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener('change', () => goTo(Number(sel.value)));
+  container.appendChild(sel);
+
+  const fwdBtn = document.createElement('button');
+  fwdBtn.type = 'button';
+  fwdBtn.className = 'emp-pagination-arrow';
+  fwdBtn.textContent = '→';
+  fwdBtn.setAttribute('aria-label', 'Next page');
+  if (unverifiedAccountsPage < totalPages) {
+    fwdBtn.addEventListener('click', () => goTo(unverifiedAccountsPage + 1));
+  } else {
+    fwdBtn.style.visibility = 'hidden';
+    fwdBtn.disabled = true;
+  }
+  container.appendChild(fwdBtn);
+
+  tableSection.insertAdjacentElement('afterend', container);
 }
 
 function renderEmployeePagination(totalPages) {
@@ -9995,7 +10117,7 @@ function setupRolePermissionModalEvents() {
       if (!modal.classList.contains('visible')) {
         modal.classList.add('hidden');
       }
-    }, 250);
+    }, 320);
   };
   modal.addEventListener('click', (event) => {
     if (event.target === modal) close();
@@ -13109,7 +13231,9 @@ function setupClearData() {
 function setupDarkMode() {
   document.body.classList.add('dark-mode');
   localStorage.setItem('chemlogDarkMode', 'true');
-  setTimeout(() => document.body.classList.add('dark-mode-transition'), 50);
+  // Dark mode is always on, so the 'dark-mode-transition' class is no longer added: its
+  // !important rule replaced every element's transition and stopped the menu, modal and
+  // overlay fades from animating.
 }
 
 // ============================================================
@@ -15705,7 +15829,7 @@ function closePhotoViewOverlay() {
   overlay.classList.remove('visible');
   setTimeout(() => {
     if (!overlay.classList.contains('visible')) overlay.style.display = 'none';
-  }, 220);
+  }, 320);
 }
 
 window.openPhotoModal = function(url, gallery = []) {

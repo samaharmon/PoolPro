@@ -10,8 +10,8 @@ body {
   width: 100%;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  animation: homePageFadeIn 0.28s ease both;
-  transition: opacity 0.25s ease;
+  animation: homePageFadeIn 0.3s ease both;
+  transition: opacity 0.3s ease;
 }
 
 html {
@@ -69,7 +69,8 @@ body.page-exiting .home-header {
   flex-direction: column;
   position: relative;
   isolation: isolate;
-  background: linear-gradient(135deg, #69140e 0%, #202834 100%);
+  /* Solid black home page background */
+  background: #000;
 }
 
 .home-body::before {
@@ -78,7 +79,7 @@ body.page-exiting .home-header {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: rgba(0, 0, 0, 0.85);
+  background: #000;
 }
 
 .home-header {
@@ -234,7 +235,7 @@ body.page-exiting .home-header {
   opacity: 0;
   visibility: hidden;
   pointer-events: auto;
-  transition: opacity 0.18s ease, visibility 0.18s ease;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 
 .home-action-loading-overlay.visible {
@@ -311,7 +312,7 @@ body.page-exiting .home-header {
   padding: 20px;
   background: rgba(0, 0, 0, 0.58);
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.3s ease;
 }
 
 .home-cleanliness-reminder-modal.visible {
@@ -328,7 +329,7 @@ body.page-exiting .home-header {
   text-align: center;
   opacity: 0;
   transform: translateY(8px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .home-cleanliness-reminder-modal.visible .home-cleanliness-reminder-card {
@@ -582,7 +583,7 @@ body.page-exiting .home-header {
   font-family: "Franklin Gothic Medium", Arial, sans-serif;
   text-align: center;
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+  transition: background-color 0.3s ease, color 0.3s ease, opacity 0.3s ease;
 }
 
 .home-create-link-btn:hover {
@@ -838,7 +839,7 @@ body.page-exiting .home-header {
   line-height: 1;
   padding: 2px 4px;
   opacity: 0.6;
-  transition: opacity 0.15s;
+  transition: opacity 0.3s;
 }
 
 .first-visit-tip-close:hover {

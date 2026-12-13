@@ -51,7 +51,10 @@
         </div>
         <div class="form-group" id="homePasswordGroup">
           <label id="homePasswordLabel" for="homePasswordInput">Password</label>
-          <input type="password" id="homePasswordInput" autocomplete="current-password webauthn" name="password">
+          <div class="home-password-input-wrap">
+            <input type="password" id="homePasswordInput" autocomplete="current-password webauthn" name="password">
+            <button type="button" class="home-password-toggle" data-password-toggle="homePasswordInput" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
         </div>
 
         <button type="button" class="home-create-link-btn" id="homeShowCreateAccountBtn">Create Account</button>
@@ -94,11 +97,17 @@
           </div>
           <div class="form-group">
             <label for="homeCreatePasswordInput">Password</label>
-            <input type="password" id="homeCreatePasswordInput" autocomplete="new-password">
+            <div class="home-password-input-wrap">
+              <input type="password" id="homeCreatePasswordInput" autocomplete="new-password">
+              <button type="button" class="home-password-toggle" data-password-toggle="homeCreatePasswordInput" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
           </div>
           <div class="form-group">
             <label for="homeCreateConfirmPasswordInput">Confirm Password</label>
-            <input type="password" id="homeCreateConfirmPasswordInput" autocomplete="new-password">
+            <div class="home-password-input-wrap">
+              <input type="password" id="homeCreateConfirmPasswordInput" autocomplete="new-password">
+              <button type="button" class="home-password-toggle" data-password-toggle="homeCreateConfirmPasswordInput" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
           </div>
         </div>
 
