@@ -3548,8 +3548,9 @@ function keepFootersBelowFold() {
       delete parent.dataset.footerFoldMinHeight;
     }
     if (!footer.offsetParent) return;
-    const scrollTop = window.scrollY + (document.body.scrollTop || 0);
-    const top = footer.getBoundingClientRect().top + scrollTop;
+    // Layout position (ignores the pages' slide-in fade transforms)
+    let top = 0;
+    for (let el = footer; el; el = el.offsetParent) top += el.offsetTop;
     if (top >= viewportHeight) return;
     const push = Math.ceil(viewportHeight - top);
     if (getComputedStyle(parent).display.includes('flex')) {
@@ -3558,6 +3559,12 @@ function keepFootersBelowFold() {
       parent.dataset.footerFoldMinHeight = 'true';
     } else {
       footer.style.marginTop = `${(parseFloat(getComputedStyle(footer).marginTop) || 0) + push}px`;
+      // The footer's top margin can merge with the bottom margin above it; top up any shortfall
+      let newTop = 0;
+      for (let el = footer; el; el = el.offsetParent) newTop += el.offsetTop;
+      if (newTop < viewportHeight) {
+        footer.style.marginTop = `${parseFloat(footer.style.marginTop) + Math.ceil(viewportHeight - newTop)}px`;
+      }
     }
   });
 }
