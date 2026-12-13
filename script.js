@@ -486,7 +486,7 @@ function injectOperationalStatusMenuLinks() {
     link.href = isOperationalPage ? 'operational.html' : `${prefix}operational/operational.html`;
     link.className = `dropdown-item${isOperationalPage ? ' active-page' : ''}`;
     link.dataset.nav = 'operational-status';
-    link.textContent = 'System Maintenance Log';
+    link.textContent = 'Facility Maintenance Log';
     anchorLink.insertAdjacentElement('afterend', link);
   });
 }
@@ -2755,7 +2755,7 @@ const PERMISSION_DEFINITIONS = [
   { key: 'cleanlinessReport', label: 'Opening and Closing Reports' },
   { key: 'desLogbooks', label: 'DES Logbook Report' },
   { key: 'managerialReport', label: 'Chemical Inventory Log' },
-  { key: 'operationalStatusLog', label: 'System Maintenance Log' },
+  { key: 'operationalStatusLog', label: 'Facility Maintenance Log' },
   { key: 'inventory', label: 'Inventory' },
   { key: 'todoList', label: 'To Do List' },
   { key: 'resources', label: 'Resources' },
@@ -3382,6 +3382,36 @@ function maybeShowImportantUpdatesNotice() {
 // then "Supervisor Tools" (with extra copies of a few everyday pages), then Settings and Logout,
 // which share one gradient.
 // Everyone else keeps the original order.
+// Supervisor Tools starts unfolded at each login. Folding it is remembered for the rest of
+// that login (tied to the login token's sign-in time), until it is unfolded again.
+const SUPERVISOR_TOOLS_FOLD_KEY = 'poolproSupervisorToolsFolded';
+function getSupervisorLoginSignature() {
+  try {
+    const token = JSON.parse(localStorage.getItem('loginToken') || 'null');
+    return token ? String(token.verifiedAt || token.expires || '') : '';
+  } catch {
+    return '';
+  }
+}
+
+function isSupervisorToolsFolded() {
+  const signature = getSupervisorLoginSignature();
+  return !!signature && localStorage.getItem(SUPERVISOR_TOOLS_FOLD_KEY) === signature;
+}
+
+function applySupervisorToolsFold(menu) {
+  const folded = isSupervisorToolsFolded();
+  menu.classList.toggle('supervisor-tools-collapsed', folded);
+  menu.querySelector('.supervisor-tools-toggle')?.setAttribute('aria-expanded', String(!folded));
+}
+
+function setSupervisorToolsFolded(folded) {
+  if (folded) localStorage.setItem(SUPERVISOR_TOOLS_FOLD_KEY, getSupervisorLoginSignature());
+  else localStorage.removeItem(SUPERVISOR_TOOLS_FOLD_KEY);
+  // Every copy of the menu (e.g. the floating header's) follows
+  document.querySelectorAll('.dropdown-menu.supervisor-layout').forEach(applySupervisorToolsFold);
+}
+
 const SUPERVISOR_MENU_COPIES = ['operational-status', 'resources', 'todo-list'];
 // Supervisor Tools order (copies are matched by their data-nav-copy value)
 const SUPERVISOR_TOOLS_ORDER = ['dashboard', 'employees', 'operational-status', 'testing', 'training-setup', 'todo-list', 'alerts-reminders', 'resources', 'site-editor', 'settings'];
@@ -3402,8 +3432,8 @@ function arrangeSupervisorMenuLayout(menu, sup) {
 
   if (!sup) {
     menu.querySelectorAll('.supervisor-copy, .dropdown-group-toggle').forEach((el) => el.remove());
-    original.forEach((el) => { el.classList.remove('employee-tool', 'menu-settings-gradient'); menu.appendChild(el); });
-    menu.classList.remove('supervisor-layout', 'employee-tools-collapsed');
+    original.forEach((el) => { el.classList.remove('employee-tool', 'supervisor-tool', 'menu-settings-gradient'); menu.appendChild(el); });
+    menu.classList.remove('supervisor-layout', 'employee-tools-collapsed', 'supervisor-tools-collapsed');
     return;
   }
 
@@ -3411,7 +3441,7 @@ function arrangeSupervisorMenuLayout(menu, sup) {
   const supervisorItems = original.filter((el) => el.matches('.supervisor-only'));
   const employeeItems = original.filter((el) => !el.matches('.supervisor-only, .logout'));
 
-  // Copies of System Maintenance Log, Resources and To Do List for the Supervisor Tools section
+  // Copies of Facility Maintenance Log, Resources and To Do List for the Supervisor Tools section
   const copies = SUPERVISOR_MENU_COPIES.map((nav) => {
     const source = employeeItems.find((el) => el.dataset.nav === nav);
     if (!source) return null;
@@ -3427,11 +3457,11 @@ function arrangeSupervisorMenuLayout(menu, sup) {
     return copy;
   }).filter(Boolean);
 
-  let toggle = menu.querySelector('.dropdown-group-toggle');
+  let toggle = menu.querySelector('.dropdown-group-toggle:not(.supervisor-tools-toggle)');
   if (!toggle) {
     toggle = document.createElement('button');
     toggle.type = 'button';
-    toggle.className = 'dropdown-group-toggle';
+    toggle.className = 'dropdown-group-toggle employee-tools-toggle';
     toggle.innerHTML = '<span class="dropdown-group-label">Employee Tools</span><span class="dropdown-group-arrow" aria-hidden="true">▾</span>';
     // Clicks are handled by one document-level listener (below), so copies of this menu
     // (e.g. the floating header's cloned menu) fold and unfold too.
@@ -3449,8 +3479,17 @@ function arrangeSupervisorMenuLayout(menu, sup) {
     .sort((a, b) => (rank(a.el) - rank(b.el)) || (a.i - b.i))
     .map(({ el }) => el);
   settingsLinks.forEach((el) => el.classList.add('menu-settings-gradient'));
-  [toggle, ...employeeItems, ...supervisorTools, ...settingsLinks, ...logout].forEach((el) => menu.appendChild(el));
+  let supervisorToggle = menu.querySelector('.supervisor-tools-toggle');
+  if (!supervisorToggle) {
+    supervisorToggle = document.createElement('button');
+    supervisorToggle.type = 'button';
+    supervisorToggle.className = 'dropdown-group-toggle supervisor-tools-toggle';
+    supervisorToggle.innerHTML = '<span class="dropdown-group-label">Supervisor Tools</span><span class="dropdown-group-arrow" aria-hidden="true">▾</span>';
+  }
+  [toggle, ...employeeItems, supervisorToggle, ...supervisorTools, ...settingsLinks, ...logout].forEach((el) => menu.appendChild(el));
   employeeItems.forEach((el) => el.classList.add('employee-tool'));
+  supervisorTools.forEach((el) => el.classList.add('supervisor-tool'));
+  applySupervisorToolsFold(menu);
   menu.classList.add('supervisor-layout');
   if (!menu.classList.contains('show')) menu.classList.add('employee-tools-collapsed');
   toggle.setAttribute('aria-expanded', String(!menu.classList.contains('employee-tools-collapsed')));
@@ -3463,6 +3502,11 @@ document.addEventListener('click', (event) => {
   const menu = toggle.closest('.dropdown-menu');
   if (!menu) return;
   event.preventDefault();
+  if (toggle.classList.contains('supervisor-tools-toggle')) {
+    setSupervisorToolsFolded(!menu.classList.contains('supervisor-tools-collapsed'));
+    requestAnimationFrame(() => updateDropdownMenuBounds(menu));
+    return;
+  }
   const collapsed = menu.classList.toggle('employee-tools-collapsed');
   toggle.setAttribute('aria-expanded', String(!collapsed));
   requestAnimationFrame(() => updateDropdownMenuBounds(menu));
@@ -3475,7 +3519,8 @@ document.addEventListener('click', (event) => {
   const menu = btn.closest('.menu-container')?.querySelector('.dropdown-menu') || document.getElementById('dropdownMenu');
   if (!menu || menu.classList.contains('show') || !menu.classList.contains('supervisor-layout')) return;
   menu.classList.add('employee-tools-collapsed');
-  menu.querySelector('.dropdown-group-toggle')?.setAttribute('aria-expanded', 'false');
+  menu.querySelector('.employee-tools-toggle')?.setAttribute('aria-expanded', 'false');
+  applySupervisorToolsFold(menu);
 }, true);
 
 // Show/hide supervisor-only dropdown items based on login state.
@@ -3885,7 +3930,7 @@ const ALERT_REMINDER_CANCEL_FORM_OPTIONS = [
   { key: '', label: 'Do not cancel', collection: '', facilityFields: [], timeFields: [] },
   {
     key: 'weeklyBackwashComplete',
-    label: 'Weekly Backwashing Complete',
+    label: 'Weekly Backwashing',
     completionType: 'weeklyBackwash',
   },
   {
@@ -4084,21 +4129,24 @@ function ensureAlertsRemindersSettingsSection() {
       <h4>Message Termination</h4>
       <div class="settings-row alerts-reminders-grid alerts-reminders-cancel-grid">
         <div class="settings-field settings-field-full">
-          <label for="alertReminderCancelForm">Terminate the message if:</label>
+          <label for="alertReminderCancelForm">Terminate the message if the following is completed:</label>
           <select id="alertReminderCancelForm" class="training-filter-select">
             ${getAlertReminderCancelFormOptionsMarkup()}
           </select>
         </div>
         <div class="settings-field">
-          <label for="alertReminderCancelPeriod" class="alerts-label-with-help">Completion Period <span class="alerts-type-help" tabindex="0" role="img" aria-label="About the completion period">?<span class="alerts-type-callout" role="tooltip">The period of time a message will remain visible to employees. After this period ends, the message will disappear, regardless of whether the completion conditions have been met.</span></span></label>
+          <label for="alertReminderCancelPeriod" class="alerts-label-with-help">Only consider submissions within the past: <span class="alerts-type-help" tabindex="0" role="img" aria-label="About this setting">?<span class="alerts-type-callout" role="tooltip">The message will only terminate if the selected completion requirement (e.g., submitting a Pool Chemistry Log) is completed within the period of time selected here. The message will display each time the user logs in, unless the requirements have already been completed for the current repetition of the message.</span></span></label>
           <select id="alertReminderCancelPeriod" class="training-filter-select">
             ${getAlertReminderCancelPeriodOptionsMarkup()}
           </select>
         </div>
-        <label class="alerts-reminder-toggle settings-field-full">
-          <input type="checkbox" id="alertReminderContinueUntilComplete" class="market-filter-checkbox">
-          <span>Continue showing the message until the required completion conditions are met.</span>
-        </label>
+        <div class="settings-field settings-field-full">
+          <label for="alertReminderDisplayFrequency">Display Frequency</label>
+          <select id="alertReminderDisplayFrequency" class="training-filter-select">
+            <option value="untilComplete">Display message upon each login until all required conditions are met.</option>
+            <option value="once" selected>Display message only once per repetition (on the user's first login).</option>
+          </select>
+        </div>
       </div>
       <h4>Message Content</h4>
       <div class="alerts-editor-toolbar" aria-label="Reminder formatting">
@@ -4491,8 +4539,8 @@ function clearAlertsReminderForm() {
   if (cancelForm) cancelForm.value = '';
   const cancelPeriod = document.getElementById('alertReminderCancelPeriod');
   if (cancelPeriod) cancelPeriod.value = 'day';
-  const continueUntilComplete = document.getElementById('alertReminderContinueUntilComplete');
-  if (continueUntilComplete) continueUntilComplete.checked = false;
+  const displayFrequency = document.getElementById('alertReminderDisplayFrequency');
+  if (displayFrequency) displayFrequency.value = 'once';
   setAlertReminderRoleCheckboxes(ALERT_REMINDER_DEFAULT_ROLES);
   setAlertReminderExcludedEmployees([]);
   setAlertReminderExcludedFacilities([]);
@@ -4534,8 +4582,8 @@ function populateAlertsReminderForm(reminder, source = 'active') {
   setAlertReminderRoleCheckboxes(normalized.roles);
   setAlertReminderExcludedEmployees(normalized.excludedEmployees);
   setAlertReminderExcludedFacilities(normalized.excludedFacilities);
-  const continueUntilComplete = document.getElementById('alertReminderContinueUntilComplete');
-  if (continueUntilComplete) continueUntilComplete.checked = !!normalized.continueUntilComplete;
+  const displayFrequency = document.getElementById('alertReminderDisplayFrequency');
+  if (displayFrequency) displayFrequency.value = normalized.continueUntilComplete ? 'untilComplete' : 'once';
   applyAlertReminderEditorFontSize(normalized.fontSize);
   const editor = document.getElementById('alertsReminderEditor');
   if (editor) editor.innerHTML = normalized.html;
@@ -4559,7 +4607,7 @@ function getAlertsReminderFormValues() {
     excludedFacilities: getSelectedAlertReminderExcludedFacilities(),
     cancelFormKey: normalizeAlertCancelFormKey(document.getElementById('alertReminderCancelForm')?.value || ''),
     cancelPeriod: normalizeAlertCancelPeriod(document.getElementById('alertReminderCancelPeriod')?.value || 'day'),
-    continueUntilComplete: document.getElementById('alertReminderContinueUntilComplete')?.checked === true,
+    continueUntilComplete: document.getElementById('alertReminderDisplayFrequency')?.value === 'untilComplete',
     html: sanitizeReminderHtml(editor?.innerHTML || ''),
   };
 }
@@ -4578,7 +4626,7 @@ function validateAlertsReminder(values) {
   if (!startDate || !endDate || endDate < startDate) return 'End date must be on or after the start date.';
   if (!Array.isArray(values.roles) || !values.roles.length) return 'Select at least one role.';
   if (values.continueUntilComplete && !values.cancelFormKey) {
-    return 'Select a completion condition before using the continue-until-submitted option.';
+    return 'Choose what terminates the message before using "Display message upon each login until all required conditions are met."';
   }
   if (!stripReminderText(values.html)) return 'Reminder text is required.';
   return '';
@@ -4652,7 +4700,7 @@ function renderReminderListItem(reminder, source) {
     : reminder.cancelFormKey
       ? ` • Cancels when ${getAlertCancelFormLabel(reminder.cancelFormKey)} is complete for the ${getAlertCancelPeriodLabel(reminder.cancelPeriod).toLowerCase()}`
       : '';
-  const continueLabel = reminder.continueUntilComplete ? ' • Continues until completed/submitted' : '';
+  const continueLabel = reminder.continueUntilComplete ? ' • Displays at each login until completed' : '';
   item.classList.add(`alerts-reminder-list-item--${reminder.type}`);
   loadBtn.innerHTML = `
     <span class="alerts-reminder-type-badge">${reminder.type === 'reminder' ? 'Reminder' : 'Alert'}</span>
@@ -5264,10 +5312,15 @@ async function maybeShowActiveAlertRemindersOnPageLoad() {
     if (!isAlertReminderRoleAllowed(item)) continue;
     if (isAlertReminderEmployeeExcluded(item)) continue;
     if (isAlertReminderFacilityExcluded(item)) continue;
-    const key = getAlertReminderShownKey(item, now);
-    if (sessionStorage.getItem(key) === 'true') continue;
+    // "Each login until complete": remembered for this login session only.
+    // "Once per repetition": remembered across logins, for this user.
+    const shownStore = item.continueUntilComplete ? sessionStorage : localStorage;
+    const key = item.continueUntilComplete
+      ? getAlertReminderShownKey(item, now)
+      : `${getAlertReminderShownKey(item, now)}:${getCurrentIdentityKeys()[0] || 'user'}`;
+    if (shownStore.getItem(key) === 'true') continue;
     if (await hasFacilitySubmissionForAlertReminder(item, now)) continue;
-    sessionStorage.setItem(key, 'true');
+    shownStore.setItem(key, 'true');
     due.push(item);
   }
   if (!due.length) return;
@@ -7901,7 +7954,7 @@ function renderDashboard(logs) {
           concern: closureLog?.closureStatus === 'Closed' ? 'major' : 'none',
           extraRows: [['Type', closureLog?.closureReason || '—']],
         });
-        // Blank until weekly backwashing is marked complete on the System Maintenance Log
+        // Blank until weekly backwashing is marked complete on the Facility Maintenance Log
         // (fixed-size box so the check glyph's taller fallback font can't stretch the row)
         cells[6].innerHTML = backwashDone ? '<span class="dashboard-backwash-check" aria-label="Complete">✓</span>' : '';
         cells[6].style.color = backwashDone ? '#2e7d32' : '';
@@ -7985,6 +8038,239 @@ function buildOperationalOptionGroup({ name, options, selected, variant = '', on
     group.appendChild(label);
   });
   return group;
+}
+
+// ---- Facility Maintenance Log: sliders and the "Closed for:" dropdown ----
+
+// Fill Line / Hose: the set options in rising order, one minor hash between each pair.
+// The arrow only rests on the set options.
+function getFillLineSliderConfig() {
+  const order = ['Off', 'On a trickle', 'On halfway', 'On full blast'];
+  const last = order.length - 1;
+  const stops = order.map((value, i) => ({ value, label: value, position: i / last, major: true }));
+  const minorHashes = order.slice(0, -1).map((_, i) => (i + 0.5) / last);
+  return { stops, minorHashes, variant: 'fill' };
+}
+
+function formatBleachSliderValue(number) {
+  return number === 0 ? '0 or L' : String(Number(number.toFixed(2)));
+}
+
+// Bleach Feeder Rate: "0 or L" to 10 in quarter steps; whole numbers are labelled
+function getBleachFeederSliderConfig() {
+  const stops = [];
+  for (let q = 0; q <= 40; q++) {
+    const number = q / 4;
+    const whole = q % 4 === 0;
+    stops.push({
+      value: formatBleachSliderValue(number),
+      label: whole ? (number === 0 ? '0 or L' : String(number)) : '',
+      position: number / 10,
+      major: whole,
+    });
+  }
+  return { stops, minorHashes: [], variant: 'bleach' };
+}
+
+function getOperationalSliderValue(name) {
+  const slider = document.querySelector(`.operational-slider[data-name="${name}"]`);
+  if (!slider || slider.classList.contains('is-inactive')) return '';
+  return slider.dataset.value || '';
+}
+
+// A slider that changes only when its pink arrow is held and dragged; on release the arrow
+// drops into the nearest notch.
+function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', selected = '', active = true, onCommit = null }) {
+  const slider = document.createElement('div');
+  slider.className = `operational-slider${variant ? ` operational-slider--${variant}` : ''}`;
+  if (!active) slider.classList.add('is-inactive');
+  slider.dataset.name = name;
+
+  const rail = document.createElement('div');
+  rail.className = 'operational-slider-rail';
+  const labels = document.createElement('div');
+  labels.className = 'operational-slider-labels';
+  const lane = document.createElement('div');
+  lane.className = 'operational-slider-lane';
+  const track = document.createElement('div');
+  track.className = 'operational-slider-track';
+
+  const pct = (position) => `${(position * 100).toFixed(3)}%`;
+  stops.forEach((stop) => {
+    const hash = document.createElement('span');
+    hash.className = `operational-slider-hash${stop.major ? ' operational-slider-hash--major' : ''}`;
+    hash.style.left = pct(stop.position);
+    track.appendChild(hash);
+    if (stop.label) {
+      const label = document.createElement('span');
+      label.className = 'operational-slider-label';
+      if (stop.position === 0) label.classList.add('operational-slider-label--first');
+      if (stop.position === 1) label.classList.add('operational-slider-label--last');
+      label.style.left = pct(stop.position);
+      label.textContent = stop.label;
+      labels.appendChild(label);
+    }
+  });
+  minorHashes.forEach((position) => {
+    const hash = document.createElement('span');
+    hash.className = 'operational-slider-hash';
+    hash.style.left = pct(position);
+    track.appendChild(hash);
+  });
+
+  const thumb = document.createElement('span');
+  thumb.className = 'operational-slider-thumb';
+  thumb.textContent = '▼';
+  thumb.tabIndex = 0;
+  thumb.setAttribute('role', 'slider');
+  thumb.setAttribute('aria-label', name.includes('bleach') ? 'Bleach feeder rate' : 'Fill line or hose');
+  thumb.setAttribute('aria-valuemin', '0');
+  thumb.setAttribute('aria-valuemax', String(stops.length - 1));
+  lane.appendChild(thumb);
+
+  rail.appendChild(labels);
+  rail.appendChild(lane);
+  rail.appendChild(track);
+  slider.appendChild(rail);
+
+  let index = Math.max(0, stops.findIndex((stop) => stop.value === selected));
+  const place = (position) => { thumb.style.left = pct(position); };
+  const setIndex = (i, commit) => {
+    index = Math.min(Math.max(0, i), stops.length - 1);
+    const stop = stops[index];
+    slider.dataset.value = stop.value;
+    thumb.setAttribute('aria-valuenow', String(index));
+    thumb.setAttribute('aria-valuetext', stop.value);
+    place(stop.position);
+    if (commit) {
+      slider.classList.remove('is-inactive');
+      if (typeof onCommit === 'function') onCommit(stop.value);
+    }
+  };
+  setIndex(index, false);
+
+  const nearestIndex = (position) => stops.reduce((best, stop, i) =>
+    (Math.abs(stop.position - position) < Math.abs(stops[best].position - position) ? i : best), 0);
+  const positionFromEvent = (event) => {
+    const rect = track.getBoundingClientRect();
+    return rect.width ? Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) : 0;
+  };
+
+  let dragging = false;
+  thumb.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    dragging = true;
+    thumb.setPointerCapture?.(event.pointerId);
+    slider.classList.add('is-dragging');
+    slider.classList.remove('is-inactive');
+  });
+  thumb.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    place(positionFromEvent(event));
+  });
+  const release = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    slider.classList.remove('is-dragging');
+    setIndex(nearestIndex(positionFromEvent(event)), true);
+  };
+  thumb.addEventListener('pointerup', release);
+  thumb.addEventListener('pointercancel', release);
+  // Keyboard users can still move the arrow one notch at a time
+  thumb.addEventListener('keydown', (event) => {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    setIndex(slider.classList.contains('is-inactive') ? index : index + step, true);
+  });
+  return slider;
+}
+
+// Facility Open / Closed: an "Open" button and a "Closed for:" dropdown listing the closure reasons
+function buildOperationalClosureControl({ name, selected = 'Open', onClosed = null }) {
+  const group = document.createElement('div');
+  group.className = 'operational-switch-group operational-switch-group--closure';
+  group.dataset.name = name;
+  const reasons = POOL_CLOSURE_OPTIONS.filter((option) => option !== 'Open');
+  const isClosed = selected && selected !== 'Open';
+
+  const openLabel = document.createElement('label');
+  openLabel.className = 'operational-switch-option operational-switch-option--open';
+  const openInput = document.createElement('input');
+  openInput.type = 'radio';
+  openInput.name = name;
+  openInput.value = 'Open';
+  openInput.id = `${name}_open`;
+  openInput.checked = !isClosed;
+  const openText = document.createElement('span');
+  openText.textContent = 'Open';
+  openLabel.appendChild(openInput);
+  openLabel.appendChild(openText);
+
+  const closedWrap = document.createElement('label');
+  closedWrap.className = 'operational-closure-select-wrap';
+  const select = document.createElement('select');
+  select.className = 'operational-closure-select';
+  select.name = `${name}_reason`;
+  select.setAttribute('aria-label', 'Closed for');
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Closed for:';
+  placeholder.disabled = true;
+  select.appendChild(placeholder);
+  const reasonOptions = [...reasons, ...(isClosed && !reasons.includes(selected) ? [selected] : [])];
+  reasonOptions.forEach((reason) => {
+    const option = document.createElement('option');
+    option.value = reason;
+    option.dataset.reason = reason;
+    option.textContent = reason;
+    select.appendChild(option);
+  });
+  const caret = document.createElement('span');
+  caret.className = 'operational-closure-caret';
+  caret.setAttribute('aria-hidden', 'true');
+  caret.textContent = '▾';
+  closedWrap.appendChild(select);
+  closedWrap.appendChild(caret);
+
+  // The chosen reason reads "Closed for: Weather"; the list itself shows plain reasons
+  const syncClosedLabel = () => {
+    [...select.options].forEach((option) => {
+      if (option.dataset.reason) option.textContent = option.selected ? `Closed for: ${option.dataset.reason}` : option.dataset.reason;
+    });
+    closedWrap.classList.toggle('is-selected', !!select.value);
+  };
+  select.value = isClosed ? selected : '';
+  syncClosedLabel();
+
+  openInput.addEventListener('change', () => {
+    if (!openInput.checked) return;
+    select.value = '';
+    syncClosedLabel();
+    scheduleOperationalStatusAutosave();
+  });
+  select.addEventListener('focus', () => {
+    // Plain reason names while the list is open
+    [...select.options].forEach((option) => { if (option.dataset.reason) option.textContent = option.dataset.reason; });
+  });
+  select.addEventListener('blur', syncClosedLabel);
+  select.addEventListener('change', () => {
+    if (!select.value) return;
+    openInput.checked = false;
+    syncClosedLabel();
+    if (typeof onClosed === 'function') onClosed(select.value);
+    scheduleOperationalStatusAutosave();
+  });
+
+  group.appendChild(openLabel);
+  group.appendChild(closedWrap);
+  return group;
+}
+
+function getOperationalClosureValue(name) {
+  if (document.querySelector(`input[name="${name}"][value="Open"]:checked`)) return 'Open';
+  return document.querySelector(`select[name="${name}_reason"]`)?.value || 'Open';
 }
 
 function setOperationalMessage(message, isError = false) {
@@ -8102,10 +8388,12 @@ function renderOperationalStatusLog() {
         <small>Current: ${escapeHtml(fillLog?.fillStatus || 'Not recorded')}</small>
       </div>
     `;
-    fillBlock.appendChild(buildOperationalOptionGroup({
+    fillBlock.appendChild(buildOperationalSlider({
       name: `operational_fill_${idx}`,
-      options: FILL_LINE_STATUS_OPTIONS,
+      ...getFillLineSliderConfig(),
       selected: fillLog?.fillStatus || 'Off',
+      active: true,
+      onCommit: scheduleOperationalStatusAutosave,
     }));
 
     const bleachBlock = document.createElement('div');
@@ -8116,11 +8404,34 @@ function renderOperationalStatusLog() {
         <small>Current: ${escapeHtml(bleachLog?.bleachStatus || 'Not recorded')}</small>
       </div>
     `;
-    bleachBlock.appendChild(buildOperationalOptionGroup({
+    const bleachSelected = bleachLog?.bleachStatus || 'Not applicable';
+    const bleachSliderValue = bleachStatusToNumber(bleachSelected);
+    const bleachRow = document.createElement('div');
+    bleachRow.className = 'operational-slider-row';
+    const bleachButtons = buildOperationalOptionGroup({
       name: `operational_bleach_${idx}`,
-      options: BLEACH_FEEDER_STATUS_OPTIONS,
-      selected: bleachLog?.bleachStatus || 'Not applicable',
-    }));
+      options: ['Not applicable', 'Off'],
+      selected: bleachSliderValue === null ? bleachSelected : '',
+    });
+    const bleachSlider = buildOperationalSlider({
+      name: `operational_bleach_${idx}`,
+      ...getBleachFeederSliderConfig(),
+      selected: bleachSliderValue === null ? '0 or L' : formatBleachSliderValue(bleachSliderValue),
+      active: bleachSliderValue !== null,
+      onCommit: () => {
+        // Using the slider clears Not applicable / Off
+        bleachButtons.querySelectorAll('input[type="radio"]').forEach((input) => { input.checked = false; });
+        scheduleOperationalStatusAutosave();
+      },
+    });
+    bleachButtons.querySelectorAll('input[type="radio"]').forEach((input) => {
+      input.addEventListener('change', () => {
+        if (input.checked) bleachSlider.classList.add('is-inactive');
+      });
+    });
+    bleachRow.appendChild(bleachButtons);
+    bleachRow.appendChild(bleachSlider);
+    bleachBlock.appendChild(bleachRow);
 
     let backwashBlock = null;
     if (requiresBackwash) {
@@ -8152,16 +8463,10 @@ function renderOperationalStatusLog() {
         <small>Current: ${escapeHtml(getOperationalClosureSummary(closureLog))}</small>
       </div>
     `;
-    closureBlock.appendChild(buildOperationalOptionGroup({
+    closureBlock.appendChild(buildOperationalClosureControl({
       name: `operational_closure_${idx}`,
-      options: POOL_CLOSURE_OPTIONS,
       selected: closureLog?.closureReason || 'Open',
-      variant: 'closure',
-      onChange: (selectedOption) => {
-        if (selectedOption !== 'Open') {
-          openOperationalClosureModal(poolLabel, selectedOption);
-        }
-      },
+      onClosed: (reason) => openOperationalClosureModal(poolLabel, reason),
     }));
 
     card.appendChild(fillBlock);
@@ -8215,13 +8520,14 @@ async function saveOperationalStatusLog() {
     setOperationalMessage('Saving changes...');
 
     for (let idx = 0; idx < poolCount; idx++) {
-      const fillStatus = document.querySelector(`input[name="operational_fill_${idx}"]:checked`)?.value || '';
-      const bleachStatus = document.querySelector(`input[name="operational_bleach_${idx}"]:checked`)?.value || '';
+      const fillStatus = getOperationalSliderValue(`operational_fill_${idx}`);
+      const bleachStatus = document.querySelector(`input[name="operational_bleach_${idx}"]:checked`)?.value
+        || getOperationalSliderValue(`operational_bleach_${idx}`);
       const requiresBackwash = poolRequiresWeeklyBackwashing(poolDoc, idx);
       const weeklyBackwashStatus = requiresBackwash
         ? document.querySelector(`input[name="operational_backwash_${idx}"]:checked`)?.value || 'No'
         : '';
-      const closureReason = document.querySelector(`input[name="operational_closure_${idx}"]:checked`)?.value || 'Open';
+      const closureReason = getOperationalClosureValue(`operational_closure_${idx}`);
       const latestFill = getLatestOperationalStatus(facilityName, idx, 'fill');
       const latestBleach = getLatestOperationalStatus(facilityName, idx, 'bleach');
       const latestBackwash = getLatestOperationalStatus(facilityName, idx, 'backwash');

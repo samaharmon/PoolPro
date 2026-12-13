@@ -86,7 +86,7 @@ const FORM_PROOF_CONFIG = {
     timeFields: ['timestamp', 'submittedAtIso', 'createdAt'],
   },
   operationalStatus: {
-    label: 'System Maintenance Log',
+    label: 'Facility Maintenance Log',
     collection: 'operationalStatusLogs',
     facilityFields: ['facilityName', 'poolLocation', 'pool', 'poolName'],
     timeFields: ['timestamp', 'updatedAt', 'createdAt'],

@@ -63,7 +63,7 @@ const PERMISSION_DEFINITIONS = [
   { key: 'cleanlinessReport', label: 'Opening and Closing Reports' },
   { key: 'desLogbooks', label: 'DES Logbook Report' },
   { key: 'managerialReport', label: 'Chemical Inventory Log' },
-  { key: 'operationalStatusLog', label: 'System Maintenance Log' },
+  { key: 'operationalStatusLog', label: 'Facility Maintenance Log' },
   { key: 'inventory', label: 'Inventory' },
   { key: 'todoList', label: 'To Do List' },
   { key: 'resources', label: 'Resources' },

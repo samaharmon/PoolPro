@@ -5656,3 +5656,31 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
 .dropdown-menu.supervisor-layout .dropdown-group-toggle {
   border-bottom: 1px solid #ccc;
 }
+
+/* Supervisor menu: "Supervisor Tools" is a fold-up button like "Employee Tools"
+   (it replaces the drawn-on header label above the first supervisor link) */
+.dropdown-menu.supervisor-layout .dropdown-item.supervisor-group-start {
+  border-top: none !important;
+  padding-top: clamp(8px, 1.8vh, 10px);
+}
+
+.dropdown-menu.supervisor-layout .dropdown-item.supervisor-group-start::before {
+  content: none !important;
+  display: none !important;
+}
+
+.dropdown-menu.supervisor-tools-collapsed .supervisor-tool {
+  display: none !important;
+}
+
+.dropdown-menu .supervisor-tools-toggle .dropdown-group-arrow {
+  transform: rotate(180deg);
+}
+
+.dropdown-menu.supervisor-tools-collapsed .supervisor-tools-toggle .dropdown-group-arrow {
+  transform: none;
+}
+
+.dropdown-menu.employee-tools-collapsed .employee-tools-toggle .dropdown-group-arrow {
+  transform: none;
+}
