@@ -5646,3 +5646,13 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
 .dropdown-menu.supervisor-layout .dropdown-item.logout:hover {
   filter: brightness(0.82);
 }
+
+/* Supervisor menu: the same white line as between the other links goes between Settings and
+   Logout, and between the "Employee Tools" and "Supervisor Tools" headers */
+.dropdown-menu .dropdown-item.menu-settings-gradient {
+  border-bottom: 1px solid #ccc !important;
+}
+
+.dropdown-menu.supervisor-layout .dropdown-group-toggle {
+  border-bottom: 1px solid #ccc;
+}

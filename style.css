@@ -9575,3 +9575,85 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 .employee-unverified-toggle.employee-unverified-heading {
   cursor: default;
 }
+
+/* Roles and Permissions: "Assign" sits to the right of the Employee search, the same height
+   as the search, styled like Export Selected Data */
+#settingsModal .roles-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+#roleAssignBtn {
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 20px;
+  font-size: 16px;
+  line-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #69140e, #202834);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Supervisor menu: the same white line as between the other links goes between Settings and
+   Logout, and between the "Employee Tools" and "Supervisor Tools" headers */
+.dropdown-menu .dropdown-item.menu-settings-gradient {
+  border-bottom: 1px solid #ccc !important;
+}
+
+.dropdown-menu.supervisor-layout .dropdown-group-toggle {
+  border-bottom: 1px solid #ccc;
+}
+
+/* Resources: Delete All Resources is solid red, the same red as Delete Selected Data */
+#resourceDeleteAllBtn {
+  background: #c0392b !important;
+  color: #fff;
+}
+
+#resourceDeleteAllBtn:hover {
+  background: #a93226 !important;
+}
+
+/* Resources: the Description column has a maximum width and wraps its text, so on wide screens
+   the table fits its container without sideways scrolling (narrow screens still scroll) */
+.resource-table th:nth-child(3),
+.resource-table td.resource-description-cell {
+  width: 45% !important;
+  max-width: 560px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.resource-table td.resource-description-cell {
+  min-width: 220px;
+}
+
+.resource-table th:nth-child(1),
+.resource-table td:nth-child(1),
+.resource-table th:nth-child(2),
+.resource-table td:nth-child(2) {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.table-scroll-wrap > table.resource-table:not(.resource-table-admin) {
+  min-width: var(--table-min-width, 760px) !important;
+}
+
+/* Alerts and Reminders: "?" help icon beside a field label (Completion Period) */
+.alerts-label-with-help {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.alerts-label-with-help .alerts-type-help {
+  font-family: Arial, sans-serif;
+}

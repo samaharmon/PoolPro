@@ -3535,6 +3535,58 @@ window.setupDropdownVisibility = function () {
   maybeShowImportantUpdatesNotice();
 };
 
+// Footers start below the bottom edge of the screen, even on short pages or while a page's
+// content is still loading: if a footer's top would be on screen, push it down.
+function keepFootersBelowFold() {
+  const viewportHeight = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+  document.querySelectorAll('.footer').forEach((footer) => {
+    const parent = footer.parentElement;
+    if (!parent) return;
+    footer.style.marginTop = '';
+    if (parent.dataset.footerFoldMinHeight) {
+      parent.style.minHeight = '';
+      delete parent.dataset.footerFoldMinHeight;
+    }
+    if (!footer.offsetParent) return;
+    const scrollTop = window.scrollY + (document.body.scrollTop || 0);
+    const top = footer.getBoundingClientRect().top + scrollTop;
+    if (top >= viewportHeight) return;
+    const push = Math.ceil(viewportHeight - top);
+    if (getComputedStyle(parent).display.includes('flex')) {
+      // Flex column pages: the content area (or the footer's auto margin) fills the extra height
+      parent.style.minHeight = `${parent.getBoundingClientRect().height + push}px`;
+      parent.dataset.footerFoldMinHeight = 'true';
+    } else {
+      footer.style.marginTop = `${(parseFloat(getComputedStyle(footer).marginTop) || 0) + push}px`;
+    }
+  });
+}
+
+let footerFoldFrame = 0;
+function scheduleKeepFootersBelowFold() {
+  if (footerFoldFrame) return;
+  footerFoldFrame = requestAnimationFrame(() => {
+    footerFoldFrame = 0;
+    keepFootersBelowFold();
+  });
+}
+
+(function watchFooterPositions() {
+  const start = () => {
+    scheduleKeepFootersBelowFold();
+    if (typeof ResizeObserver !== 'undefined') {
+      // Content above the footer growing or shrinking (loading, tabs, folding sections)
+      const observer = new ResizeObserver(scheduleKeepFootersBelowFold);
+      document.querySelectorAll('body > *:not(.footer)').forEach((el) => observer.observe(el));
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+  window.addEventListener('load', scheduleKeepFootersBelowFold);
+  window.addEventListener('resize', scheduleKeepFootersBelowFold, { passive: true });
+  window.addEventListener('hashchange', scheduleKeepFootersBelowFold);
+})();
+
 function footerLogoPrefix() {
   const parts = window.location.pathname.split('/').filter(Boolean);
   const lastDir = parts.length > 1 ? parts[parts.length - 2] : '';
@@ -4031,7 +4083,7 @@ function ensureAlertsRemindersSettingsSection() {
           </select>
         </div>
         <div class="settings-field">
-          <label for="alertReminderCancelPeriod">Completion Period</label>
+          <label for="alertReminderCancelPeriod" class="alerts-label-with-help">Completion Period <span class="alerts-type-help" tabindex="0" role="img" aria-label="About the completion period">?<span class="alerts-type-callout" role="tooltip">The period of time a message will remain visible to employees. After this period ends, the message will disappear, regardless of whether the completion conditions have been met.</span></span></label>
           <select id="alertReminderCancelPeriod" class="training-filter-select">
             ${getAlertReminderCancelPeriodOptionsMarkup()}
           </select>
@@ -8328,7 +8380,7 @@ function ensureUnverifiedAccountsSection() {
   section.className = 'employee-unverified-section';
   section.innerHTML = `
     <h4 class="employee-unverified-toggle employee-unverified-heading">
-      <span class="employee-unverified-title">Unverified Account Attempts</span>
+      <span class="employee-unverified-title">Unverified Accounts</span>
     </h4>
     <div id="unverifiedAccountsBody" class="employee-unverified-body">
     <p class="section-subtitle">PoolPro signup records that have not completed app email verification.</p>
@@ -9836,6 +9888,7 @@ function ensureRolesPermissionsSettingsSection() {
         <input type="text" id="roleEmployeeSearch" autocomplete="off" placeholder="Type a name, email, or username">
         <div class="roles-search-results" id="roleEmployeeSearchResults"></div>
       </div>
+      <button type="button" class="submit-btn roles-assign-btn" id="roleAssignBtn">Assign</button>
     </div>
     <div class="training-filter-bar employee-filter-bar roles-filter-bar" id="roleFilterBar">
       <span class="filter-by-label">Filter By:</span>
@@ -9910,7 +9963,23 @@ function setupRolesPermissionsSearch() {
   if (!input || !results || !roleSelect || input.dataset.bound === 'true') return;
   input.dataset.bound = 'true';
 
+  // Picking a search result selects the employee; the Assign button gives them the chosen role.
+  let selectedKey = '';
+  const findMatches = (term) => employeesData
+    .filter((employee) => {
+      const normalized = normalizeEmployeeRecord(employee);
+      const haystack = [
+        employeeDisplayName(normalized),
+        normalized.email,
+        normalized.username,
+        normalized.id,
+        normalized.homePool,
+      ].join(' ').toLowerCase();
+      return haystack.includes(term);
+    });
+
   const renderResults = () => {
+    selectedKey = '';
     const term = normalizeIdentityKey(input.value);
     results.innerHTML = '';
     if (!term) {
@@ -9937,14 +10006,12 @@ function setupRolesPermissionsSearch() {
       button.type = 'button';
       button.className = 'roles-search-option';
       button.textContent = `${employeeDisplayName(normalized)}${normalized.email ? ` - ${normalized.email}` : ''}`;
-      button.addEventListener('click', async () => {
-        const role = roleSelect.value || 'lifeguard';
-        assignEmployeeToRole(key, role);
-        await saveRolesPermissionsAndSyncEmployeeRole(key);
-        renderRolesPermissionsSettings();
-        input.value = '';
+      button.addEventListener('click', () => {
+        input.value = button.textContent;
+        selectedKey = key;
         results.innerHTML = '';
         results.classList.remove('visible');
+        document.getElementById('roleAssignBtn')?.focus();
       });
       results.appendChild(button);
     });
@@ -9955,6 +10022,37 @@ function setupRolesPermissionsSearch() {
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.roles-search-field')) results.classList.remove('visible');
   });
+
+  const assignBtn = document.getElementById('roleAssignBtn');
+  if (assignBtn && assignBtn.dataset.bound !== 'true') {
+    assignBtn.dataset.bound = 'true';
+    assignBtn.addEventListener('click', async () => {
+      let key = selectedKey;
+      if (!key) {
+        // Typed without picking: assign only when the text matches exactly one employee
+        const term = normalizeIdentityKey(input.value);
+        const matches = term ? findMatches(term) : [];
+        if (matches.length === 1) key = getEmployeeRoleKey(normalizeEmployeeRecord(matches[0]));
+      }
+      if (!key) {
+        input.focus();
+        if (input.value.trim()) renderResults();
+        input.placeholder = 'Pick an employee from the list first';
+        return;
+      }
+      assignBtn.disabled = true;
+      try {
+        assignEmployeeToRole(key, roleSelect.value || 'lifeguard');
+        await saveRolesPermissionsAndSyncEmployeeRole(key);
+        renderRolesPermissionsSettings();
+        input.value = '';
+        input.placeholder = 'Type a name, email, or username';
+        selectedKey = '';
+      } finally {
+        assignBtn.disabled = false;
+      }
+    });
+  }
 }
 
 function assignEmployeeToRole(memberKey, roleKey) {
