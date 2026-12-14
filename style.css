@@ -9926,6 +9926,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
   --cmp-swatch-w: clamp(50px, 15vw, 72px);
   --cmp-sample-w: clamp(28px, 8vw, 44px);
   --cmp-head-h: 28px;
+  --cmp-split: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9953,37 +9954,15 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
   align-items: stretch;
 }
 
-/* Black lid with two round caps, like the test kit */
-.chem-comparator-cap {
-  position: relative;
-  height: 18px;
-  margin: 0 -6px;
-  background: #1f1f1f;
-  border-radius: 9px 9px 3px 3px;
-  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.08);
-}
-
-.chem-comparator-cap span {
-  position: absolute;
-  top: -8px;
-  width: 30%;
-  height: 12px;
-  background: #2b2b2b;
-  border-radius: 50% 50% 0 0;
-}
-
-.chem-comparator-cap span:first-child { left: 10%; }
-.chem-comparator-cap span:last-child { right: 8%; width: 34%; }
-
 .chem-comparator-panel {
   padding: 10px clamp(6px, 2vw, 14px) 14px;
   background: #050505;
   border: 6px solid rgba(214, 226, 232, 0.55);
-  border-top: none;
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.7), 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 .chem-comparator-columns {
+  position: relative;
   display: flex;
   justify-content: center;
   gap: clamp(4px, 1.5vw, 12px);
@@ -10058,13 +10037,17 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 .chem-comparator-lane {
   position: relative;
   width: 24px;
-  height: calc(8 * (var(--cmp-row) + 2 * var(--cmp-gap)));
+  height: calc(8 * (var(--cmp-row) + 2 * var(--cmp-gap)) + 2 * var(--cmp-split));
 }
 
 .chem-comparator-thumb {
   position: absolute;
   left: 50%;
-  top: 50%;
+  /* Centre of row --row, plus the gap after the top row and before the bottom row */
+  top: calc(var(--cmp-gap) + var(--cmp-row) / 2
+    + var(--row, 0) * (var(--cmp-row) + 2 * var(--cmp-gap))
+    + var(--cmp-split) * clamp(0, var(--row, 0), 1)
+    + var(--cmp-split) * clamp(0, var(--row, 0) - 6, 1));
   transform: translate(-50%, -50%);
   color: #f0c9b6;
   font-size: 20px;
@@ -10184,4 +10167,60 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 .header:not(.floating-header) > *,
 .app-header:not(.floating-header) > * {
   opacity: var(--full-header-fade, 1);
+}
+
+/* Pool Chemistry Log comparator: split-off top and bottom rows, dashed dividers */
+.chem-comparator-swatch.chem-comparator-split-after,
+.chem-comparator-sample.chem-comparator-split-after {
+  margin-bottom: calc(var(--cmp-gap) + var(--cmp-split)) !important;
+}
+
+.chem-comparator-swatch.chem-comparator-split-before,
+.chem-comparator-sample.chem-comparator-split-before {
+  margin-top: calc(var(--cmp-gap) + var(--cmp-split)) !important;
+}
+
+.chem-comparator-columns::before,
+.chem-comparator-columns::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  border-top: 2px dashed rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
+.chem-comparator-columns::before {
+  top: calc(var(--cmp-head-h) + var(--cmp-row) + 2 * var(--cmp-gap) + var(--cmp-split) / 2 - 1px);
+}
+
+.chem-comparator-columns::after {
+  top: calc(var(--cmp-head-h) + 7 * (var(--cmp-row) + 2 * var(--cmp-gap)) + 1.5 * var(--cmp-split) - 1px);
+}
+
+.chem-comparator-samples.is-filled .chem-comparator-sample {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+/* Pool sections two to a row; each title and comparator centred in its column */
+.chem-pool-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 32px;
+}
+
+.chem-pool-grid > .pool-section {
+  flex: 0 1 calc(50% - 16px);
+  min-width: 0;
+}
+
+.chem-pool-grid > .pool-section > h3 {
+  text-align: center;
+}
+
+@media (max-width: 1000px) {
+  .chem-pool-grid > .pool-section {
+    flex-basis: 100%;
+  }
 }

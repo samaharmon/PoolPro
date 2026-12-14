@@ -5451,6 +5451,13 @@ function updateChemComparatorTitles(idx, poolName) {
   if (phTitle) phTitle.textContent = `${poolName} pH`;
 }
 
+// The top and bottom rows (>10 / >8.0 and 0 / <7.0) are not on the real test kit,
+// so they sit apart from the rest behind a dashed line
+function addChemComparatorSplitClass(el, row, rowCount) {
+  if (row === 0) el.classList.add('chem-comparator-split-after');
+  if (row === rowCount - 1) el.classList.add('chem-comparator-split-before');
+}
+
 function buildChemComparatorColumn(kind, select) {
   const scale = CHEM_COMPARATOR_SCALES[kind];
   const column = document.createElement('div');
@@ -5465,6 +5472,7 @@ function buildChemComparatorColumn(kind, select) {
     swatch.style.background = step.color;
     swatch.dataset.row = String(row);
     swatch.textContent = step.label;
+    addChemComparatorSplitClass(swatch, row, scale.length);
     swatch.setAttribute('aria-label', `${kind === 'ph' ? 'pH' : 'Cl'} ${step.value}`);
     swatches.appendChild(swatch);
   });
@@ -5482,9 +5490,10 @@ function buildChemComparatorColumn(kind, select) {
 
   const sample = document.createElement('div');
   sample.className = 'chem-comparator-samples';
-  scale.forEach(() => {
+  scale.forEach((step, row) => {
     const cell = document.createElement('span');
     cell.className = 'chem-comparator-sample';
+    addChemComparatorSplitClass(cell, row, scale.length);
     sample.appendChild(cell);
   });
 
@@ -5507,16 +5516,18 @@ function buildChemComparatorColumn(kind, select) {
   }
 
   const rowCount = scale.length;
-  const rowCenter = (row) => `${((row + 0.5) / rowCount) * 100}%`;
   const sync = () => {
     const row = scale.findIndex((step) => step.value === select.value);
     column.classList.toggle('is-unset', row < 0);
     swatches.querySelectorAll('.chem-comparator-swatch').forEach((el, i) => el.classList.toggle('is-selected', i === row));
-    sample.querySelectorAll('.chem-comparator-sample').forEach((el, i) => {
-      el.style.background = i === row ? scale[row].color : '';
-      el.classList.toggle('is-selected', i === row);
+    // Every sample square in the column takes the selected color
+    sample.querySelectorAll('.chem-comparator-sample').forEach((el) => {
+      el.style.background = row < 0 ? '' : scale[row].color;
     });
-    thumb.style.top = row < 0 ? '50%' : rowCenter(row);
+    sample.classList.toggle('is-filled', row >= 0);
+    // The CSS places the arrow beside row --row (allowing for the split-off top and bottom rows)
+    thumb.style.setProperty('--row', String(row < 0 ? 0 : row));
+    thumb.style.top = row < 0 ? '50%' : '';
     thumb.setAttribute('aria-valuetext', row < 0 ? 'Not set' : scale[row].value);
   };
   const choose = (row) => {
@@ -5533,10 +5544,16 @@ function buildChemComparatorColumn(kind, select) {
     if (swatch) choose(Number(swatch.dataset.row));
   });
 
+  // The row whose swatch is closest to the pointer
   const rowFromEvent = (event) => {
-    const rect = swatches.getBoundingClientRect();
-    const fraction = rect.height ? (event.clientY - rect.top) / rect.height : 0;
-    return Math.floor(Math.min(0.999, Math.max(0, fraction)) * rowCount);
+    let best = 0;
+    let bestDistance = Infinity;
+    swatches.querySelectorAll('.chem-comparator-swatch').forEach((el, i) => {
+      const rect = el.getBoundingClientRect();
+      const distance = Math.abs(event.clientY - (rect.top + rect.height / 2));
+      if (distance < bestDistance) { bestDistance = distance; best = i; }
+    });
+    return best;
   };
   let dragging = false;
   thumb.addEventListener('pointerdown', (event) => {
@@ -5547,9 +5564,9 @@ function buildChemComparatorColumn(kind, select) {
   });
   thumb.addEventListener('pointermove', (event) => {
     if (!dragging) return;
-    const rect = swatches.getBoundingClientRect();
+    const rect = lane.getBoundingClientRect();
     const y = Math.min(rect.height, Math.max(0, event.clientY - rect.top));
-    thumb.style.top = `${(y / rect.height) * 100}%`;
+    thumb.style.top = `${y}px`;
   });
   const release = (event) => {
     if (!dragging) return;
@@ -5584,7 +5601,6 @@ function ensureChemComparators() {
     wrap.innerHTML = `
       <span class="chem-comparator-side chem-comparator-side--cl">${escapeHtml(defaultName)} Cl</span>
       <div class="chem-comparator-body">
-        <div class="chem-comparator-cap" aria-hidden="true"><span></span><span></span></div>
         <div class="chem-comparator-panel">
           <div class="chem-comparator-columns"></div>
         </div>
@@ -5596,6 +5612,20 @@ function ensureChemComparators() {
     columns.appendChild(buildChemComparatorColumn('cl', clSelect));
     columns.appendChild(buildChemComparatorColumn('ph', phSelect));
     row.insertAdjacentElement('afterend', wrap);
+  });
+  ensureChemPoolGrid();
+}
+
+// Pool sections sit two to a row (one per row on narrow screens)
+function ensureChemPoolGrid() {
+  const first = document.getElementById(getChemSectionIds()[0]);
+  if (!first || first.parentElement?.classList.contains('chem-pool-grid')) return;
+  const grid = document.createElement('div');
+  grid.className = 'chem-pool-grid';
+  first.insertAdjacentElement('beforebegin', grid);
+  getChemSectionIds().forEach((id) => {
+    const section = document.getElementById(id);
+    if (section) grid.appendChild(section);
   });
 }
 
