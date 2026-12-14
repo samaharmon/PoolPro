@@ -979,3 +979,157 @@ table thead td {
 .todo-proof-form-link:focus-visible {
   background: rgba(123, 21, 16, 0.42);
 }
+
+/* "Expire when completion time passes": text centered on the checkbox
+   (the generic field-label rule was giving it a min-height and bottom margin) */
+.todo-form-grid-main .todo-checkbox-field > span {
+  display: flex;
+  align-items: center;
+  min-height: 18px;
+  margin: 0;
+  line-height: 18px;
+}
+
+/* Start Date and Time with a "Now" button */
+.todo-form-grid-main .todo-start-field > label {
+  display: block;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+
+.todo-start-input-row,
+.todo-custom-date-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.todo-start-input-row input,
+.todo-custom-date-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.todo-now-btn {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid #69140e;
+  border-radius: 0;
+  background: #6b6b6b;
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.todo-now-btn:hover:not(:disabled) {
+  background: #69140e;
+}
+
+/* Description: same editor and format buttons as the Alerts and Reminders message box */
+.todo-editor-toolbar {
+  margin: 0 0 6px;
+}
+
+.todo-description-editor {
+  min-height: 120px;
+}
+
+.todo-description-editor[contenteditable="false"] {
+  opacity: 0.6;
+}
+
+.todo-card-desc ol,
+.todo-card-desc ul {
+  margin: 0.3em 0 0.3em 1.4em;
+  padding-left: 1.1em;
+}
+
+.todo-card-desc ol { list-style: decimal; }
+.todo-card-desc ul { list-style: disc; }
+
+/* Custom dates and times: one picker per row, plus an Add button */
+.todo-custom-date-list {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.todo-custom-date-remove {
+  flex: 0 0 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #69140e;
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.todo-custom-date-add {
+  align-self: flex-start;
+  height: 36px;
+  margin-top: 8px;
+}
+
+/* All Scheduled Repetitions */
+.todo-scheduled-repetitions {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.todo-scheduled-title {
+  margin: 0 0 10px;
+  color: #fff;
+  font-size: 1rem;
+}
+
+.todo-scheduled-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 18px;
+  margin: 0;
+  padding-left: 2.2em;
+  color: #fff;
+  list-style: decimal;
+}
+
+.todo-scheduled-items li {
+  padding: 2px 0;
+}
+
+.todo-scheduled-empty {
+  margin: 0;
+  color: #cfcfcf;
+  font-style: italic;
+}
+
+.todo-scheduled-toggle {
+  margin: 10px 0 0;
+  padding: 6px 12px;
+  border: 1px solid #69140e;
+  border-radius: 0;
+  background: #6b6b6b;
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  cursor: pointer;
+}
+
+.todo-scheduled-toggle span {
+  display: inline-block;
+  transition: transform 0.3s ease;
+}
+
+.todo-scheduled-toggle.is-open span {
+  transform: rotate(180deg);
+}
+
+.todo-card-desc {
+  white-space: normal;
+}

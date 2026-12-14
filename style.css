@@ -10224,3 +10224,80 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
     flex-basis: 100%;
   }
 }
+
+/* Resources: page buttons centered under the table */
+.resources-pagination-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Rich text toolbars: Bold / Italic / Underline stay red while that format is on */
+.alerts-editor-toolbar button.is-active,
+.alerts-editor-toolbar button.is-active:hover {
+  background: #69140e !important;
+}
+
+/* Alerts and Reminders: font size picker sits with the format buttons */
+.alerts-editor-toolbar select.alerts-toolbar-font-size {
+  width: auto !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 30px 0 10px !important;
+  border: 1px solid #69140e !important;
+  border-radius: 0 !important;
+  background-color: #6b6b6b !important;
+  color: #fff !important;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif !important;
+  font-size: 15px !important;
+  line-height: 34px !important;
+  cursor: pointer;
+}
+
+.alerts-editor-toolbar select.alerts-toolbar-font-size option {
+  background: #fff;
+  color: #222;
+}
+
+/* Currently Deployed list: delete (X), preview (eye), then the message */
+.alerts-reminders-list-hint {
+  margin: -4px 0 10px;
+  color: #cfcfcf;
+  font-size: 14px;
+}
+
+.alerts-reminder-list-item {
+  display: flex !important;
+}
+
+.alerts-reminder-list-item > .alerts-reminder-load {
+  flex: 1 1 auto;
+}
+
+.alerts-reminder-delete,
+.alerts-reminder-preview {
+  flex: 0 0 42px;
+}
+
+.alerts-reminder-preview {
+  width: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid #bbb;
+  border-radius: 0;
+  background: #6b6b6b;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.alerts-reminder-preview:hover {
+  background: #555;
+}

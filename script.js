@@ -4090,20 +4090,12 @@ function ensureAlertsRemindersSettingsSection() {
       <h4>Message Display Settings</h4>
       <div class="settings-row alerts-reminders-grid">
         <div class="settings-field">
-          <label for="alertReminderStartDate">Start Date</label>
-          <input type="date" id="alertReminderStartDate" class="training-filter-select">
+          <label for="alertReminderStartDateTime">Start Date and Time</label>
+          <input type="datetime-local" id="alertReminderStartDateTime" class="training-filter-select">
         </div>
         <div class="settings-field">
-          <label for="alertReminderEndDate">End Date</label>
-          <input type="date" id="alertReminderEndDate" class="training-filter-select">
-        </div>
-        <div class="settings-field">
-          <label for="alertReminderStartTime">Start Time</label>
-          <input type="time" id="alertReminderStartTime" class="training-filter-select">
-        </div>
-        <div class="settings-field">
-          <label for="alertReminderEndTime">End Time</label>
-          <input type="time" id="alertReminderEndTime" class="training-filter-select">
+          <label for="alertReminderEndDateTime">End Date and Time</label>
+          <input type="datetime-local" id="alertReminderEndDateTime" class="training-filter-select">
         </div>
         <div class="settings-field">
           <label for="alertReminderRepeat">Repeat</label>
@@ -4113,12 +4105,6 @@ function ensureAlertsRemindersSettingsSection() {
             <option value="Weekly">Weekly</option>
             <option value="Biweekly">Biweekly</option>
             <option value="Monthly">Monthly</option>
-          </select>
-        </div>
-        <div class="settings-field">
-          <label for="alertReminderFontSize">Font Size</label>
-          <select id="alertReminderFontSize" class="training-filter-select">
-            ${getAlertReminderFontSizeOptionsMarkup()}
           </select>
         </div>
       </div>
@@ -4175,6 +4161,9 @@ function ensureAlertsRemindersSettingsSection() {
         <button type="button" data-alert-cmd="insertUnorderedList" aria-label="Unordered list">•</button>
         <button type="button" data-alert-cmd="indent" aria-label="Indent">→</button>
         <button type="button" data-alert-cmd="outdent" aria-label="Unindent">←</button>
+        <select id="alertReminderFontSize" class="alerts-toolbar-font-size" aria-label="Font size" title="Font size">
+          ${getAlertReminderFontSizeOptionsMarkup().replace('>Default<', '>Font Size: Default<')}
+        </select>
       </div>
       <div id="alertsReminderEditor" class="alerts-reminder-editor" contenteditable="true" role="textbox" aria-label="Reminder text"></div>
       <div class="alerts-reminders-actions">
@@ -4185,6 +4174,7 @@ function ensureAlertsRemindersSettingsSection() {
     </div>
     <div class="alerts-reminders-list-section">
       <h4>Currently Deployed Alerts and Reminders</h4>
+      <p class="alerts-reminders-list-hint">Click messages to edit.</p>
       <div id="activeAlertsRemindersList" class="alerts-reminders-list"></div>
     </div>
     <div class="alerts-reminders-list-section">
@@ -4544,7 +4534,7 @@ function setAlertsReminderMessage(text, isError = false) {
 
 function clearAlertsReminderForm() {
   alertsReminderEditing = { id: '', source: '' };
-  ['alertReminderStartDate', 'alertReminderEndDate', 'alertReminderStartTime', 'alertReminderEndTime'].forEach((id) => {
+  ['alertReminderStartDateTime', 'alertReminderEndDateTime'].forEach((id) => {
     const input = document.getElementById(id);
     if (input) input.value = '';
   });
@@ -4583,10 +4573,8 @@ function populateAlertsReminderForm(reminder, source = 'active') {
   const normalized = normalizeAlertReminder(reminder);
   alertsReminderEditing = { id: normalized.id, source };
   const values = {
-    alertReminderStartDate: normalized.startDate,
-    alertReminderEndDate: normalized.endDate,
-    alertReminderStartTime: normalized.startTime,
-    alertReminderEndTime: normalized.endTime,
+    alertReminderStartDateTime: joinAlertReminderDateTime(normalized.startDate, normalized.startTime),
+    alertReminderEndDateTime: joinAlertReminderDateTime(normalized.endDate, normalized.endTime),
     alertReminderRepeat: normalized.repeat,
     alertReminderFontSize: normalized.fontSize,
     alertReminderCancelForm: normalized.cancelFormKey,
@@ -4610,13 +4598,21 @@ function populateAlertsReminderForm(reminder, source = 'active') {
   setAlertsReminderMessage(source === 'active' ? 'Editing deployed reminder.' : 'History item loaded. Deploy to redeploy it.');
 }
 
+function joinAlertReminderDateTime(date, time) {
+  if (!date) return '';
+  return `${date}T${time || '00:00'}`;
+}
+
 function getAlertsReminderFormValues() {
   const editor = document.getElementById('alertsReminderEditor');
+  // One "date and time" box each for start and end; still stored as separate date and time
+  const [startDate = '', startTime = ''] = String(document.getElementById('alertReminderStartDateTime')?.value || '').split('T');
+  const [endDate = '', endTime = ''] = String(document.getElementById('alertReminderEndDateTime')?.value || '').split('T');
   return {
-    startDate: document.getElementById('alertReminderStartDate')?.value || '',
-    endDate: document.getElementById('alertReminderEndDate')?.value || '',
-    startTime: document.getElementById('alertReminderStartTime')?.value || '',
-    endTime: document.getElementById('alertReminderEndTime')?.value || '',
+    startDate,
+    endDate,
+    startTime: startTime.slice(0, 5),
+    endTime: endTime.slice(0, 5),
     repeat: document.getElementById('alertReminderRepeat')?.value || 'Daily',
     type: getSelectedAlertReminderType(),
     fontSize: normalizeAlertReminderFontSize(document.getElementById('alertReminderFontSize')?.value || ''),
@@ -4637,8 +4633,7 @@ function parseDateOnly(value) {
 }
 
 function validateAlertsReminder(values) {
-  if (!values.startDate || !values.endDate) return 'Start and end dates are required.';
-  if (!values.startTime || !values.endTime) return 'Start and end times are required.';
+  if (!values.startDate || !values.endDate || !values.startTime || !values.endTime) return 'Start and end dates and times are required.';
   const startDate = parseDateOnly(values.startDate);
   const endDate = parseDateOnly(values.endDate);
   if (!startDate || !endDate || endDate < startDate) return 'End date must be on or after the start date.';
@@ -4701,6 +4696,15 @@ function renderReminderListItem(reminder, source) {
   deleteBtn.setAttribute('aria-label', 'Delete reminder');
   deleteBtn.hidden = source !== 'active';
   item.appendChild(deleteBtn);
+
+  // Eye: shows the popup exactly as employees will see it
+  const previewBtn = document.createElement('button');
+  previewBtn.type = 'button';
+  previewBtn.className = 'alerts-reminder-preview';
+  previewBtn.setAttribute('aria-label', 'Preview what employees will see');
+  previewBtn.title = 'Preview what employees will see';
+  previewBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  item.appendChild(previewBtn);
 
   const loadBtn = document.createElement('button');
   loadBtn.type = 'button';
@@ -4766,8 +4770,10 @@ function setupAlertsRemindersUI() {
     const toolbarBtn = event.target.closest('[data-alert-cmd]');
     if (toolbarBtn) {
       event.preventDefault();
-      document.getElementById('alertsReminderEditor')?.focus();
+      const editor = document.getElementById('alertsReminderEditor');
+      editor?.focus();
       document.execCommand(toolbarBtn.dataset.alertCmd, false, null);
+      refreshRichTextToolbar(toolbarBtn.closest('.alerts-editor-toolbar'), editor);
       return;
     }
 
@@ -4791,6 +4797,20 @@ function setupAlertsRemindersUI() {
       return;
     }
 
+    const previewBtn = event.target.closest('.alerts-reminder-preview');
+    if (previewBtn) {
+      event.preventDefault();
+      const item = previewBtn.closest('.alerts-reminder-list-item');
+      const source = item?.dataset.alertReminderSource || 'active';
+      const list = source === 'history' ? alertsRemindersData.history : alertsRemindersData.active;
+      const reminder = list.find((entry) => entry.id === item?.dataset.alertReminderId);
+      if (reminder) {
+        const normalized = normalizeAlertReminder(reminder);
+        showActiveAlertReminderPopup([normalized], normalized.type === 'reminder' ? 'reminder' : 'alert');
+      }
+      return;
+    }
+
     const deleteBtn = event.target.closest('.alerts-reminder-delete');
     if (deleteBtn && !deleteBtn.hidden) {
       event.preventDefault();
@@ -4810,12 +4830,97 @@ function setupAlertsRemindersUI() {
     }
   });
 
+  const alertsToolbar = section.querySelector('.alerts-editor-toolbar');
+  const alertsEditor = document.getElementById('alertsReminderEditor');
+  alertsToolbar?.addEventListener('mousedown', (event) => {
+    // Keep the editor's selection when a format button is pressed
+    if (event.target.closest('[data-alert-cmd]')) event.preventDefault();
+  });
+  if (alertsToolbar && alertsEditor) bindRichTextToolbar(alertsToolbar, alertsEditor, '[data-alert-cmd]', 'alertCmd');
+
   section.addEventListener('change', (event) => {
     if (event.target?.id === 'alertReminderFontSize') {
       applyAlertReminderEditorFontSize(event.target.value);
     }
   });
 }
+
+// ---- Rich text toolbars: Bold / Italic / Underline stay red while that format is on
+// at the cursor, or anywhere in the highlighted text ----
+const RICH_TEXT_STATE_COMMANDS = ['bold', 'italic', 'underline'];
+
+function getRichTextSelectionFormats(editor) {
+  const formats = { bold: false, italic: false, underline: false };
+  const selection = window.getSelection();
+  if (!editor || !selection || !selection.rangeCount) return formats;
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return formats;
+
+  const check = (node) => {
+    let el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    if (!el) return;
+    const style = getComputedStyle(el);
+    if (Number.parseInt(style.fontWeight, 10) >= 600) formats.bold = true;
+    if (style.fontStyle === 'italic' || style.fontStyle === 'oblique') formats.italic = true;
+    while (el && editor.contains(el)) {
+      if (String(getComputedStyle(el).textDecorationLine || '').includes('underline')) { formats.underline = true; break; }
+      if (el === editor) break;
+      el = el.parentElement;
+    }
+  };
+
+  if (range.collapsed) {
+    // Typing: the browser's pending format (e.g. Bold pressed with nothing selected)
+    RICH_TEXT_STATE_COMMANDS.forEach((cmd) => {
+      try { if (document.queryCommandState(cmd)) formats[cmd] = true; } catch (_) { /* unsupported */ }
+    });
+    return formats;
+  }
+
+  // Highlighted text: on if any of the highlighted text carries the format
+  const walker = document.createTreeWalker(range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+    ? range.commonAncestorContainer.parentNode
+    : range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  let node = walker.currentNode.nodeType === Node.TEXT_NODE ? walker.currentNode : walker.nextNode();
+  while (node) {
+    if (node.textContent.trim() && range.intersectsNode(node)) check(node);
+    node = walker.nextNode();
+  }
+  RICH_TEXT_STATE_COMMANDS.forEach((cmd) => {
+    try { if (document.queryCommandState(cmd)) formats[cmd] = true; } catch (_) { /* unsupported */ }
+  });
+  return formats;
+}
+
+function refreshRichTextToolbar(toolbar, editor) {
+  if (!toolbar || !editor) return;
+  const formats = getRichTextSelectionFormats(editor);
+  const selection = window.getSelection();
+  const inEditor = !!(selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer));
+  toolbar.querySelectorAll('button').forEach((button) => {
+    const cmd = button.dataset.alertCmd || button.dataset.todoCmd || '';
+    if (!RICH_TEXT_STATE_COMMANDS.includes(cmd)) return;
+    const active = inEditor && !!formats[cmd];
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function bindRichTextToolbar(toolbar, editor) {
+  if (!toolbar || !editor || toolbar.dataset.richTextBound === 'true') return;
+  toolbar.dataset.richTextBound = 'true';
+  const refresh = () => refreshRichTextToolbar(toolbar, editor);
+  document.addEventListener('selectionchange', () => {
+    const selection = window.getSelection();
+    // Leave the buttons as they are while focus is on the toolbar itself
+    if (selection?.rangeCount && !editor.contains(selection.getRangeAt(0).commonAncestorContainer) && toolbar.contains(document.activeElement)) return;
+    refresh();
+  });
+  ['keyup', 'mouseup', 'input', 'focus', 'blur'].forEach((type) => editor.addEventListener(type, refresh));
+}
+
+window.poolproBindRichTextToolbar = bindRichTextToolbar;
+window.poolproRefreshRichTextToolbar = refreshRichTextToolbar;
 
 window.showPoolProConfirmation = (options) => showPoolProConfirmation(options);
 

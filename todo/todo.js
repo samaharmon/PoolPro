@@ -129,6 +129,10 @@ function cacheElements() {
   els.repeatMode = document.getElementById('todoTaskRepeatMode');
   els.repeatCount = document.getElementById('todoTaskRepeatCount');
   els.customDates = document.getElementById('todoTaskCustomDates');
+  els.customDateAdd = document.getElementById('todoTaskCustomDateAdd');
+  els.startNow = document.getElementById('todoTaskStartNow');
+  els.scheduled = document.getElementById('todoScheduledRepetitions');
+  els.descriptionToolbar = document.querySelector('.todo-editor-toolbar');
   els.proofType = document.getElementById('todoTaskProofType');
   els.minPhotos = document.getElementById('todoTaskMinPhotos');
   els.proofForm = document.getElementById('todoTaskProofForm');
@@ -156,6 +160,43 @@ function bindEvents() {
   });
 
   els.form?.addEventListener('submit', handleTaskFormSubmit);
+  // The Enter key never saves or deploys a task; only the Save button does
+  els.form?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    const target = event.target;
+    if (target?.isContentEditable || target?.tagName === 'TEXTAREA' || target?.tagName === 'BUTTON') return;
+    event.preventDefault();
+  });
+  els.startNow?.addEventListener('click', () => {
+    if (!els.start) return;
+    els.start.value = toDateTimeLocalInputValue(new Date());
+    els.start.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  els.customDateAdd?.addEventListener('click', () => {
+    addCustomDateRow('')?.focus();
+    renderScheduledRepetitions();
+  });
+  ['input', 'change'].forEach((type) => {
+    [els.due, els.repeatMode, els.repeatCount, els.customDates].forEach((el) => {
+      el?.addEventListener(type, renderScheduledRepetitions);
+    });
+  });
+  els.descriptionToolbar?.addEventListener('mousedown', (event) => {
+    if (event.target.closest('[data-todo-cmd]')) event.preventDefault();
+  });
+  els.descriptionToolbar?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-todo-cmd]');
+    if (!button || button.disabled) return;
+    event.preventDefault();
+    els.description?.focus();
+    document.execCommand(button.dataset.todoCmd, false, null);
+    window.poolproRefreshRichTextToolbar?.(els.descriptionToolbar, els.description);
+  });
+  if (els.descriptionToolbar && els.description) {
+    window.poolproBindRichTextToolbar?.(els.descriptionToolbar, els.description, '[data-todo-cmd]', 'todoCmd');
+  }
+  resetCustomDateRows([]);
+  renderScheduledRepetitions();
   els.clearBtn?.addEventListener('click', clearTaskForm);
   els.proofType?.addEventListener('change', syncProofControls);
   els.proofClose?.addEventListener('click', closeProofModal);
@@ -291,7 +332,7 @@ function renderTaskList() {
       ${isFormProof ? `<div class="todo-card-form-row">
         <button type="button" class="todo-form-link-btn" data-todo-form-link="${escapeHtml(FORM_PROOF_URLS[task.proofForm] || '')}">${escapeHtml(proofLabel)}</button>
       </div>` : ''}
-      ${task.description ? `<p class="todo-card-desc">${escapeHtml(task.description)}</p>` : ''}
+      ${getDescriptionText(task.description) ? `<div class="todo-card-desc">${getDescriptionHtml(task.description)}</div>` : ''}
       ${canEdit ? `
         <div class="todo-card-manage">
           <div class="todo-action-toggle" role="group" aria-label="Task actions">
@@ -463,6 +504,9 @@ function attachTableListeners(host) {
   host.querySelectorAll('[data-todo-view-submission]').forEach((button) => {
     button.addEventListener('click', () => openSubmissionViewer(button.dataset.todoViewSubmission, button.dataset.todoViewForm));
   });
+  host.querySelectorAll('[data-todo-find-submission]').forEach((button) => {
+    button.addEventListener('click', () => findAndOpenSubmission(button));
+  });
   host.querySelectorAll('[data-todo-favorite]').forEach((button) => {
     button.addEventListener('click', () => toggleFavorite(button.dataset.todoFavorite));
   });
@@ -504,6 +548,7 @@ function updateFormPermissions() {
   els.form?.querySelectorAll('input, select, textarea, button').forEach((control) => {
     control.disabled = !canManage;
   });
+  if (els.description) els.description.contentEditable = canManage ? 'true' : 'false';
   document.querySelectorAll('[data-todo-edit], [data-todo-delete], [data-todo-favorite], [data-todo-force-complete], [data-todo-table-edit], [data-todo-table-delete], [data-todo-table-redeploy]').forEach((button) => {
     button.disabled = !canManage;
   });
@@ -531,7 +576,7 @@ async function handleTaskFormSubmit(event) {
     return;
   }
   if (startDate && startDate > dueDate) {
-    setFormMessage('Beginning time must be before the required completion time.', true);
+    setFormMessage('Start date and time must be before the required completion time.', true);
     return;
   }
   if (proofType === 'form' && !proofForm) {
@@ -545,7 +590,7 @@ async function handleTaskFormSubmit(event) {
     facilityName: state.selectedPool,
     facilityKey: normalizeFacilityName(state.selectedPool),
     title,
-    description: els.description.value.trim(),
+    description: getDescriptionText(els.description.innerHTML) ? sanitizeDescriptionHtml(els.description.innerHTML) : '',
     urgency: els.urgency.value || 'medium',
     startsAtIso: startDate ? startDate.toISOString() : '',
     requiredCompletionAtIso: dueDate.toISOString(),
@@ -556,7 +601,7 @@ async function handleTaskFormSubmit(event) {
     repetition: {
       mode: els.repeatMode.value || 'none',
       count: Math.max(0, Number.parseInt(els.repeatCount.value, 10) || 0),
-      customDates: parseCustomRepeatDates(els.customDates.value).map((date) => date.toISOString()),
+      customDates: getCustomDateInputValues().map((date) => date.toISOString()),
     },
     favoriteKey: '',
     updatedAt: serverTimestamp(),
@@ -601,15 +646,7 @@ async function createRepeatedTasks(baseTask, baseTaskId) {
   if (!due) return;
   const start = toDate(baseTask.startsAtIso);
 
-  const repeats = [];
-  if (repetition.mode === 'custom') {
-    repeats.push(...(repetition.customDates || []).map(toDate).filter(Boolean));
-  } else if (['daily', 'weekly', 'monthly'].includes(repetition.mode)) {
-    const count = Math.max(0, Number.parseInt(repetition.count, 10) || 0);
-    for (let i = 1; i <= count; i++) {
-      repeats.push(addRepeatInterval(due, repetition.mode, i));
-    }
-  }
+  const repeats = getRepeatDates(due, repetition);
 
   await Promise.all(repeats.map(async (repeatDate) => {
     const repeatRef = doc(collection(db, TASKS_COLLECTION));
@@ -790,14 +827,15 @@ function fillTaskForm(task, { mode = 'edit' } = {}) {
   if (els.start) els.start.value = toDateTimeLocalInputValue(toDate(task.startsAtIso));
   els.due.value = toDateTimeLocalInputValue(toDate(task.requiredCompletionAtIso));
   els.expires.checked = !!task.expiresAfterDue;
-  els.description.value = task.description || '';
+  els.description.innerHTML = getDescriptionHtml(task.description);
   els.repeatMode.value = task.repetition?.mode || 'none';
   els.repeatCount.value = String(task.repetition?.count || 0);
-  els.customDates.value = (task.repetition?.customDates || []).map((value) => toDateTimeLocalInputValue(toDate(value))).filter(Boolean).join('\n');
+  resetCustomDateRows((task.repetition?.customDates || []).map((value) => toDateTimeLocalInputValue(toDate(value))).filter(Boolean));
   els.proofType.value = task.proofType || 'none';
   if (els.minPhotos) els.minPhotos.value = String(getMinimumPhotoCount(task));
   els.proofForm.value = task.proofForm || '';
   syncProofControls();
+  renderScheduledRepetitions();
   els.saveBtn.textContent = mode === 'redeploy' ? 'Redeploy Task' : 'Save Changes';
   renderTaskList();
   renderTaskTables();
@@ -864,6 +902,8 @@ function clearTaskForm({ keepMessage = false } = {}) {
   if (els.editingTaskId) els.editingTaskId.value = '';
   if (els.urgency) els.urgency.value = 'medium';
   if (els.start) els.start.value = '';
+  if (els.description) els.description.innerHTML = '';
+  resetCustomDateRows([]);
   if (els.repeatMode) els.repeatMode.value = 'none';
   if (els.repeatCount) els.repeatCount.value = '0';
   if (els.proofType) els.proofType.value = 'none';
@@ -871,6 +911,7 @@ function clearTaskForm({ keepMessage = false } = {}) {
   if (els.proofForm) els.proofForm.value = '';
   syncProofControls();
   if (els.saveBtn) els.saveBtn.textContent = 'Save Task';
+  renderScheduledRepetitions();
   if (!keepMessage) setFormMessage('');
   if (state.editingTaskId) {
     state.editingTaskId = '';
@@ -1112,7 +1153,7 @@ function getTaskFavoriteKey(task = {}) {
   if (task.favoriteKey) return String(task.favoriteKey);
   return [
     normalizeFacilityName(task.title),
-    normalizeFacilityName(task.description),
+    normalizeFacilityName(getDescriptionText(task.description)),
     task.proofType || 'none',
     task.proofForm || '',
     String(getMinimumPhotoCount(task)),
@@ -1148,7 +1189,7 @@ function getTaskProofHistoryHtml(task) {
       <strong>${escapeHtml(`${count} image${count === 1 ? '' : 's'} submitted`)}</strong>
       ${refs.length ? `<span class="todo-proof-image-list">${refs.map((ref, index) => `
         <button type="button" class="todo-proof-image-link" data-todo-proof-image="true" data-todo-proof-task="${escapeHtml(ref?.taskId || task.id)}" data-todo-proof-photo="${escapeHtml(ref?.photoId || '')}">
-          ${escapeHtml(ref?.fileName || `Image ${index + 1}`)}
+          ${escapeHtml(`View image ${index + 1}`)}
         </button>
       `).join('')}</span>` : ''}
     </div>`;
@@ -1169,9 +1210,9 @@ function getTaskProofHistoryHtml(task) {
         <button type="button" class="todo-proof-form-link" data-todo-view-submission="${escapeHtml(submissionId)}" data-todo-view-form="${escapeHtml(formKey)}">${escapeHtml(formLabel)}</button>
       </div>`;
     }
+    // No saved submission id: the link looks up the matching submission when clicked
     return `<div class="todo-proof-summary">
-      <strong>${escapeHtml(formLabel)}</strong>
-      <span>Form submission completed this task.</span>
+      <button type="button" class="todo-proof-form-link" data-todo-find-submission="${escapeHtml(task.id)}" data-todo-view-form="${escapeHtml(formKey)}">${escapeHtml(formLabel)}</button>
     </div>`;
   }
   if (proof.type === 'force') {
@@ -1227,6 +1268,29 @@ async function openSubmissionViewer(submissionId, formKey) {
   } catch (err) {
     console.error('[PoolPro] Submission viewer error:', err);
     bodyEl.innerHTML = '<p class="todo-muted">Unable to load submission.</p>';
+  }
+}
+
+async function findAndOpenSubmission(button) {
+  const task = state.tasks.find((item) => item.id === button.dataset.todoFindSubmission);
+  const formKey = button.dataset.todoViewForm || task?.proofForm || '';
+  if (!task || !formKey) return;
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Loading...';
+  try {
+    const submissionId = await findMatchingFormSubmission({ ...task, proofForm: formKey });
+    if (submissionId) {
+      openSubmissionViewer(submissionId, formKey);
+    } else {
+      window.alert('The form submission for this task could not be found.');
+    }
+  } catch (error) {
+    console.error('[PoolPro] Unable to find task submission:', error);
+    window.alert('Unable to load that submission right now.');
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
   }
 }
 
@@ -1481,6 +1545,132 @@ function parseDateTimeLocal(value) {
   if (!value) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// ---- Description (rich text, same tools as the Alerts and Reminders message box) ----
+function sanitizeDescriptionHtml(rawHtml) {
+  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'OL', 'UL', 'LI', 'DIV', 'P', 'BR', 'SPAN']);
+  const template = document.createElement('template');
+  template.innerHTML = String(rawHtml || '');
+  const cleanNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent || '');
+    if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
+    const fragment = document.createDocumentFragment();
+    Array.from(node.childNodes).forEach((child) => fragment.appendChild(cleanNode(child)));
+    if (!allowedTags.has(node.tagName)) return fragment;
+    const clean = document.createElement(node.tagName.toLowerCase());
+    clean.appendChild(fragment);
+    return clean;
+  };
+  const output = document.createElement('div');
+  Array.from(template.content.childNodes).forEach((node) => output.appendChild(cleanNode(node)));
+  return output.innerHTML.trim();
+}
+
+// Older tasks stored plain text; newer ones store formatted HTML
+function getDescriptionHtml(value) {
+  const text = String(value || '');
+  if (!text.trim()) return '';
+  if (/<[a-z][\s\S]*>/i.test(text)) return sanitizeDescriptionHtml(text);
+  return escapeHtml(text).replace(/\n/g, '<br>');
+}
+
+function getDescriptionText(value) {
+  const div = document.createElement('div');
+  div.innerHTML = getDescriptionHtml(value);
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+// ---- Custom repetition dates: one date/time picker per row ----
+function addCustomDateRow(value = '') {
+  if (!els.customDates) return null;
+  const row = document.createElement('div');
+  row.className = 'todo-custom-date-row';
+  const input = document.createElement('input');
+  input.type = 'datetime-local';
+  input.className = 'todo-custom-date-input';
+  input.value = value;
+  input.setAttribute('aria-label', 'Custom date and time');
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'todo-custom-date-remove';
+  remove.textContent = '×';
+  remove.setAttribute('aria-label', 'Remove this date');
+  remove.addEventListener('click', () => {
+    row.remove();
+    if (!els.customDates.querySelector('.todo-custom-date-row')) addCustomDateRow('');
+    renderScheduledRepetitions();
+  });
+  row.append(input, remove);
+  els.customDates.appendChild(row);
+  return input;
+}
+
+function resetCustomDateRows(values = []) {
+  if (!els.customDates) return;
+  els.customDates.innerHTML = '';
+  (values.length ? values : ['']).forEach((value) => addCustomDateRow(value));
+}
+
+function getCustomDateInputValues() {
+  if (!els.customDates) return [];
+  return Array.from(els.customDates.querySelectorAll('.todo-custom-date-input'))
+    .map((input) => parseDateTimeLocal(input.value))
+    .filter(Boolean);
+}
+
+// Every repetition after the first: the Repeat/Number of repetitions schedule plus any custom dates
+function getRepeatDates(due, repetition = {}) {
+  if (!due) return [];
+  const repeats = [];
+  if (['daily', 'weekly', 'monthly'].includes(repetition.mode)) {
+    const count = Math.max(0, Number.parseInt(repetition.count, 10) || 0);
+    for (let i = 1; i <= count; i++) repeats.push(addRepeatInterval(due, repetition.mode, i));
+  }
+  (repetition.customDates || []).map(toDate).filter(Boolean).forEach((date) => repeats.push(date));
+  const seen = new Set();
+  return repeats
+    .filter((date) => {
+      const key = date.getTime();
+      if (key === due.getTime() || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a - b);
+}
+
+const SCHEDULED_REPETITIONS_SHOWN = 10;
+let scheduledRepetitionsExpanded = false;
+
+function renderScheduledRepetitions() {
+  const host = els.scheduled;
+  if (!host) return;
+  const due = parseDateTimeLocal(els.due?.value || '');
+  const dates = getRepeatDates(due, {
+    mode: els.repeatMode?.value || 'none',
+    count: els.repeatCount?.value || 0,
+    customDates: getCustomDateInputValues(),
+  });
+  if (!due) {
+    host.innerHTML = '<p class="todo-scheduled-empty">Set the Required Completion Time to see the schedule.</p>';
+    return;
+  }
+  if (!dates.length) {
+    host.innerHTML = '<p class="todo-scheduled-empty">No repetitions scheduled.</p>';
+    return;
+  }
+  const shown = scheduledRepetitionsExpanded ? dates : dates.slice(0, SCHEDULED_REPETITIONS_SHOWN);
+  const hiddenCount = dates.length - SCHEDULED_REPETITIONS_SHOWN;
+  host.innerHTML = `
+    <ol class="todo-scheduled-items">
+      ${shown.map((date) => `<li>${escapeHtml(date.toLocaleString([], { weekday: 'short', month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }))}</li>`).join('')}
+    </ol>
+    ${hiddenCount > 0 ? `<button type="button" class="todo-scheduled-toggle${scheduledRepetitionsExpanded ? ' is-open' : ''}">${scheduledRepetitionsExpanded ? 'Show fewer' : `Show all ${dates.length}`} <span aria-hidden="true">▾</span></button>` : ''}
+  `;
+  host.querySelector('.todo-scheduled-toggle')?.addEventListener('click', () => {
+    scheduledRepetitionsExpanded = !scheduledRepetitionsExpanded;
+    renderScheduledRepetitions();
+  });
 }
 
 function parseCustomRepeatDates(value) {

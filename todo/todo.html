@@ -95,10 +95,13 @@
                 <option value="low">Low</option>
               </select>
             </label>
-            <label class="form-group todo-start-field">
-              <span>Beginning Time</span>
-              <input type="datetime-local" id="todoTaskStart">
-            </label>
+            <div class="form-group todo-start-field">
+              <label for="todoTaskStart">Start Date and Time</label>
+              <div class="todo-start-input-row">
+                <input type="datetime-local" id="todoTaskStart">
+                <button type="button" class="todo-now-btn" id="todoTaskStartNow">Now</button>
+              </div>
+            </div>
             <label class="form-group todo-due-field">
               <span>Required Completion Time</span>
               <input type="datetime-local" id="todoTaskDue" required>
@@ -111,9 +114,16 @@
 
           <fieldset class="todo-fieldset">
             <legend>Description</legend>
-            <label class="form-group todo-description-field">
-              <textarea id="todoTaskDescription" rows="4"></textarea>
-            </label>
+            <div class="alerts-editor-toolbar todo-editor-toolbar" aria-label="Description formatting">
+              <button type="button" data-todo-cmd="bold" aria-label="Bold"><strong>B</strong></button>
+              <button type="button" data-todo-cmd="italic" aria-label="Italic"><em>I</em></button>
+              <button type="button" data-todo-cmd="underline" aria-label="Underline"><u>U</u></button>
+              <button type="button" data-todo-cmd="insertOrderedList" aria-label="Ordered list">1.</button>
+              <button type="button" data-todo-cmd="insertUnorderedList" aria-label="Unordered list">•</button>
+              <button type="button" data-todo-cmd="indent" aria-label="Indent">→</button>
+              <button type="button" data-todo-cmd="outdent" aria-label="Unindent">←</button>
+            </div>
+            <div id="todoTaskDescription" class="alerts-reminder-editor todo-description-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Description"></div>
           </fieldset>
 
           <fieldset class="todo-fieldset">
@@ -134,10 +144,15 @@
                 <input type="number" id="todoTaskRepeatCount" min="0" step="1" value="0">
               </label>
             </div>
-            <label class="form-group todo-custom-repeat-field">
-              <span>Custom dates and times</span>
-              <textarea id="todoTaskCustomDates" rows="3" placeholder="One date/time per line, for example: 2026-06-25 7:00 PM"></textarea>
-            </label>
+            <div class="form-group todo-custom-repeat-field">
+              <span class="todo-field-label">Custom dates and times</span>
+              <div id="todoTaskCustomDates" class="todo-custom-date-list"></div>
+              <button type="button" class="todo-now-btn todo-custom-date-add" id="todoTaskCustomDateAdd">Add</button>
+            </div>
+            <div class="todo-scheduled-repetitions">
+              <h3 class="todo-scheduled-title">All Scheduled Repetitions</h3>
+              <div id="todoScheduledRepetitions" class="todo-scheduled-list"></div>
+            </div>
           </fieldset>
 
           <fieldset class="todo-fieldset">
