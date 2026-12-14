@@ -162,6 +162,8 @@ function rgb(hex) {
 // Row heights in points, as in attendance_template.xlsx (16 pt is the template's default row height;
 // rows with a thick border are 17 pt, the header row and the gap above it 18 pt).
 const ptToPx = (pt) => Math.round(pt * 4 / 3);
+// Column header row and attendee rows are 11 pt in the template; everything else 12 pt.
+const TABLE_FONT_SIZE = 11;
 
 // Returns { rows: [[cellData x6]], heights: [px], sectionRows: [first row index of each section] }
 function buildMonthGrid(sections) {
@@ -170,7 +172,7 @@ function buildMonthGrid(sections) {
   const heights = [];
   const sectionRows = [];
 
-  const textFormat = (opts = {}) => ({ fontFamily: STYLE.font, fontSize: 12, foregroundColorStyle: { rgbColor: rgb(opts.color || STYLE.black) }, bold: !!opts.bold });
+  const textFormat = (opts = {}) => ({ fontFamily: STYLE.font, fontSize: opts.size || 12, foregroundColorStyle: { rgbColor: rgb(opts.color || STYLE.black) }, bold: !!opts.bold });
   const cell = (value, format) => {
     const data = { userEnteredFormat: format };
     if (typeof value === 'number') data.userEnteredValue = { numberValue: value };
@@ -230,7 +232,7 @@ function buildMonthGrid(sections) {
 
     pushRow(['', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number'].map((label, c) => cell(label, {
       ...base,
-      textFormat: textFormat({ bold: true, color: STYLE.light }),
+      textFormat: textFormat({ bold: true, color: STYLE.light, size: TABLE_FONT_SIZE }),
       backgroundColorStyle: { rgbColor: rgb(STYLE.dark) },
       borders: { left: c === 0 ? thick : undefined, right: c === NCOLS - 1 ? thick : undefined, top: thick, bottom: thick },
     })), 18);
@@ -241,7 +243,7 @@ function buildMonthGrid(sections) {
       const band = rgb(i % 2 === 0 ? STYLE.light : STYLE.band);
       pushRow(values.map((value, c) => cell(value, {
         ...base,
-        textFormat: textFormat({ bold: c === 0 }),
+        textFormat: textFormat({ bold: c === 0, size: TABLE_FONT_SIZE }),
         backgroundColorStyle: { rgbColor: band },
         horizontalAlignment: c === 0 ? 'CENTER' : undefined,
         borders: { left: c === 0 ? thick : undefined, right: c === NCOLS - 1 ? thick : undefined, top: i === 0 ? thick : undefined, bottom: isLast ? thick : undefined },

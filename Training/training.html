@@ -142,11 +142,13 @@
           <!-- Right column: Date, Start Time, End Time, Capacity -->
           <div class="admin-form-col">
             <div class="form-group">
-              <label for="trainingDateInput">Date</label>
-              <label class="multi-day-checkbox-row" for="multiDayCheckbox">
-                <input type="checkbox" id="multiDayCheckbox" class="market-filter-checkbox" />
-                <span>Multiple Days</span>
-              </label>
+              <div class="training-date-label-row">
+                <label for="trainingDateInput">Date</label>
+                <label class="multi-day-checkbox-row" for="multiDayCheckbox">
+                  <input type="checkbox" id="multiDayCheckbox" class="market-filter-checkbox" />
+                  <span>Multiple Days</span>
+                </label>
+              </div>
               <!-- Single day -->
               <input type="date" id="trainingDateInput" />
               <!-- Multi-day range (hidden unless checkbox checked) -->
@@ -345,6 +347,6 @@
   <script src="../script.js" type="module"></script>
   <!-- xlsx-js-style: SheetJS build that can write cell styles (fonts, fills, borders) for the attendance download -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-  <script src="training.js?v=20261214a" type="module"></script>
+  <script src="training.js?v=20261214b" type="module"></script>
 </body>
 </html>

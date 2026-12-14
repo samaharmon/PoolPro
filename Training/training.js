@@ -38,6 +38,11 @@ function closeTrainingAnimatedModal(modal, delay = 260) {
   }, delay);
 }
 
+// "#trainings" in the URL marks the supervisor Trainings view so a refresh reopens it.
+// Read once at load, before any setup code switches views and rewrites the URL.
+const TRAININGS_VIEW_HASH = '#trainings';
+const OPENED_ON_TRAININGS_VIEW = window.location.hash === TRAININGS_VIEW_HASH;
+
 // Market derived from lifeguard's selected home pool (filters signup session dropdown)
 let activeSignupMarket = '';
 
@@ -2117,6 +2122,7 @@ function updateTrainingMenuForView(view) {
   }
 }
 
+
 function showLifeguardView() {
   const guardCards = document.querySelectorAll('.training-card:not(#trainingAdminPanel .training-card)');
   const adminPanel = document.getElementById('trainingAdminPanel');
@@ -2133,6 +2139,11 @@ function showLifeguardView() {
   }
 
   if (title) title.textContent = 'Training Signup';
+
+  // Leaving the Trainings view: drop its marker so a refresh stays on Training Signup
+  if (window.location.hash === TRAININGS_VIEW_HASH) {
+    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
+  }
 
   updateTrainingMenuForView('lifeguard');
 }
@@ -2152,11 +2163,16 @@ function showSupervisorView() {
     adminPanel.style.display = 'block';
   }
 
-  // Always start Training Setup at the very top of the page.
+  // Always start Trainings at the very top of the page.
   try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (_) {}
   window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
-  if (title) title.textContent = 'Training Setup';
+  if (title) title.textContent = 'Trainings';
+
+  // Mark the URL so refreshing the page reopens Trainings instead of Training Signup
+  if (window.location.hash !== TRAININGS_VIEW_HASH) {
+    try { history.replaceState(null, '', window.location.pathname + window.location.search + TRAININGS_VIEW_HASH); } catch (_) {}
+  }
 
   updateTrainingMenuForView('supervisor');
 }
@@ -2338,6 +2354,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
 
   const thick = { style: 'thick', color: { rgb: C.red } };
   const font = (opts = {}) => ({ name: C.font, sz: 12, color: { rgb: C.black }, ...opts });
+  const TABLE_SZ = 11; // column header row and attendee rows (attendance_template.xlsx)
   const fill = (rgb) => ({ patternType: 'solid', fgColor: { rgb } });
   const put = (row, col, value, style) => {
     const cell = { s: style };
@@ -2416,7 +2433,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
     // Column header row
     ['', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number'].forEach((label, c) => {
       put(r, c, label, {
-        font: font({ bold: true, color: { rgb: C.light } }),
+        font: font({ bold: true, color: { rgb: C.light }, sz: TABLE_SZ }),
         fill: fill(C.dark),
         border: {
           left: c === 0 ? thick : undefined,
@@ -2436,7 +2453,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
       const bandFill = fill(i % 2 === 0 ? C.light : C.band);
       values.forEach((value, c) => {
         put(r, c, value, {
-          font: font({ bold: c === 0 }),
+          font: font({ bold: c === 0, sz: TABLE_SZ }),
           fill: bandFill,
           alignment: c === 0 ? { horizontal: 'center' } : undefined,
           border: {
@@ -2631,9 +2648,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSessionSelectForType('', el);
   }
 
-  // Check if we arrived via "Training Setup" from another page
+  // Check if we arrived via "Trainings" from another page, or refreshed while on Trainings
   const adminIntent = sessionStorage.getItem('trainingIntentAdmin');
-  if (adminIntent === '1') {
+  if (adminIntent === '1' || OPENED_ON_TRAININGS_VIEW) {
     sessionStorage.removeItem('trainingIntentAdmin');
     // Check all auth sources before showing login modal
     const alreadyAuth = hasTrainingSetupPermission();
