@@ -95,7 +95,11 @@ const FORM_PROOF_CONFIG = {
 
 const state = {
   pools: [],
-  selectedPool: '',
+  // Market and facility pickers: either (or both) may be used. Markets narrow the facility list;
+  // with markets but no facilities picked, every facility in those markets is selected.
+  selectedMarkets: [],
+  selectedPools: [],
+  selectionInitialized: false,
   tasks: [],
   unsubscribeTasks: null,
   pendingProofTask: null,
@@ -115,7 +119,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function cacheElements() {
-  els.poolSelect = document.getElementById('todoPoolSelect');
+  els.marketPicker = document.getElementById('todoMarketPicker');
+  els.facilityPicker = document.getElementById('todoFacilityPicker');
   els.taskCount = document.getElementById('todoTaskCount');
   els.list = document.getElementById('todoList');
   els.form = document.getElementById('todoTaskForm');
@@ -152,11 +157,31 @@ function cacheElements() {
 }
 
 function bindEvents() {
-  els.poolSelect?.addEventListener('change', () => {
-    state.selectedPool = els.poolSelect.value || '';
-    rememberSelectedPool(state.selectedPool);
-    render();
-    runAutoCompletionChecks();
+  [els.marketPicker, els.facilityPicker].forEach((picker) => {
+    if (!picker) return;
+    picker.querySelector('.todo-multi-select-btn')?.addEventListener('click', () => {
+      const panel = picker.querySelector('.todo-multi-select-panel');
+      setPickerOpen(picker, !!panel?.hidden);
+    });
+    picker.querySelector('.todo-multi-select-panel')?.addEventListener('change', (event) => {
+      const input = event.target.closest('input[type="checkbox"]');
+      if (!input) return;
+      const listKey = picker === els.marketPicker ? 'selectedMarkets' : 'selectedPools';
+      const next = new Set(state[listKey]);
+      if (input.checked) next.add(input.value);
+      else next.delete(input.value);
+      state[listKey] = [...next];
+      handleSelectionChanged();
+    });
+  });
+  document.addEventListener('click', (event) => {
+    [els.marketPicker, els.facilityPicker].forEach((picker) => {
+      if (picker && !picker.contains(event.target)) setPickerOpen(picker, false);
+    });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    [els.marketPicker, els.facilityPicker].forEach((picker) => picker && setPickerOpen(picker, false));
   });
 
   els.form?.addEventListener('submit', handleTaskFormSubmit);
@@ -249,36 +274,124 @@ function subscribeTasks() {
 }
 
 function populatePoolSelect() {
-  if (!els.poolSelect) return;
-  const current = state.selectedPool || getRememberedSelectedPool();
-  const homePool = getCurrentUserInfo().homePool;
   const poolNames = state.pools.map(getPoolName).filter(Boolean);
-  const preferred = [current, homePool].find((name) => poolNames.includes(name)) || poolNames[0] || '';
+  if (!state.selectionInitialized && poolNames.length) {
+    // First load: restore the last selection, else the user's home pool, else the first pool
+    const remembered = getRememberedSelection();
+    const homePool = getCurrentUserInfo().homePool;
+    if (remembered.markets.length || remembered.pools.length) {
+      state.selectedMarkets = remembered.markets;
+      state.selectedPools = remembered.pools;
+    } else {
+      state.selectedPools = [[homePool].find((name) => poolNames.includes(name)) || poolNames[0]];
+    }
+    state.selectionInitialized = true;
+  }
+  pruneSelection();
+  renderPickers();
+}
 
-  els.poolSelect.innerHTML = '';
-  if (!poolNames.length) {
-    els.poolSelect.innerHTML = '<option value="">No pools found</option>';
-    state.selectedPool = '';
-    return;
+function getPoolMarkets(pool) {
+  const markets = Array.isArray(pool?.markets) ? pool.markets : (pool?.market ? [pool.market] : []);
+  const clean = markets.map((market) => String(market || '').trim()).filter(Boolean);
+  return clean.length ? clean : ['Other'];
+}
+
+function getAllMarkets() {
+  return [...new Set(state.pools.flatMap(getPoolMarkets))].sort((a, b) => a.localeCompare(b));
+}
+
+// Pools shown in the Facility list: all pools, or only those in the selected markets
+function getMarketFilteredPools() {
+  if (!state.selectedMarkets.length) return state.pools;
+  const markets = new Set(state.selectedMarkets);
+  return state.pools.filter((pool) => getPoolMarkets(pool).some((market) => markets.has(market)));
+}
+
+function getSelectedFacilityNames() {
+  const available = getMarketFilteredPools().map(getPoolName).filter(Boolean);
+  if (state.selectedPools.length) return state.selectedPools.filter((name) => available.includes(name));
+  if (state.selectedMarkets.length) return available;
+  return [];
+}
+
+// Drop selections that no longer exist or that the market filter has hidden
+function pruneSelection() {
+  if (!state.pools.length) return;
+  const markets = new Set(getAllMarkets());
+  state.selectedMarkets = state.selectedMarkets.filter((market) => markets.has(market));
+  const available = new Set(getMarketFilteredPools().map(getPoolName));
+  state.selectedPools = state.selectedPools.filter((name) => available.has(name));
+}
+
+function handleSelectionChanged() {
+  pruneSelection();
+  rememberSelection();
+  renderPickers();
+  render();
+  runAutoCompletionChecks();
+}
+
+function setPickerOpen(picker, open) {
+  const panel = picker.querySelector('.todo-multi-select-panel');
+  const button = picker.querySelector('.todo-multi-select-btn');
+  if (!panel || !button) return;
+  panel.hidden = !open;
+  picker.classList.toggle('is-open', open);
+  button.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function renderPickers() {
+  const markets = getAllMarkets();
+  const selectedMarkets = new Set(state.selectedMarkets);
+  const selectedPools = new Set(state.selectedPools);
+  const optionMarkup = (value, checked) => `
+    <label class="todo-multi-select-option">
+      <input type="checkbox" class="market-filter-checkbox" value="${escapeHtml(value)}" ${checked ? 'checked' : ''}>
+      <span>${escapeHtml(value)}</span>
+    </label>`;
+
+  const marketPanel = els.marketPicker?.querySelector('.todo-multi-select-panel');
+  if (marketPanel) {
+    marketPanel.innerHTML = markets.length
+      ? markets.map((market) => optionMarkup(market, selectedMarkets.has(market))).join('')
+      : '<p class="todo-multi-select-empty">No markets found</p>';
   }
 
-  groupPoolsByMarket(state.pools).forEach(({ market, pools }) => {
-    const group = document.createElement('optgroup');
-    group.label = market;
-    pools.forEach((pool) => {
-      const name = getPoolName(pool);
-      if (!name) return;
-      const option = document.createElement('option');
-      option.value = name;
-      option.textContent = name;
-      group.appendChild(option);
-    });
-    els.poolSelect.appendChild(group);
-  });
+  const facilityPanel = els.facilityPicker?.querySelector('.todo-multi-select-panel');
+  if (facilityPanel) {
+    const groups = groupPoolsByMarket(getMarketFilteredPools());
+    facilityPanel.innerHTML = groups.length
+      ? groups.map(({ market, pools }) => `
+        <div class="todo-multi-select-group">${escapeHtml(market)}</div>
+        ${pools.map((pool) => getPoolName(pool)).filter(Boolean).map((name) => optionMarkup(name, selectedPools.has(name))).join('')}
+      `).join('')
+      : '<p class="todo-multi-select-empty">No pools found</p>';
+  }
 
-  els.poolSelect.value = preferred;
-  state.selectedPool = els.poolSelect.value || '';
-  if (state.selectedPool) rememberSelectedPool(state.selectedPool);
+  const marketSummary = document.getElementById('todoMarketSummary');
+  if (marketSummary) {
+    marketSummary.textContent = !markets.length && !state.pools.length
+      ? 'Loading markets...'
+      : state.selectedMarkets.length === 0
+        ? 'Select markets'
+        : state.selectedMarkets.length === 1
+          ? state.selectedMarkets[0]
+          : `${state.selectedMarkets.length} markets`;
+  }
+  const facilitySummary = document.getElementById('todoFacilitySummary');
+  if (facilitySummary) {
+    const selectedCount = state.selectedPools.length;
+    facilitySummary.textContent = !state.pools.length
+      ? 'No pools found'
+      : selectedCount === 1
+        ? state.selectedPools[0]
+        : selectedCount > 1
+          ? `${selectedCount} facilities`
+          : state.selectedMarkets.length
+            ? `All facilities in ${state.selectedMarkets.length === 1 ? 'market' : 'markets'} (${getSelectedFacilityNames().length})`
+            : 'Select facilities';
+  }
 }
 
 function render() {
@@ -294,14 +407,16 @@ function renderTaskList() {
     const activeCount = tasks.filter((task) => !task.completed).length;
     els.taskCount.textContent = `${activeCount} active • ${tasks.length} shown`;
   }
-  if (!state.selectedPool) {
-    els.list.innerHTML = '<p class="todo-empty">Select a pool to view tasks.</p>';
+  const selectedFacilities = getSelectedFacilityNames();
+  if (!selectedFacilities.length) {
+    els.list.innerHTML = '<p class="todo-empty">Select a market or facility to view tasks.</p>';
     return;
   }
   if (!tasks.length) {
-    els.list.innerHTML = '<p class="todo-empty">No active tasks for this pool.</p>';
+    els.list.innerHTML = `<p class="todo-empty">No active tasks for ${selectedFacilities.length === 1 ? 'this pool' : 'these facilities'}.</p>`;
     return;
   }
+  const showFacility = selectedFacilities.length > 1;
 
   els.list.innerHTML = '';
   tasks.forEach((task) => {
@@ -324,6 +439,7 @@ function renderTaskList() {
         </div>
       </div>
       <div class="todo-card-meta">
+        ${showFacility ? `<span class="todo-chip todo-facility-chip">${escapeHtml(task.facilityName)}</span>` : ''}
         <span class="todo-chip urgency-${escapeHtml(task.urgency)}">${escapeHtml(formatUrgency(task.urgency))}</span>
         <span class="todo-chip">${escapeHtml(formatDueDate(due))}</span>
         <span class="todo-chip">${escapeHtml(getTimeRemainingLabel(due, task.completed))}</span>
@@ -377,8 +493,8 @@ function renderTaskTables() {
 
 function renderTaskTable(host, tasks, favoritesOnly) {
   if (!host) return;
-  if (!favoritesOnly && !state.selectedPool) {
-    host.innerHTML = '<p class="todo-table-empty">Select a pool.</p>';
+  if (!favoritesOnly && !getSelectedFacilityNames().length) {
+    host.innerHTML = '<p class="todo-table-empty">Select a market or facility.</p>';
     return;
   }
 
@@ -423,6 +539,7 @@ function renderFavoritesTable(host, tasks) {
                 <button type="button" data-todo-table-edit="${escapeHtml(task.id)}">Edit</button>
                 <button type="button" data-todo-table-delete="${escapeHtml(task.id)}">Delete</button>
                 <button type="button" data-todo-table-redeploy="${escapeHtml(task.id)}">Redeploy</button>
+                ${canCreateReminders() ? `<button type="button" data-todo-table-reminder="${escapeHtml(task.id)}">Create Reminder</button>` : ''}
               </div>
             </td>
             <td>${escapeHtml(formatStartDate(toDate(task.startsAtIso)))}</td>
@@ -447,6 +564,7 @@ function renderHistoryTable(host, tasks) {
   const sorted = [...completed].sort((a, b) =>
     (toDate(b.completedAtIso)?.getTime() || 0) - (toDate(a.completedAtIso)?.getTime() || 0)
   );
+  const showFacility = getSelectedFacilityNames().length > 1;
   host.innerHTML = `
     <table class="todo-table">
       <thead>
@@ -470,10 +588,12 @@ function renderHistoryTable(host, tasks) {
             </td>
             <td class="todo-table-title-cell">
               <div class="todo-table-title-text">${escapeHtml(task.title || 'Untitled Task')}</div>
+              ${showFacility ? `<div class="todo-table-facility">${escapeHtml(task.facilityName)}</div>` : ''}
               <div class="todo-table-row-actions" aria-label="Task actions">
                 <button type="button" data-todo-table-edit="${escapeHtml(task.id)}">Edit</button>
                 <button type="button" data-todo-table-delete="${escapeHtml(task.id)}">Delete</button>
                 <button type="button" data-todo-table-redeploy="${escapeHtml(task.id)}">Redeploy</button>
+                ${canCreateReminders() ? `<button type="button" data-todo-table-reminder="${escapeHtml(task.id)}">Create Reminder</button>` : ''}
               </div>
             </td>
             <td>${escapeHtml(formatStartDate(toDate(task.startsAtIso)))}</td>
@@ -528,6 +648,9 @@ function attachTableListeners(host) {
   host.querySelectorAll('[data-todo-table-redeploy]').forEach((button) => {
     button.addEventListener('click', () => redeployTask(button.dataset.todoTableRedeploy));
   });
+  host.querySelectorAll('[data-todo-table-reminder]').forEach((button) => {
+    button.addEventListener('click', () => createReminderFromTask(button.dataset.todoTableReminder, button));
+  });
 }
 
 function toggleTableRowActions(row) {
@@ -549,7 +672,7 @@ function updateFormPermissions() {
     control.disabled = !canManage;
   });
   if (els.description) els.description.contentEditable = canManage ? 'true' : 'false';
-  document.querySelectorAll('[data-todo-edit], [data-todo-delete], [data-todo-favorite], [data-todo-force-complete], [data-todo-table-edit], [data-todo-table-delete], [data-todo-table-redeploy]').forEach((button) => {
+  document.querySelectorAll('[data-todo-edit], [data-todo-delete], [data-todo-favorite], [data-todo-force-complete], [data-todo-table-edit], [data-todo-table-delete], [data-todo-table-redeploy], [data-todo-table-reminder]').forEach((button) => {
     button.disabled = !canManage;
   });
 }
@@ -561,8 +684,11 @@ async function handleTaskFormSubmit(event) {
     setFormMessage('Only managers and supervisors can save tasks.', true);
     return;
   }
-  if (!state.selectedPool) {
-    setFormMessage('Select a pool before saving a task.', true);
+  const editingId = els.editingTaskId.value.trim();
+  const editingTask = editingId ? state.tasks.find((item) => item.id === editingId) : null;
+  const facilities = editingTask ? [editingTask.facilityName] : getSelectedFacilityNames();
+  if (!facilities.length || !facilities[0]) {
+    setFormMessage('Select at least one market or facility before saving a task.', true);
     return;
   }
   const title = els.title.value.trim();
@@ -584,11 +710,10 @@ async function handleTaskFormSubmit(event) {
     return;
   }
 
-  const editingId = els.editingTaskId.value.trim();
   const nowIso = new Date().toISOString();
   const baseTask = {
-    facilityName: state.selectedPool,
-    facilityKey: normalizeFacilityName(state.selectedPool),
+    facilityName: facilities[0],
+    facilityKey: normalizeFacilityName(facilities[0]),
     title,
     description: getDescriptionText(els.description.innerHTML) ? sanitizeDescriptionHtml(els.description.innerHTML) : '',
     urgency: els.urgency.value || 'medium',
@@ -612,24 +737,35 @@ async function handleTaskFormSubmit(event) {
   try {
     els.saveBtn.disabled = true;
     if (editingId) {
+      // An edit changes only this task; it stays at its own facility
       await setDoc(doc(db, TASKS_COLLECTION, editingId), baseTask, { merge: true });
       setFormMessage('Task updated.');
     } else {
+      // One task (plus its repetitions) per selected facility, all sharing a deployment ID
       const createdBy = getCurrentUserInfo();
-      const taskRef = doc(collection(db, TASKS_COLLECTION));
-      const createdTask = {
-        ...baseTask,
-        id: taskRef.id,
-        baseTaskId: taskRef.id,
-        completed: false,
-        favorite: false,
-        createdBy,
-        createdAt: serverTimestamp(),
-        createdAtIso: nowIso,
-      };
-      await setDoc(taskRef, createdTask, { merge: true });
-      await createRepeatedTasks(createdTask, taskRef.id);
-      setFormMessage('Task saved.');
+      const deploymentId = doc(collection(db, TASKS_COLLECTION)).id;
+      const targetSelection = { markets: [...state.selectedMarkets], pools: [...state.selectedPools] };
+      await Promise.all(facilities.map(async (facilityName) => {
+        const taskRef = doc(collection(db, TASKS_COLLECTION));
+        const createdTask = {
+          ...baseTask,
+          facilityName,
+          facilityKey: normalizeFacilityName(facilityName),
+          id: taskRef.id,
+          baseTaskId: taskRef.id,
+          deploymentId,
+          targetSelection,
+          targetFacilities: facilities,
+          completed: false,
+          favorite: false,
+          createdBy,
+          createdAt: serverTimestamp(),
+          createdAtIso: nowIso,
+        };
+        await setDoc(taskRef, createdTask, { merge: true });
+        await createRepeatedTasks(createdTask, taskRef.id);
+      }));
+      setFormMessage(facilities.length === 1 ? 'Task saved.' : `Task saved for ${facilities.length} facilities.`);
     }
     clearTaskForm({ keepMessage: true });
   } catch (error) {
@@ -809,18 +945,26 @@ function redeployTask(taskId) {
   fillTaskForm(task, { mode: 'redeploy' });
 }
 
-function syncSelectedPoolForTask(task) {
+// Edit: show the task's own facility. Redeploy: restore the markets/facilities it was deployed to.
+function syncSelectedPoolForTask(task, mode = 'edit') {
   const facilityName = String(task?.facilityName || '').trim();
-  if (!facilityName || !els.poolSelect) return;
-  const matchingOption = Array.from(els.poolSelect.options).find((option) => option.value === facilityName);
-  if (!matchingOption) return;
-  state.selectedPool = facilityName;
-  els.poolSelect.value = facilityName;
-  rememberSelectedPool(facilityName);
+  const saved = task?.targetSelection;
+  if (mode === 'redeploy' && saved && (saved.markets?.length || saved.pools?.length)) {
+    state.selectedMarkets = Array.isArray(saved.markets) ? [...saved.markets] : [];
+    state.selectedPools = Array.isArray(saved.pools) ? [...saved.pools] : [];
+  } else if (facilityName) {
+    state.selectedMarkets = [];
+    state.selectedPools = [facilityName];
+  } else {
+    return;
+  }
+  pruneSelection();
+  rememberSelection();
+  renderPickers();
 }
 
 function fillTaskForm(task, { mode = 'edit' } = {}) {
-  syncSelectedPoolForTask(task);
+  syncSelectedPoolForTask(task, mode);
   els.editingTaskId.value = mode === 'edit' ? task.id : '';
   els.title.value = task.title || '';
   els.urgency.value = task.urgency || 'medium';
@@ -1015,8 +1159,8 @@ function getVisibleTasksForSelectedPool() {
 }
 
 function getTasksForSelectedPool() {
-  const key = normalizeFacilityName(state.selectedPool);
-  return state.tasks.filter((task) => task.facilityKey === key);
+  const keys = new Set(getSelectedFacilityNames().map(normalizeFacilityName));
+  return state.tasks.filter((task) => keys.has(task.facilityKey));
 }
 
 function getGlobalFavoriteTasks() {
@@ -1462,11 +1606,12 @@ function normalizeAccessMode(value) {
   return raw || 'lifeguard';
 }
 
-function rememberSelectedPool(poolName) {
-  if (!poolName) return;
+function rememberSelection() {
   try {
     localStorage.setItem(getSelectedPoolStorageKey(), JSON.stringify({
-      poolName,
+      poolName: getSelectedFacilityNames()[0] || '',
+      markets: state.selectedMarkets,
+      pools: state.selectedPools,
       expires: getActiveSessionExpiration(),
     }));
   } catch (_) {
@@ -1474,7 +1619,7 @@ function rememberSelectedPool(poolName) {
   }
 }
 
-function getRememberedSelectedPool() {
+function getRememberedSelection() {
   try {
     const keys = [getSelectedPoolStorageKey(), SELECTED_POOL_KEY_BASE];
     for (const key of keys) {
@@ -1488,14 +1633,21 @@ function getRememberedSelectedPool() {
         continue;
       }
       const expires = Number(parsed?.expires || 0);
-      const poolName = String(parsed?.poolName || '').trim();
-      if (poolName && expires && Date.now() < expires) return poolName;
-      localStorage.removeItem(key);
+      if (!expires || Date.now() >= expires) {
+        localStorage.removeItem(key);
+        continue;
+      }
+      const markets = Array.isArray(parsed?.markets) ? parsed.markets.map(String) : [];
+      // Older saves only stored a single poolName
+      const pools = Array.isArray(parsed?.pools)
+        ? parsed.pools.map(String)
+        : (String(parsed?.poolName || '').trim() ? [String(parsed.poolName).trim()] : []);
+      if (markets.length || pools.length) return { markets, pools };
     }
   } catch (_) {
     /* ignore */
   }
-  return '';
+  return { markets: [], pools: [] };
 }
 
 function getSelectedPoolStorageKey() {
@@ -1774,6 +1926,116 @@ function wrapTodoTables(root) {
     window.addEventListener('resize', refresh, { passive: true });
     requestAnimationFrame(refresh);
   });
+}
+
+// ---------- Create Reminder (To Do item -> Alerts and Reminders page) ----------
+
+const ALERT_REMINDER_DRAFT_KEY = 'poolproAlertReminderDraft';
+// To Do proof forms -> "Terminate the message if the following is completed" choices
+const TODO_PROOF_TO_ALERT_CANCEL = {
+  poolChemistry: 'poolChemistryLog',
+  chemicalInventory: 'managerialReport',
+  cleanlinessOpening: 'cleanlinessReport',
+  cleanlinessClosing: 'cleanlinessReport',
+  desLogbooks: 'desLogbooks',
+  desPreInspection: 'desPreInspection',
+};
+const ALERT_ROLE_ALIASES = {
+  lifeguard: 'lifeguard',
+  'life guard': 'lifeguard',
+  attendant: 'attendant',
+  'gate attendant': 'attendant',
+  'pool attendant': 'attendant',
+  gate: 'attendant',
+  manager: 'poolManager',
+  poolmanager: 'poolManager',
+  'pool manager': 'poolManager',
+  supervisor: 'supervisor',
+};
+
+// The Alerts and Reminders page is supervisor-only
+function canCreateReminders() {
+  return getAccessMode() === 'supervisor';
+}
+
+function toAlertRoleKey(value) {
+  const raw = String(value || '').trim();
+  if (raw === 'poolManager') return raw;
+  return ALERT_ROLE_ALIASES[raw.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').toLowerCase()] || '';
+}
+
+async function getEmployeesForReminder() {
+  const shared = Array.isArray(window.poolProEmployeesData) ? window.poolProEmployeesData : null;
+  if (shared?.length) return shared;
+  const snap = await getDoc(doc(db, 'settings', 'employees'));
+  return snap.exists() && Array.isArray(snap.data().employees) ? snap.data().employees : [];
+}
+
+// Every role held by an employee whose home pool is one of these facilities
+async function getRolesAtFacilities(facilityNames) {
+  const keys = new Set(facilityNames.map(normalizeFacilityName));
+  const roles = new Set();
+  (await getEmployeesForReminder()).forEach((employee) => {
+    if (!keys.has(normalizeFacilityName(employee?.homePool))) return;
+    const values = Array.isArray(employee.roles)
+      ? employee.roles
+      : String(employee.roles || '').split(',');
+    [...values, employee.role].map(toAlertRoleKey).filter(Boolean).forEach((role) => roles.add(role));
+  });
+  return ['lifeguard', 'attendant', 'poolManager', 'supervisor'].filter((role) => roles.has(role));
+}
+
+function splitLocalDateTime(date) {
+  const value = toDateTimeLocalInputValue(date);
+  const [datePart = '', timePart = ''] = value.split('T');
+  return { date: datePart, time: timePart.slice(0, 5) };
+}
+
+async function createReminderFromTask(taskId, button) {
+  if (!canCreateReminders()) return;
+  const task = state.tasks.find((item) => item.id === taskId);
+  if (!task) return;
+  if (button) button.disabled = true;
+  try {
+    const facilities = Array.isArray(task.targetFacilities) && task.targetFacilities.length
+      ? task.targetFacilities
+      : [task.facilityName].filter(Boolean);
+    const roles = await getRolesAtFacilities(facilities);
+
+    // Same timing as the To Do item
+    const start = splitLocalDateTime(toDate(task.startsAtIso) || toDate(task.createdAtIso) || new Date());
+    const end = splitLocalDateTime(toDate(task.requiredCompletionAtIso) || new Date());
+
+    const cancelFormKey = task.proofType === 'form' ? (TODO_PROOF_TO_ALERT_CANCEL[task.proofForm] || '') : '';
+    const notices = ['Filled in from the To Do List item. Review the settings, then deploy.'];
+    if (!roles.length) notices.push('No employees were found at the selected facilities, so every role is selected.');
+    if (task.proofType === 'form' && !cancelFormKey) {
+      notices.push(`"${FORM_PROOF_CONFIG[task.proofForm]?.label || 'The required form'}" can't end a reminder, so no termination form is set.`);
+    }
+
+    const draft = {
+      type: 'reminder',
+      startDate: start.date,
+      startTime: start.time,
+      endDate: end.date,
+      endTime: end.time,
+      repeat: 'None',
+      roles,
+      excludedEmployees: [],
+      excludedFacilities: [],
+      cancelFormKey,
+      cancelPeriod: cancelFormKey ? 'since-posted' : '',
+      continueUntilComplete: !!cancelFormKey,
+      html: `<div>Complete the following To Do List item: ${escapeHtml(task.title || 'Untitled Task')}</div>`,
+      notice: notices.join(' '),
+    };
+    sessionStorage.setItem(ALERT_REMINDER_DRAFT_KEY, JSON.stringify(draft));
+    window.location.href = '../alerts/alerts.html';
+  } catch (error) {
+    console.error('[PoolPro] Unable to create a reminder from this task:', error);
+    setFormMessage('Unable to create a reminder right now. Check the console.', true);
+    if (button) button.disabled = false;
+  }
 }
 
 function escapeHtml(value) {

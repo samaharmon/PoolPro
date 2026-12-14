@@ -69,6 +69,124 @@
   margin-bottom: 0;
 }
 
+/* Market + Facility pickers: dropdowns with a checkbox beside each listing */
+.todo-pool-pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 14px;
+  max-width: 760px;
+}
+
+.todo-multi-select {
+  position: relative;
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.todo-multi-select-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #fff;
+  font-weight: 800;
+}
+
+.todo-multi-select-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  border-bottom: 4px solid #ddd;
+  border-radius: 0;
+  background: #595959;
+  color: #fff;
+  padding: 12px 14px;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: left;
+  box-shadow: 0 8px 10px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.todo-multi-select-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.todo-multi-select-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-multi-select-caret {
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.todo-multi-select.is-open .todo-multi-select-caret {
+  transform: rotate(180deg);
+}
+
+.todo-multi-select-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 4px;
+  background: #2d2d2d;
+  border: 1px solid #69140e;
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.45);
+  padding: 6px 0;
+  animation: todoFadeIn 160ms ease both;
+}
+
+.todo-multi-select-group {
+  padding: 8px 14px 4px;
+  color: #c7c7c7;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.todo-multi-select-option {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 8px 14px;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.todo-multi-select-option:hover {
+  background: rgba(105, 20, 14, 0.45);
+}
+
+.todo-multi-select-empty {
+  margin: 0;
+  padding: 10px 14px;
+  color: #c7c7c7;
+}
+
+.todo-table-facility {
+  color: #c7c7c7;
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+@media (max-width: 600px) {
+  .todo-pool-pickers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .todo-section-heading {
   display: flex;
   align-items: baseline;

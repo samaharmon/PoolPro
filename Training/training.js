@@ -1523,7 +1523,7 @@ function setupAdmin(el) {
   });
 
   document.getElementById('adminDownloadAttendanceBtn')?.addEventListener('click', () => {
-    downloadFilteredAttendance();
+    openTrainingSpreadsheet();
   });
 
   document.getElementById('undoTrainingSessionBtn')?.addEventListener('click', async () => {
@@ -1786,12 +1786,12 @@ function openRosterModal(sessionId) {
     });
   }
 
-  // Wire download button
+  // Wire View Spreadsheet button (opens this session in the live Google Sheet)
   const oldDownloadBtn = document.getElementById('attendanceSubmitBtn');
   if (oldDownloadBtn) {
     const newDownloadBtn = oldDownloadBtn.cloneNode(true);
     oldDownloadBtn.parentNode.replaceChild(newDownloadBtn, oldDownloadBtn);
-    newDownloadBtn.addEventListener('click', () => downloadSessionAttendance(session));
+    newDownloadBtn.addEventListener('click', () => openTrainingSpreadsheet(session));
   }
 
   openTrainingModal(modal);
@@ -2464,6 +2464,28 @@ function buildStyledAttendanceSheet(XLSX, sections) {
   ws['!rows'] = rowHeights;
   ws['!merges'] = merges;
   return ws;
+}
+
+// ---------- Live Google Sheet ("View Spreadsheet" buttons) ----------
+// The Sheet is kept up to date by the onTrainingScheduleWritten Cloud Function, which also records
+// each session's tab (gid) and first row in settings/trainingSheet.
+const TRAINING_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1fQnvWYTX_nQrE1YgK5aJYX40N2aPHPxw0UzR4hdJXmQ/edit';
+
+async function openTrainingSpreadsheet(session = null) {
+  // Open the tab right away (inside the click) so pop-up blockers allow it, then point it at the session.
+  const win = window.open('about:blank', '_blank');
+  let url = TRAINING_SHEET_URL;
+  if (session?.id && window.loadTrainingSheetLinksFromFirestore) {
+    const links = await window.loadTrainingSheetLinksFromFirestore().catch(() => null);
+    const spot = links?.sessions?.[session.id];
+    if (spot && spot.gid !== undefined) url = `${TRAINING_SHEET_URL}#gid=${spot.gid}&range=A${spot.row || 1}`;
+  }
+  if (win) {
+    win.opener = null;
+    win.location.href = url;
+  } else {
+    window.location.href = url;
+  }
 }
 
 function downloadSessionAttendance(session) {

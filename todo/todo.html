@@ -61,11 +61,23 @@
 
     <div class="form-container todo-page">
       <section class="section todo-pool-section">
-        <div class="form-group todo-pool-select-wrap">
-          <label for="todoPoolSelect">Facility</label>
-          <select id="todoPoolSelect" class="training-filter-select">
-            <option value="">Loading pools...</option>
-          </select>
+        <div class="todo-pool-pickers">
+          <div class="form-group todo-multi-select" id="todoMarketPicker">
+            <span class="todo-multi-select-label" id="todoMarketLabel">Market</span>
+            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="todoMarketLabel todoMarketSummary">
+              <span class="todo-multi-select-summary" id="todoMarketSummary">Loading markets...</span>
+              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="todo-multi-select-panel" role="group" aria-labelledby="todoMarketLabel" hidden></div>
+          </div>
+          <div class="form-group todo-multi-select" id="todoFacilityPicker">
+            <span class="todo-multi-select-label" id="todoFacilityLabel">Facility</span>
+            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="todoFacilityLabel todoFacilitySummary">
+              <span class="todo-multi-select-summary" id="todoFacilitySummary">Loading pools...</span>
+              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="todo-multi-select-panel" role="group" aria-labelledby="todoFacilityLabel" hidden></div>
+          </div>
         </div>
       </section>
 

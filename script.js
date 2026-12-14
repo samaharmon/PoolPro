@@ -3996,14 +3996,34 @@ const ALERT_REMINDER_CANCEL_FORM_OPTIONS = [
     timeFields: ['signedUpAt', 'timestamp', 'submittedAt', 'createdAt'],
   },
 ];
+// "Only consider these submissions:" choices. `hours` = rolling window ending now.
 const ALERT_REMINDER_CANCEL_PERIOD_OPTIONS = [
-  { key: 'hour', label: 'Hour' },
-  { key: 'half-day', label: 'Half-day' },
-  { key: 'day', label: 'Day' },
-  { key: 'week', label: 'Week' },
-  { key: 'two-weeks', label: '2 Weeks' },
-  { key: 'month', label: 'Month' },
-];
+  { key: 'since-posted', short: 'after this message is posted' },
+  { key: 'past-1h', short: 'within the past hour', hours: 1 },
+  { key: 'past-4h', short: 'within the past 4 hours', hours: 4 },
+  { key: 'past-8h', short: 'within the past 8 hours', hours: 8 },
+  { key: 'past-12h', short: 'within the past 12 hours', hours: 12 },
+  { key: 'past-1d', short: 'within the past day', hours: 24 },
+  { key: 'past-2d', short: 'within the past 2 days', hours: 48 },
+  { key: 'past-3d', short: 'within the past 3 days', hours: 72 },
+  { key: 'current-week', short: 'within the current calendar week' },
+  { key: 'past-7d', short: 'within the past 7 days', hours: 7 * 24 },
+  { key: 'current-or-recent-week', short: 'within the current or most recent calendar week' },
+  { key: 'past-2w', short: 'within the past two weeks', hours: 14 * 24 },
+  { key: 'current-month', short: 'within the current calendar month' },
+  { key: 'past-30d', short: 'within the past 30 days', hours: 30 * 24 },
+].map((option) => ({ ...option, label: `Items submitted ${option.short}` }));
+const ALERT_REMINDER_DEFAULT_CANCEL_PERIOD = 'past-1d';
+// Reminders saved before these choices existed keep the closest match
+const ALERT_REMINDER_LEGACY_CANCEL_PERIODS = {
+  hour: 'past-1h',
+  'half-day': 'past-12h',
+  day: 'past-1d',
+  week: 'current-week',
+  'two-weeks': 'past-2w',
+  month: 'current-month',
+};
+const ALERT_REMINDER_REPEAT_OPTIONS = ['None', 'Hourly', 'Daily', 'Weekly', 'Biweekly', 'Monthly'];
 
 function getAlertReminderRoleOptionsMarkup(selectedRoles = ALERT_REMINDER_DEFAULT_ROLES) {
   const selected = new Set(normalizeAlertReminderRoles(selectedRoles));
@@ -4029,7 +4049,7 @@ function getAlertReminderCancelFormOptionsMarkup(selectedValue = '') {
   ).join('');
 }
 
-function getAlertReminderCancelPeriodOptionsMarkup(selectedValue = 'day') {
+function getAlertReminderCancelPeriodOptionsMarkup(selectedValue = ALERT_REMINDER_DEFAULT_CANCEL_PERIOD) {
   const selected = normalizeAlertCancelPeriod(selectedValue);
   return ALERT_REMINDER_CANCEL_PERIOD_OPTIONS.map(({ key, label }) =>
     `<option value="${escapeHtml(key)}" ${selected === key ? 'selected' : ''}>${escapeHtml(label)}</option>`
@@ -4072,6 +4092,7 @@ function ensureAlertsRemindersSettingsSection() {
     setupAlertReminderEmployeeExclusionSearch();
     setupAlertReminderFacilityExclusionSelect();
     renderAlertsReminderLists();
+    applyPendingAlertReminderDraft();
     return;
   }
 
@@ -4100,6 +4121,7 @@ function ensureAlertsRemindersSettingsSection() {
         <div class="settings-field">
           <label for="alertReminderRepeat">Repeat</label>
           <select id="alertReminderRepeat" class="training-filter-select">
+            <option value="None">Not repeating</option>
             <option value="Hourly">Hourly</option>
             <option value="Daily" selected>Daily</option>
             <option value="Weekly">Weekly</option>
@@ -4139,7 +4161,7 @@ function ensureAlertsRemindersSettingsSection() {
           </select>
         </div>
         <div class="settings-field">
-          <label for="alertReminderCancelPeriod" class="alerts-label-with-help">Only consider submissions within the past: <span class="alerts-type-help" tabindex="0" role="img" aria-label="About this setting">?<span class="alerts-type-callout" role="tooltip">The message will only terminate if the selected completion requirement (e.g., submitting a Pool Chemistry Log) is completed within the period of time selected here. The message will display each time the user logs in, unless the requirements have already been completed for the current repetition of the message.</span></span></label>
+          <label for="alertReminderCancelPeriod" class="alerts-label-with-help">Only consider these submissions: <span class="alerts-type-help" tabindex="0" role="img" aria-label="About this setting">?<span class="alerts-type-callout" role="tooltip">The message will only terminate if the selected completion requirement (e.g., submitting a Pool Chemistry Log) is completed within the period of time selected here. The message will display each time the user logs in, unless the requirements have already been completed for the current repetition of the message.</span></span></label>
           <select id="alertReminderCancelPeriod" class="training-filter-select">
             ${getAlertReminderCancelPeriodOptionsMarkup()}
           </select>
@@ -4188,6 +4210,29 @@ function ensureAlertsRemindersSettingsSection() {
   setupAlertReminderEmployeeExclusionSearch();
   setupAlertReminderFacilityExclusionSelect();
   renderAlertsReminderLists();
+  applyPendingAlertReminderDraft();
+}
+
+// "Create Reminder" on the To Do List page leaves a draft in sessionStorage and opens this page.
+const ALERT_REMINDER_DRAFT_KEY = 'poolproAlertReminderDraft';
+
+function applyPendingAlertReminderDraft() {
+  if (!document.getElementById('alertsReminderEditor')) return;
+  let draft = null;
+  try {
+    draft = JSON.parse(sessionStorage.getItem(ALERT_REMINDER_DRAFT_KEY) || 'null');
+    sessionStorage.removeItem(ALERT_REMINDER_DRAFT_KEY);
+  } catch (_) {
+    draft = null;
+  }
+  if (!draft || typeof draft !== 'object') return;
+  populateAlertsReminderForm(draft, 'draft');
+  // A draft is a brand-new reminder, not an edit of an existing one
+  alertsReminderEditing = { id: '', source: '' };
+  const saveBtn = document.getElementById('alertReminderSaveBtn');
+  if (saveBtn) saveBtn.textContent = 'Deploy Reminder';
+  setAlertsReminderMessage(draft.notice || 'Filled in from a To Do List item. Review the settings, then deploy.');
+  document.getElementById('alertsRemindersSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function sanitizeReminderHtml(rawHtml) {
@@ -4237,8 +4282,13 @@ function normalizeAlertCancelFormKey(value) {
 }
 
 function normalizeAlertCancelPeriod(value) {
-  const clean = String(value || '').trim();
-  return ALERT_REMINDER_CANCEL_PERIOD_OPTIONS.some((option) => option.key === clean) ? clean : 'day';
+  const raw = String(value || '').trim();
+  const clean = ALERT_REMINDER_LEGACY_CANCEL_PERIODS[raw] || raw;
+  return ALERT_REMINDER_CANCEL_PERIOD_OPTIONS.some((option) => option.key === clean) ? clean : ALERT_REMINDER_DEFAULT_CANCEL_PERIOD;
+}
+
+function getAlertReminderRepeatLabel(repeat) {
+  return repeat === 'None' ? 'Not repeating' : repeat;
 }
 
 function getAlertReminderRoleLabels(roles) {
@@ -4260,7 +4310,7 @@ function getAlertCancelFormLabel(key) {
 }
 
 function getAlertCancelPeriodLabel(key) {
-  return ALERT_REMINDER_CANCEL_PERIOD_OPTIONS.find((option) => option.key === normalizeAlertCancelPeriod(key))?.label || 'Day';
+  return ALERT_REMINDER_CANCEL_PERIOD_OPTIONS.find((option) => option.key === normalizeAlertCancelPeriod(key))?.short || '';
 }
 
 function getSelectedAlertReminderRoles() {
@@ -4482,13 +4532,13 @@ function normalizeAlertReminder(item = {}) {
     endDate: String(item.endDate || ''),
     startTime: String(item.startTime || ''),
     endTime: String(item.endTime || ''),
-    repeat: ['Hourly', 'Daily', 'Weekly', 'Biweekly', 'Monthly'].includes(item.repeat) ? item.repeat : 'Daily',
+    repeat: ALERT_REMINDER_REPEAT_OPTIONS.includes(item.repeat) ? item.repeat : 'Daily',
     fontSize: normalizeAlertReminderFontSize(item.fontSize),
     roles: normalizeAlertReminderRoles(item.roles),
     excludedEmployees: normalizeAlertReminderExcludedEmployees(item.excludedEmployees || item.excludedEmployeeKeys || item.employeeExclusions),
     excludedFacilities: normalizeAlertReminderExcludedFacilities(item.excludedFacilities || item.excludedFacilityKeys || item.facilityExclusions || item.excludedPools),
     cancelFormKey: normalizeAlertCancelFormKey(item.cancelFormKey || item.cancelForm || ''),
-    cancelPeriod: normalizeAlertCancelPeriod(item.cancelPeriod || 'day'),
+    cancelPeriod: normalizeAlertCancelPeriod(item.cancelPeriod),
     continueUntilComplete: item.continueUntilComplete === true || item.stayVisibleUntilComplete === true,
     html: sanitizeReminderHtml(item.html || item.messageHtml || item.text || ''),
     createdAt: item.createdAt || new Date().toISOString(),
@@ -4546,7 +4596,7 @@ function clearAlertsReminderForm() {
   const cancelForm = document.getElementById('alertReminderCancelForm');
   if (cancelForm) cancelForm.value = '';
   const cancelPeriod = document.getElementById('alertReminderCancelPeriod');
-  if (cancelPeriod) cancelPeriod.value = 'day';
+  if (cancelPeriod) cancelPeriod.value = ALERT_REMINDER_DEFAULT_CANCEL_PERIOD;
   const displayFrequency = document.getElementById('alertReminderDisplayFrequency');
   if (displayFrequency) displayFrequency.value = 'once';
   setAlertReminderRoleCheckboxes(ALERT_REMINDER_DEFAULT_ROLES);
@@ -4620,7 +4670,7 @@ function getAlertsReminderFormValues() {
     excludedEmployees: getSelectedAlertReminderExcludedEmployees(),
     excludedFacilities: getSelectedAlertReminderExcludedFacilities(),
     cancelFormKey: normalizeAlertCancelFormKey(document.getElementById('alertReminderCancelForm')?.value || ''),
-    cancelPeriod: normalizeAlertCancelPeriod(document.getElementById('alertReminderCancelPeriod')?.value || 'day'),
+    cancelPeriod: normalizeAlertCancelPeriod(document.getElementById('alertReminderCancelPeriod')?.value),
     continueUntilComplete: document.getElementById('alertReminderDisplayFrequency')?.value === 'untilComplete',
     html: sanitizeReminderHtml(editor?.innerHTML || ''),
   };
@@ -4720,14 +4770,14 @@ function renderReminderListItem(reminder, source) {
   const cancelLabel = cancelConfig?.completionType === 'weeklyBackwash'
     ? ' • Cancels when weekly backwashing is complete'
     : reminder.cancelFormKey
-      ? ` • Cancels when ${getAlertCancelFormLabel(reminder.cancelFormKey)} is complete for the ${getAlertCancelPeriodLabel(reminder.cancelPeriod).toLowerCase()}`
+      ? ` • Cancels when ${getAlertCancelFormLabel(reminder.cancelFormKey)} is submitted ${getAlertCancelPeriodLabel(reminder.cancelPeriod)}`
       : '';
   const continueLabel = reminder.continueUntilComplete ? ' • Displays at each login until completed' : '';
   item.classList.add(`alerts-reminder-list-item--${reminder.type}`);
   loadBtn.innerHTML = `
     <span class="alerts-reminder-type-badge">${reminder.type === 'reminder' ? 'Reminder' : 'Alert'}</span>
     <span class="alerts-reminder-list-title">${escapeHtml(preview)}</span>
-    <span class="alerts-reminder-list-meta">${escapeHtml(reminder.startDate)} ${escapeHtml(reminder.startTime)} - ${escapeHtml(reminder.endDate)} ${escapeHtml(reminder.endTime)} • ${escapeHtml(reminder.repeat)} • ${escapeHtml(rolesLabel)}${escapeHtml(fontSizeLabel)}${escapeHtml(excludedLabel)}${escapeHtml(excludedStaffLabel)}${escapeHtml(cancelLabel)}${escapeHtml(continueLabel)}</span>
+    <span class="alerts-reminder-list-meta">${escapeHtml(reminder.startDate)} ${escapeHtml(reminder.startTime)} - ${escapeHtml(reminder.endDate)} ${escapeHtml(reminder.endTime)} • ${escapeHtml(getAlertReminderRepeatLabel(reminder.repeat))} • ${escapeHtml(rolesLabel)}${escapeHtml(fontSizeLabel)}${escapeHtml(excludedLabel)}${escapeHtml(excludedStaffLabel)}${escapeHtml(cancelLabel)}${escapeHtml(continueLabel)}</span>
   `;
   item.appendChild(loadBtn);
   return item;
@@ -5115,7 +5165,11 @@ function getAlertReminderRepeatWindow(reminder, now = new Date()) {
 
   let windowStart = null;
   let windowEnd = null;
-  if (reminder.repeat === 'Hourly') {
+  if (reminder.repeat === 'None') {
+    // Not repeating: one window from the start date/time to the end date/time
+    windowStart = setDateTimeFromTime(startDate, reminder.startTime);
+    windowEnd = setDateTimeFromTime(endDate, reminder.endTime);
+  } else if (reminder.repeat === 'Hourly') {
     const hourStart = new Date(now);
     hourStart.setMinutes(0, 0, 0);
     const scheduledStart = setDateTimeFromTime(today, reminder.startTime);
@@ -5161,6 +5215,10 @@ function isAlertReminderDueNow(reminder, now = new Date()) {
   if (reminder.continueUntilComplete && reminder.cancelFormKey) {
     return !!getAlertReminderRepeatWindow(reminder, now);
   }
+  if (reminder.repeat === 'None') {
+    return now >= setDateTimeFromTime(startDate, reminder.startTime) &&
+      now <= setDateTimeFromTime(parseDateOnly(reminder.endDate), reminder.endTime);
+  }
   if (!isTimeWithinReminderWindow(now, reminder.startTime, reminder.endTime)) return false;
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayDiff = Math.floor((today - startDate) / (24 * 60 * 60 * 1000));
@@ -5177,9 +5235,11 @@ function canDisplayLoginAlertReminders() {
 
 function getAlertReminderShownKey(reminder, now = new Date()) {
   const dateKey = formatDateInputValue(now);
-  const repeatKey = reminder.repeat === 'Hourly'
-    ? `${dateKey}:${String(now.getHours()).padStart(2, '0')}`
-    : dateKey;
+  const repeatKey = reminder.repeat === 'None'
+    ? 'once'
+    : reminder.repeat === 'Hourly'
+      ? `${dateKey}:${String(now.getHours()).padStart(2, '0')}`
+      : dateKey;
   return `poolproAlertReminderShown:${reminder.id}:${repeatKey}`;
 }
 
@@ -5318,59 +5378,32 @@ async function hasFacilityWeeklyBackwashingCompleteForAlertReminder(facilityKey,
 
 function getAlertCompletionWindow(period, now = new Date(), reminder = {}) {
   const current = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
-  const start = new Date(current);
+  const key = normalizeAlertCancelPeriod(period);
+  const option = ALERT_REMINDER_CANCEL_PERIOD_OPTIONS.find((item) => item.key === key);
   const end = new Date(current);
+  let start;
 
-  switch (normalizeAlertCancelPeriod(period)) {
-    case 'hour':
-      start.setMinutes(0, 0, 0);
-      end.setMinutes(59, 59, 999);
-      break;
-    case 'half-day': {
-      const startHour = current.getHours() < 12 ? 0 : 12;
-      start.setHours(startHour, 0, 0, 0);
-      end.setHours(startHour + 11, 59, 59, 999);
-      break;
-    }
-    case 'week': {
-      const day = current.getDay();
-      const daysSinceFriday = (day + 2) % 7;
-      start.setDate(current.getDate() - daysSinceFriday);
-      start.setHours(0, 0, 0, 0);
-      end.setTime(start.getTime());
-      end.setDate(start.getDate() + 6);
-      end.setHours(23, 59, 59, 999);
-      break;
-    }
-    case 'two-weeks': {
-      const anchor = parseDateOnly(reminder.startDate) || new Date(current.getFullYear(), current.getMonth(), current.getDate());
-      const today = new Date(current.getFullYear(), current.getMonth(), current.getDate());
-      const dayDiff = Math.max(0, Math.floor((today - anchor) / (24 * 60 * 60 * 1000)));
-      const periodStart = addDays(anchor, Math.floor(dayDiff / 14) * 14);
-      start.setTime(periodStart.getTime());
-      start.setHours(0, 0, 0, 0);
-      end.setTime(start.getTime());
-      end.setDate(start.getDate() + 14);
-      end.setMilliseconds(-1);
-      break;
-    }
-    case 'month':
-      if (current.getDate() >= 24) {
-        start.setDate(24);
-        start.setHours(0, 0, 0, 0);
-        end.setMonth(start.getMonth() + 1, 23);
-      } else {
-        start.setMonth(current.getMonth() - 1, 24);
-        start.setHours(0, 0, 0, 0);
-        end.setDate(23);
-      }
-      end.setHours(23, 59, 59, 999);
-      break;
-    case 'day':
-    default:
-      start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
-      break;
+  // Calendar weeks run Sunday through Saturday
+  const startOfWeek = (date) => {
+    const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    result.setDate(result.getDate() - result.getDay());
+    return result;
+  };
+
+  if (option?.hours) {
+    start = new Date(current.getTime() - option.hours * 60 * 60 * 1000);
+  } else if (key === 'since-posted') {
+    // Posted = last deployed/redeployed (falls back to when it was created)
+    start = new Date(reminder.redeployedAt || reminder.createdAt || current);
+    if (Number.isNaN(start.getTime())) start = new Date(current);
+  } else if (key === 'current-week') {
+    start = startOfWeek(current);
+  } else if (key === 'current-or-recent-week') {
+    start = addDays(startOfWeek(current), -7);
+  } else if (key === 'current-month') {
+    start = new Date(current.getFullYear(), current.getMonth(), 1);
+  } else {
+    start = new Date(current.getTime() - 24 * 60 * 60 * 1000);
   }
 
   return { start, end };
@@ -14091,6 +14124,17 @@ async function loadPublicTrainingSessions() {
 
 // Called by training.js when a lifeguard submits the signup form
 // Writes to the trainingSignups collection (allow read, write: if true)
+// Where each training session sits in the live Google Sheet (written by the training-sheet Cloud Function)
+window.loadTrainingSheetLinksFromFirestore = async function () {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'trainingSheet'));
+    return snap.exists() ? snap.data() : null;
+  } catch (err) {
+    console.error('[ChemLog] Error loading training sheet links from Firestore:', err);
+    return null;
+  }
+};
+
 window.loadTrainingSessionsFromFirestore = async function () {
   try {
     const snap = await getDoc(doc(db, 'settings', 'trainingSchedule'));

@@ -176,3 +176,24 @@ exports.onLifeguardAccountDeleted = functions.runWith(RUNTIME).firestore
       }
     }
   });
+
+// Keep the live training attendance Google Sheet in step with the site.
+// Runs whenever the training schedule (signups, attendance, session edits) or the
+// employee list (names, home pools, phone numbers shown on the roster) changes.
+const { syncTrainingSheet } = require('./trainingSheet');
+
+async function runTrainingSheetSync(source) {
+  try {
+    await syncTrainingSheet();
+  } catch (err) {
+    console.error(`[PoolPro] Training sheet sync (${source}) failed:`, err?.response?.data || err);
+  }
+}
+
+exports.onTrainingScheduleWritten = functions.runWith(RUNTIME).firestore
+  .document('settings/trainingSchedule')
+  .onWrite(() => runTrainingSheetSync('trainingSchedule'));
+
+exports.onEmployeesWrittenSyncTrainingSheet = functions.runWith(RUNTIME).firestore
+  .document('settings/employees')
+  .onWrite(() => runTrainingSheetSync('employees'));

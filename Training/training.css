@@ -5413,7 +5413,7 @@ body.dark-mode .settings-section-caret,
   cursor: pointer;
 }
 
-/* Download: icon-only button with its description to the right */
+/* View Spreadsheet: icon-only button with its description to the right */
 .admin-download-btn-row {
   display: flex;
   align-items: center;
@@ -5432,6 +5432,16 @@ body.dark-mode .settings-section-caret,
   font-size: 16px;
   font-weight: bold;
   cursor: pointer;
+}
+
+/* Attendance modal View Spreadsheet button: document icon beside the text */
+.attendance-view-sheet-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.attendance-view-sheet-content svg {
+  flex-shrink: 0;
 }
 
 /* Attendance modal: search box 50% wider and level with the Add button */
