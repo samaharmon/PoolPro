@@ -669,19 +669,36 @@ function createFloatingHeader(sourceHeader) {
   floating.appendChild(content);
   document.body.appendChild(floating);
 
+  // Cross-fade tied to scrolling: over the last stretch of the full header (as tall as the compact
+  // header), the compact header fades in on top while the full header's contents fade out.
+  floating.classList.add('scroll-linked');
   const updateFloatingHeader = () => {
     const rect = sourceHeader.getBoundingClientRect();
-    const visible = sourceHeader.offsetParent !== null && rect.bottom <= 0;
+    const shown = sourceHeader.offsetParent !== null;
+    const compactHeight = floating.offsetHeight || 60;
+    const progress = shown ? Math.min(1, Math.max(0, (compactHeight - rect.bottom) / compactHeight)) : 0;
+    const visible = progress > 0;
     if (visible && !floating.classList.contains('visible')) {
       closeDropdownMenus();
     }
     floating.classList.toggle('visible', visible);
-    // Lets a page's sticky subheader sit just below the floating header
-    document.documentElement.style.setProperty('--floating-header-offset', visible ? `${floating.offsetHeight}px` : '0px');
+    floating.classList.toggle('is-interactive', progress >= 0.5);
+    floating.style.setProperty('--floating-progress', progress.toFixed(3));
+    sourceHeader.style.setProperty('--full-header-fade', (1 - progress).toFixed(3));
+    // Lets a page's sticky subheader sit just below the compact header
+    document.documentElement.style.setProperty('--floating-header-offset', visible ? `${compactHeight}px` : '0px');
+  };
+  let floatingFrame = 0;
+  const scheduleFloatingUpdate = () => {
+    if (floatingFrame) return;
+    floatingFrame = requestAnimationFrame(() => {
+      floatingFrame = 0;
+      updateFloatingHeader();
+    });
   };
 
-  window.addEventListener('scroll', updateFloatingHeader, { passive: true });
-  window.addEventListener('resize', updateFloatingHeader, { passive: true });
+  window.addEventListener('scroll', scheduleFloatingUpdate, { passive: true });
+  window.addEventListener('resize', scheduleFloatingUpdate, { passive: true });
   requestAnimationFrame(updateFloatingHeader);
 
   sourceHeader.dataset.floatingReady = 'true';
@@ -2331,6 +2348,7 @@ function resetChemistryFormFields() {
   if (poolLocation) poolLocation.value = '';
   updateVisiblePoolSections(2);
   updatePoolSectionTitles(null);
+  syncChemComparators();
 }
 
 window.showSupervisorNotify = function () {
@@ -5390,11 +5408,206 @@ function updatePoolSectionTitles(pool) {
     if (!section) return;
     const h3 = section.querySelector('h3');
     if (!h3) return;
-    const customName = Array.isArray(rulesForPools) && rulesForPools[idx]?.poolName
-      ? rulesForPools[idx].poolName
+    const customName = Array.isArray(rulesForPools) && String(rulesForPools[idx]?.poolName || '').trim()
+      ? String(rulesForPools[idx].poolName).trim()
       : null;
-    h3.textContent = customName || defaultNames[idx];
+    // "Pool 1 (Family Pool)": the pool number with the name set in the Site Editor
+    h3.textContent = customName ? `Pool ${idx + 1} (${customName})` : defaultNames[idx];
+    updateChemComparatorTitles(idx, customName || (idx === 0 ? 'Main Pool' : `Pool ${idx + 1}`));
   });
+}
+
+// ---- Pool Chemistry Log: color comparator in place of the pH / Cl dropdowns ----
+// Colors estimated from the physical test kit comparator, highest reading at the top.
+const CHEM_COMPARATOR_SCALES = {
+  cl: [
+    { value: '> 10', label: '>10', color: '#b5146c' },
+    { value: '10', label: '10', color: '#cf2580' },
+    { value: '7.5', label: '7.5', color: '#d9398f' },
+    { value: '5', label: '5', color: '#e1529f' },
+    { value: '3', label: '3', color: '#e86db2' },
+    { value: '2', label: '2', color: '#ee8dc6' },
+    { value: '1', label: '1', color: '#e3b2d2' },
+    { value: '0', label: '0', color: '#f1e7ee' },
+  ],
+  ph: [
+    { value: '> 8.0', label: '>8.0', color: '#d4277d' },
+    { value: '8.0', label: '8.0', color: '#e0559e' },
+    { value: '7.8', label: '7.8', color: '#e66b8f' },
+    { value: '7.6', label: '7.6', color: '#e5787c' },
+    { value: '7.4', label: '7.4', color: '#e7856b' },
+    { value: '7.2', label: '7.2', color: '#e3985b' },
+    { value: '7.0', label: '7.0', color: '#dea35c' },
+    { value: '< 7.0', label: '<7.0', color: '#e6b86c' },
+  ],
+};
+
+function updateChemComparatorTitles(idx, poolName) {
+  const section = document.getElementById(getChemSectionIds()[idx]);
+  if (!section) return;
+  const clTitle = section.querySelector('.chem-comparator-side--cl');
+  const phTitle = section.querySelector('.chem-comparator-side--ph');
+  if (clTitle) clTitle.textContent = `${poolName} Cl`;
+  if (phTitle) phTitle.textContent = `${poolName} pH`;
+}
+
+function buildChemComparatorColumn(kind, select) {
+  const scale = CHEM_COMPARATOR_SCALES[kind];
+  const column = document.createElement('div');
+  column.className = `chem-comparator-column chem-comparator-column--${kind}`;
+
+  const swatches = document.createElement('div');
+  swatches.className = 'chem-comparator-swatches';
+  scale.forEach((step, row) => {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.className = 'chem-comparator-swatch';
+    swatch.style.background = step.color;
+    swatch.dataset.row = String(row);
+    swatch.textContent = step.label;
+    swatch.setAttribute('aria-label', `${kind === 'ph' ? 'pH' : 'Cl'} ${step.value}`);
+    swatches.appendChild(swatch);
+  });
+
+  // The arrow lane runs beside the swatches: Cl's arrow on the left, pH's on the right
+  const lane = document.createElement('div');
+  lane.className = 'chem-comparator-lane';
+  const thumb = document.createElement('span');
+  thumb.className = 'chem-comparator-thumb';
+  thumb.textContent = kind === 'cl' ? '▶' : '◀';
+  thumb.tabIndex = 0;
+  thumb.setAttribute('role', 'slider');
+  thumb.setAttribute('aria-label', kind === 'ph' ? 'pH reading' : 'Cl reading');
+  lane.appendChild(thumb);
+
+  const sample = document.createElement('div');
+  sample.className = 'chem-comparator-samples';
+  scale.forEach(() => {
+    const cell = document.createElement('span');
+    cell.className = 'chem-comparator-sample';
+    sample.appendChild(cell);
+  });
+
+  const swatchWrap = document.createElement('div');
+  swatchWrap.className = 'chem-comparator-swatch-wrap';
+  const head = document.createElement('span');
+  head.className = 'chem-comparator-head';
+  head.textContent = kind === 'ph' ? 'pH' : 'Cl';
+  swatchWrap.appendChild(head);
+  swatchWrap.appendChild(swatches);
+
+  if (kind === 'cl') {
+    column.appendChild(sample);
+    column.appendChild(lane);
+    column.appendChild(swatchWrap);
+  } else {
+    column.appendChild(swatchWrap);
+    column.appendChild(lane);
+    column.appendChild(sample);
+  }
+
+  const rowCount = scale.length;
+  const rowCenter = (row) => `${((row + 0.5) / rowCount) * 100}%`;
+  const sync = () => {
+    const row = scale.findIndex((step) => step.value === select.value);
+    column.classList.toggle('is-unset', row < 0);
+    swatches.querySelectorAll('.chem-comparator-swatch').forEach((el, i) => el.classList.toggle('is-selected', i === row));
+    sample.querySelectorAll('.chem-comparator-sample').forEach((el, i) => {
+      el.style.background = i === row ? scale[row].color : '';
+      el.classList.toggle('is-selected', i === row);
+    });
+    thumb.style.top = row < 0 ? '50%' : rowCenter(row);
+    thumb.setAttribute('aria-valuetext', row < 0 ? 'Not set' : scale[row].value);
+  };
+  const choose = (row) => {
+    const step = scale[Math.min(Math.max(0, row), rowCount - 1)];
+    if (select.value !== step.value) {
+      select.value = step.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    sync();
+  };
+
+  swatches.addEventListener('click', (event) => {
+    const swatch = event.target.closest('.chem-comparator-swatch');
+    if (swatch) choose(Number(swatch.dataset.row));
+  });
+
+  const rowFromEvent = (event) => {
+    const rect = swatches.getBoundingClientRect();
+    const fraction = rect.height ? (event.clientY - rect.top) / rect.height : 0;
+    return Math.floor(Math.min(0.999, Math.max(0, fraction)) * rowCount);
+  };
+  let dragging = false;
+  thumb.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    dragging = true;
+    thumb.setPointerCapture?.(event.pointerId);
+    column.classList.add('is-dragging');
+  });
+  thumb.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    const rect = swatches.getBoundingClientRect();
+    const y = Math.min(rect.height, Math.max(0, event.clientY - rect.top));
+    thumb.style.top = `${(y / rect.height) * 100}%`;
+  });
+  const release = (event) => {
+    if (!dragging) return;
+    dragging = false;
+    column.classList.remove('is-dragging');
+    choose(rowFromEvent(event));
+  };
+  thumb.addEventListener('pointerup', release);
+  thumb.addEventListener('pointercancel', release);
+  thumb.addEventListener('keydown', (event) => {
+    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const row = scale.findIndex((item) => item.value === select.value);
+    choose(row < 0 ? Math.floor(rowCount / 2) : row + step);
+  });
+
+  select.addEventListener('change', sync);
+  column._chemComparatorSync = sync;
+  sync();
+  return column;
+}
+
+function ensureChemComparators() {
+  getChemSectionIds().forEach((sectionId, idx) => {
+    const section = document.getElementById(sectionId);
+    if (!section || section.querySelector('.chem-comparator')) return;
+    const fields = poolFieldNames(idx);
+    const phSelect = document.getElementById(fields.ph);
+    const clSelect = document.getElementById(fields.cl);
+    const row = phSelect?.closest('.form-row');
+    if (!phSelect || !clSelect || !row) return;
+
+    // The dropdowns stay in the page (hidden) and keep holding the readings that are submitted
+    row.classList.add('chem-reading-selects');
+    const wrap = document.createElement('div');
+    wrap.className = 'chem-comparator';
+    const defaultName = idx === 0 ? 'Main Pool' : `Pool ${idx + 1}`;
+    wrap.innerHTML = `
+      <span class="chem-comparator-side chem-comparator-side--cl">${escapeHtml(defaultName)} Cl</span>
+      <div class="chem-comparator-body">
+        <div class="chem-comparator-cap" aria-hidden="true"><span></span><span></span></div>
+        <div class="chem-comparator-panel">
+          <div class="chem-comparator-columns"></div>
+        </div>
+        <p class="chem-comparator-hint">Drag an arrow, or tap the matching color.</p>
+      </div>
+      <span class="chem-comparator-side chem-comparator-side--ph">${escapeHtml(defaultName)} pH</span>
+    `;
+    const columns = wrap.querySelector('.chem-comparator-columns');
+    columns.appendChild(buildChemComparatorColumn('cl', clSelect));
+    columns.appendChild(buildChemComparatorColumn('ph', phSelect));
+    row.insertAdjacentElement('afterend', wrap);
+  });
+}
+
+function syncChemComparators() {
+  document.querySelectorAll('.chem-comparator-column').forEach((column) => column._chemComparatorSync?.());
 }
 
 function getChemSectionIds() {
@@ -6008,6 +6221,7 @@ function setupChemForm() {
   if (!submitBtn) return;
   ensureChemAutoControllerUploadSections();
   ensureChemLogPhotoUploadSections();
+  ensureChemComparators();
 
   // Show/hide pool sections when location changes
   const locationSelect = document.getElementById('poolLocation');
@@ -8044,11 +8258,15 @@ function buildOperationalOptionGroup({ name, options, selected, variant = '', on
 
 // Fill Line / Hose: the set options in rising order, one minor hash between each pair.
 // The arrow only rests on the set options.
+// "On halfway" sits in the middle; three minor marks between it and "On full blast"
 function getFillLineSliderConfig() {
-  const order = ['Off', 'On a trickle', 'On halfway', 'On full blast'];
-  const last = order.length - 1;
-  const stops = order.map((value, i) => ({ value, label: value, position: i / last, major: true }));
-  const minorHashes = order.slice(0, -1).map((_, i) => (i + 0.5) / last);
+  const stops = [
+    { value: 'Off', label: 'Off', position: 0, major: true },
+    { value: 'On a trickle', label: 'On a trickle', position: 0.25, major: true },
+    { value: 'On halfway', label: 'On halfway', position: 0.5, major: true },
+    { value: 'On full blast', label: 'On full blast', position: 1, major: true },
+  ];
+  const minorHashes = [0.125, 0.375, 0.625, 0.75, 0.875];
   return { stops, minorHashes, variant: 'fill' };
 }
 
@@ -8080,7 +8298,7 @@ function getOperationalSliderValue(name) {
 
 // A slider that changes only when its pink arrow is held and dragged; on release the arrow
 // drops into the nearest notch.
-function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', selected = '', active = true, onCommit = null }) {
+function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', selected = '', active = true, onCommit = null, activateLabel = '' }) {
   const slider = document.createElement('div');
   slider.className = `operational-slider${variant ? ` operational-slider--${variant}` : ''}`;
   if (!active) slider.classList.add('is-inactive');
@@ -8133,6 +8351,16 @@ function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', s
   rail.appendChild(track);
   slider.appendChild(rail);
 
+  // While inactive, a "Click to activate" label covers the slider
+  let activateBtn = null;
+  if (activateLabel) {
+    activateBtn = document.createElement('button');
+    activateBtn.type = 'button';
+    activateBtn.className = 'operational-slider-activate';
+    activateBtn.textContent = activateLabel;
+    slider.appendChild(activateBtn);
+  }
+
   let index = Math.max(0, stops.findIndex((stop) => stop.value === selected));
   const place = (position) => { thumb.style.left = pct(position); };
   const setIndex = (i, commit) => {
@@ -8148,6 +8376,7 @@ function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', s
     }
   };
   setIndex(index, false);
+  activateBtn?.addEventListener('click', () => setIndex(index, true));
 
   const nearestIndex = (position) => stops.reduce((best, stop, i) =>
     (Math.abs(stop.position - position) < Math.abs(stops[best].position - position) ? i : best), 0);
@@ -8418,6 +8647,7 @@ function renderOperationalStatusLog() {
       ...getBleachFeederSliderConfig(),
       selected: bleachSliderValue === null ? '0 or L' : formatBleachSliderValue(bleachSliderValue),
       active: bleachSliderValue !== null,
+      activateLabel: 'Click to activate',
       onCommit: () => {
         // Using the slider clears Not applicable / Off
         bleachButtons.querySelectorAll('input[type="radio"]').forEach((input) => { input.checked = false; });

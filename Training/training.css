@@ -5684,3 +5684,23 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
 .dropdown-menu.employee-tools-collapsed .employee-tools-toggle .dropdown-group-arrow {
   transform: none;
 }
+
+/* Header → compact header: a cross-fade tied to scrolling (script.js sets the progress) */
+.floating-header.scroll-linked {
+  transform: none !important;
+  transition: visibility 0s linear 0s !important;
+}
+
+.floating-header.scroll-linked.visible {
+  opacity: var(--floating-progress, 1) !important;
+  pointer-events: none;
+}
+
+.floating-header.scroll-linked.visible.is-interactive {
+  pointer-events: auto;
+}
+
+.header:not(.floating-header) > *,
+.app-header:not(.floating-header) > * {
+  opacity: var(--full-header-fade, 1);
+}

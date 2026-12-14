@@ -9911,3 +9911,277 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
     flex: 1 1 100%;
   }
 }
+
+/* ================================================================
+   Pool Chemistry Log: color comparator (replaces the pH / Cl dropdowns,
+   which stay hidden and hold the submitted readings)
+   ================================================================ */
+.chem-reading-selects {
+  display: none !important;
+}
+
+.chem-comparator {
+  --cmp-row: 40px;
+  --cmp-gap: 4px;
+  --cmp-swatch-w: clamp(50px, 15vw, 72px);
+  --cmp-sample-w: clamp(28px, 8vw, 44px);
+  --cmp-head-h: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 2vw, 16px);
+  margin: 8px auto 4px;
+  width: 100%;
+}
+
+.chem-comparator-side {
+  writing-mode: vertical-rl;
+  color: #fff;
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.chem-comparator-side--cl {
+  transform: rotate(180deg);
+}
+
+.chem-comparator-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* Black lid with two round caps, like the test kit */
+.chem-comparator-cap {
+  position: relative;
+  height: 18px;
+  margin: 0 -6px;
+  background: #1f1f1f;
+  border-radius: 9px 9px 3px 3px;
+  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.08);
+}
+
+.chem-comparator-cap span {
+  position: absolute;
+  top: -8px;
+  width: 30%;
+  height: 12px;
+  background: #2b2b2b;
+  border-radius: 50% 50% 0 0;
+}
+
+.chem-comparator-cap span:first-child { left: 10%; }
+.chem-comparator-cap span:last-child { right: 8%; width: 34%; }
+
+.chem-comparator-panel {
+  padding: 10px clamp(6px, 2vw, 14px) 14px;
+  background: #050505;
+  border: 6px solid rgba(214, 226, 232, 0.55);
+  border-top: none;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.chem-comparator-columns {
+  display: flex;
+  justify-content: center;
+  gap: clamp(4px, 1.5vw, 12px);
+}
+
+.chem-comparator-column {
+  display: flex;
+  align-items: flex-start;
+}
+
+.chem-comparator-swatch-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.chem-comparator-head {
+  height: var(--cmp-head-h);
+  line-height: var(--cmp-head-h);
+  color: #f2f2f2;
+  font-size: 18px;
+  font-family: Arial, sans-serif;
+}
+
+.chem-comparator-swatches,
+.chem-comparator-samples {
+  display: flex;
+  flex-direction: column;
+}
+
+.chem-comparator-samples,
+.chem-comparator-lane {
+  margin-top: var(--cmp-head-h);
+}
+
+.chem-comparator-swatch {
+  width: var(--cmp-swatch-w);
+  height: var(--cmp-row);
+  margin: var(--cmp-gap) 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none;
+  color: #3b0a22 !important;
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.chem-comparator-swatch:hover {
+  transform: scale(1.04);
+}
+
+.chem-comparator-swatch.is-selected {
+  box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px #f0c9b6 !important;
+}
+
+.chem-comparator-sample {
+  width: var(--cmp-sample-w);
+  height: var(--cmp-row);
+  margin: var(--cmp-gap) 0;
+  background: linear-gradient(90deg, #d9d9d9, #f6f6f6 45%, #dcdcdc);
+  transition: background-color 0.3s ease;
+}
+
+.chem-comparator-sample.is-selected {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+.chem-comparator-lane {
+  position: relative;
+  width: 24px;
+  height: calc(8 * (var(--cmp-row) + 2 * var(--cmp-gap)));
+}
+
+.chem-comparator-thumb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #f0c9b6;
+  font-size: 20px;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: top 0.2s ease, color 0.3s ease, transform 0.3s ease, opacity 0.3s ease;
+}
+
+.chem-comparator-column.is-dragging .chem-comparator-thumb {
+  cursor: grabbing;
+  transition: color 0.3s ease, transform 0.3s ease;
+}
+
+.chem-comparator-column.is-unset .chem-comparator-thumb {
+  opacity: 0.55;
+}
+
+.chem-comparator-thumb:hover,
+.chem-comparator-column.is-dragging .chem-comparator-thumb {
+  color: #c98f78;
+  transform: translate(-50%, -50%) scale(1.25);
+}
+
+.chem-comparator-thumb:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.chem-comparator-hint {
+  margin: 8px 0 0;
+  color: #cfcfcf;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Facility Maintenance Log: "Click to activate" over an inactive slider */
+.operational-slider {
+  position: relative;
+}
+
+.operational-slider-activate {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #fff !important;
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+
+.operational-slider.is-inactive .operational-slider-activate {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* The inactive dimming applies to the scale, not the "Click to activate" label */
+.operational-slider.is-inactive {
+  opacity: 1;
+}
+
+.operational-slider.is-inactive .operational-slider-rail {
+  opacity: 0.35;
+}
+
+.operational-slider-rail {
+  transition: opacity 0.3s ease;
+}
+
+/* Slider arrows: darker and slightly larger on hover or while dragging */
+.operational-slider-thumb {
+  transition: left 0.2s ease, color 0.3s ease, transform 0.3s ease;
+}
+
+.operational-slider-thumb:hover,
+.operational-slider.is-dragging .operational-slider-thumb {
+  color: #c98f78;
+  transform: translateX(-50%) scale(1.25);
+}
+
+.operational-slider.is-dragging .operational-slider-thumb {
+  transition: color 0.3s ease, transform 0.3s ease;
+}
+
+/* Header → compact header: a cross-fade tied to scrolling (script.js sets the progress) */
+.floating-header.scroll-linked {
+  transform: none !important;
+  transition: visibility 0s linear 0s !important;
+}
+
+.floating-header.scroll-linked.visible {
+  opacity: var(--floating-progress, 1) !important;
+  pointer-events: none;
+}
+
+.floating-header.scroll-linked.visible.is-interactive {
+  pointer-events: auto;
+}
+
+.header:not(.floating-header) > *,
+.app-header:not(.floating-header) > * {
+  opacity: var(--full-header-fade, 1);
+}
