@@ -5559,13 +5559,6 @@ function buildChemComparatorColumn(kind, select) {
   };
   thumb.addEventListener('pointerup', release);
   thumb.addEventListener('pointercancel', release);
-  thumb.addEventListener('keydown', (event) => {
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const row = scale.findIndex((item) => item.value === select.value);
-    choose(row < 0 ? Math.floor(rowCount / 2) : row + step);
-  });
 
   select.addEventListener('change', sync);
   column._chemComparatorSync = sync;
@@ -8395,7 +8388,8 @@ function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', s
   });
   thumb.addEventListener('pointermove', (event) => {
     if (!dragging) return;
-    place(positionFromEvent(event));
+    // The arrow jumps from notch to notch; it never rests between them
+    place(stops[nearestIndex(positionFromEvent(event))].position);
   });
   const release = (event) => {
     if (!dragging) return;
@@ -8405,14 +8399,6 @@ function buildOperationalSlider({ name, stops, minorHashes = [], variant = '', s
   };
   thumb.addEventListener('pointerup', release);
   thumb.addEventListener('pointercancel', release);
-  // Keyboard users can still move the arrow one notch at a time
-  thumb.addEventListener('keydown', (event) => {
-    const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1
-      : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    setIndex(slider.classList.contains('is-inactive') ? index : index + step, true);
-  });
   return slider;
 }
 
