@@ -5413,7 +5413,6 @@ function updatePoolSectionTitles(pool) {
       : null;
     // "Pool 1 (Family Pool)": the pool number with the name set in the Site Editor
     h3.textContent = customName ? `Pool ${idx + 1} (${customName})` : defaultNames[idx];
-    updateChemComparatorTitles(idx, customName || (idx === 0 ? 'Main Pool' : `Pool ${idx + 1}`));
   });
 }
 
@@ -5441,15 +5440,6 @@ const CHEM_COMPARATOR_SCALES = {
     { value: '< 7.0', label: '<7.0', color: '#e6b86c' },
   ],
 };
-
-function updateChemComparatorTitles(idx, poolName) {
-  const section = document.getElementById(getChemSectionIds()[idx]);
-  if (!section) return;
-  const clTitle = section.querySelector('.chem-comparator-side--cl');
-  const phTitle = section.querySelector('.chem-comparator-side--ph');
-  if (clTitle) clTitle.textContent = `${poolName} Cl`;
-  if (phTitle) phTitle.textContent = `${poolName} pH`;
-}
 
 // The top and bottom rows (>10 / >8.0 and 0 / <7.0) are not on the real test kit,
 // so they sit apart from the rest behind a dashed line
@@ -5597,16 +5587,13 @@ function ensureChemComparators() {
     row.classList.add('chem-reading-selects');
     const wrap = document.createElement('div');
     wrap.className = 'chem-comparator';
-    const defaultName = idx === 0 ? 'Main Pool' : `Pool ${idx + 1}`;
     wrap.innerHTML = `
-      <span class="chem-comparator-side chem-comparator-side--cl">${escapeHtml(defaultName)} Cl</span>
       <div class="chem-comparator-body">
         <div class="chem-comparator-panel">
           <div class="chem-comparator-columns"></div>
         </div>
         <p class="chem-comparator-hint">Drag an arrow, or tap the matching color.</p>
       </div>
-      <span class="chem-comparator-side chem-comparator-side--ph">${escapeHtml(defaultName)} pH</span>
     `;
     const columns = wrap.querySelector('.chem-comparator-columns');
     columns.appendChild(buildChemComparatorColumn('cl', clSelect));
