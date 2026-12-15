@@ -1093,3 +1093,27 @@ body.dark-mode .settings-section-caret,
 .roles-table-caret {
   font-size: 1.3rem;
 }
+
+/* Audit Metrics tables (Overall Performance, Performance by Topic): columns size to their
+   content instead of fixed percentages. The table always fills its container; extra room is
+   shared out across the columns, and when space runs short long text wraps rather than
+   stretching a column. (Fixed percentages plus the site-wide "at least as wide as its content"
+   rule made these tables near-infinitely wide.) */
+.table-scroll-wrap > table.emp-overall-table,
+table.emp-overall-table {
+  table-layout: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.emp-overall-table th,
+.emp-overall-table td {
+  width: auto !important;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* Pass-rate values like "3/6 (50%)" stay on one line */
+#overallPerfContainer .emp-overall-table td:not(:first-child) {
+  white-space: nowrap;
+}

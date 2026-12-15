@@ -9324,16 +9324,62 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
   font-size: 1rem;
 }
 
-/* Delete Account / Delete Selected Data: the same solid red, so destructive actions stand out */
+/* Delete Account / Delete Selected Data / Delete All Employees: the same solid red, so destructive actions stand out */
 #deleteCurrentAccountBtn,
-#clearAllData {
+#clearAllData,
+#employeeDeleteAllBtn {
   background: #c0392b !important;
   color: #fff;
 }
 
 #deleteCurrentAccountBtn:hover,
-#clearAllData:hover {
+#clearAllData:hover,
+#employeeDeleteAllBtn:hover {
   background: #a93226 !important;
+}
+
+/* Settings: "Filter By:" on its own row, with the filters on the row below it */
+#settingsModal .training-filter-bar,
+#settingsModal .sanitation-filter-bar {
+  flex-wrap: wrap;
+}
+
+#settingsModal .training-filter-bar > .filter-by-label,
+#settingsModal .sanitation-filter-bar > .filter-by-label {
+  flex: 0 0 100%;
+  margin: 0;
+}
+
+/* Settings: each section's title (and its description) floats at the top while you scroll
+   through that section, just under the grey Settings bar */
+#settingsModal .settings-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: #fff;
+  padding: 6px 0;
+}
+
+body.settings-page #settingsModal .settings-section-head {
+  top: calc(var(--floating-header-offset, 0px) + var(--settings-subheader-height, 40px));
+}
+
+body.dark-mode #settingsModal .settings-section-head {
+  background-color: #2e2e2e;
+}
+
+#settingsModal .settings-section-head > .section-subtitle {
+  margin: 8px 0 0;
+}
+
+/* Open sections keep the gap that used to sit under the description */
+#settingsModal .settings-section:not(.collapsed) .settings-section-head:has(> .section-subtitle) {
+  padding-bottom: 14px;
+}
+
+/* Folded sections keep showing just the title, as before */
+#settingsModal:not(.lifeguard-settings-view) .settings-section.collapsed .settings-section-head > .section-subtitle {
+  display: none;
 }
 
 /* Search bars are the same height (and outline) as the filter dropdowns beside them */
@@ -10300,4 +10346,88 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 
 .alerts-reminder-preview:hover {
   background: #555;
+}
+
+/* Dropdown arrows: a custom chevron centred on the select's vertical midline,
+   so it lines up with the text (the native arrow sat 1–2px off). */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 12px 7px !important;
+  padding-right: 30px !important;
+}
+
+#employeeHomePoolInput {
+  padding-right: 30px !important;
+}
+
+/* Supplies: Undo matches the height and text size of the Edit | Save toggle beside it */
+.supply-dashboard-actions .supply-undo-btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+  line-height: 1;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Metrics: Data Points filter, and the hover box for individual points */
+.dashboard-metrics-filter-bar #dashboardMetricsTimeFilter,
+.dashboard-metrics-filter-bar #dashboardMetricsPointsFilter {
+  width: auto !important;
+}
+
+.dashboard-metrics-chart-card {
+  position: relative;
+}
+
+.emp-graph-point--all {
+  fill: #ff8080;
+  fill-opacity: 0.8;
+  stroke: #69140e;
+  stroke-width: 0.8;
+}
+
+.emp-graph-point--all,
+.emp-graph-point--scatter {
+  cursor: pointer;
+}
+
+.emp-graph-point--all.is-hovered,
+.emp-graph-point--scatter.is-hovered {
+  fill: #ffffff;
+  fill-opacity: 1;
+  stroke: #69140e;
+  stroke-width: 2;
+}
+
+.dashboard-metrics-tooltip {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  padding: 6px 10px;
+  background: #1f1f1f;
+  border: 1px solid #69140e;
+  color: #f0f0f0;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.dashboard-metrics-tooltip[hidden] {
+  display: none;
+}
+
+.dashboard-metrics-tooltip-title {
+  color: #f0c9b6;
+  margin-bottom: 2px;
 }

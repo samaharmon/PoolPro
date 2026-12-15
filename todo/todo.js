@@ -219,6 +219,7 @@ function bindEvents() {
   });
   if (els.descriptionToolbar && els.description) {
     window.poolproBindRichTextToolbar?.(els.descriptionToolbar, els.description, '[data-todo-cmd]', 'todoCmd');
+    window.poolproBindRichTextFontSize?.(document.getElementById('todoTaskFontSize'), els.description);
   }
   resetCustomDateRows([]);
   renderScheduledRepetitions();
@@ -1374,6 +1375,23 @@ async function openSubmissionViewer(submissionId, formKey) {
   const config = FORM_PROOF_CONFIG[formKey];
   if (!config) return;
 
+  // Show the submission the same way the rest of the site does (Operations Dashboard rows and
+  // report windows). The plain field list below is only a fallback.
+  if (window.poolproOpenSubmissionViewer) {
+    try {
+      const snap = await getDoc(doc(db, config.collection, submissionId));
+      if (!snap.exists()) {
+        window.alert('That form submission could not be found.');
+        return;
+      }
+      if (window.poolproOpenSubmissionViewer(formKey, { id: snap.id, ...(snap.data() || {}) })) return;
+    } catch (err) {
+      console.error('[PoolPro] Submission viewer error:', err);
+      window.alert('Unable to load that submission right now.');
+      return;
+    }
+  }
+
   const modal = document.getElementById('todoSubmissionModal');
   const titleEl = document.getElementById('todoSubmissionTitle');
   const bodyEl = document.getElementById('todoSubmissionBody');
@@ -1701,7 +1719,7 @@ function parseDateTimeLocal(value) {
 
 // ---- Description (rich text, same tools as the Alerts and Reminders message box) ----
 function sanitizeDescriptionHtml(rawHtml) {
-  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'OL', 'UL', 'LI', 'DIV', 'P', 'BR', 'SPAN']);
+  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'OL', 'UL', 'LI', 'DIV', 'P', 'BR', 'SPAN', 'FONT']);
   const template = document.createElement('template');
   template.innerHTML = String(rawHtml || '');
   const cleanNode = (node) => {
@@ -1711,6 +1729,12 @@ function sanitizeDescriptionHtml(rawHtml) {
     Array.from(node.childNodes).forEach((child) => fragment.appendChild(cleanNode(child)));
     if (!allowedTags.has(node.tagName)) return fragment;
     const clean = document.createElement(node.tagName.toLowerCase());
+    // Font size picker: keep only a plain 1–7 size
+    if (node.tagName === 'FONT') {
+      const size = node.getAttribute('size') || '';
+      if (!/^[1-7]$/.test(size)) return fragment;
+      clean.setAttribute('size', size);
+    }
     clean.appendChild(fragment);
     return clean;
   };
@@ -1750,7 +1774,6 @@ function addCustomDateRow(value = '') {
   remove.setAttribute('aria-label', 'Remove this date');
   remove.addEventListener('click', () => {
     row.remove();
-    if (!els.customDates.querySelector('.todo-custom-date-row')) addCustomDateRow('');
     renderScheduledRepetitions();
   });
   row.append(input, remove);
@@ -1761,7 +1784,8 @@ function addCustomDateRow(value = '') {
 function resetCustomDateRows(values = []) {
   if (!els.customDates) return;
   els.customDates.innerHTML = '';
-  (values.length ? values : ['']).forEach((value) => addCustomDateRow(value));
+  // Blank date boxes only appear when Add is clicked
+  values.forEach((value) => addCustomDateRow(value));
 }
 
 function getCustomDateInputValues() {

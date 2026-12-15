@@ -1,6 +1,6 @@
 // home.js – landing page login logic
 import { db, auth, doc, getDoc, setDoc, getDocs, collection, deleteDoc, query, orderBy, limit } from '../firebase.js';
-import { where } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
+import { where, runTransaction } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import { requireUserAgreement } from '../agreement.js';
 import {
   createUserWithEmailAndPassword,
@@ -1579,25 +1579,34 @@ async function getLifeguardAccount(usernameRaw) {
   return { username, ...accountSnap.data() };
 }
 
+// Adds or updates one employee. The list is re-read inside a transaction right before writing,
+// so people who signed up (or were edited in Settings) after this page loaded are never erased.
 async function upsertEmployeeRecord(employee) {
   const normalizedEmployee = normalizeEmployeeRecord(employee);
-  const employees = Array.isArray(employeeDocSnapshot) ? [...employeeDocSnapshot] : [];
-  const existingIndex = employees.findIndex((entry) => {
-    const normalizedEntry = normalizeEmployeeRecord(entry);
-    return normalizedEntry.email && normalizedEmployee.email && normalizedEntry.email === normalizedEmployee.email;
+  const ref = doc(db, 'settings', 'employees');
+  const employees = await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(ref);
+    const data = snap.exists() ? snap.data() : {};
+    const latest = Array.isArray(data.employees) ? [...data.employees] : [];
+    const existingIndex = latest.findIndex((entry) => {
+      const normalizedEntry = normalizeEmployeeRecord(entry);
+      return normalizedEntry.email && normalizedEmployee.email && normalizedEntry.email === normalizedEmployee.email;
+    });
+
+    const nextRecord = {
+      ...(existingIndex >= 0 ? latest[existingIndex] : {}),
+      ...normalizedEmployee,
+    };
+
+    if (existingIndex >= 0) latest[existingIndex] = nextRecord;
+    else latest.push(nextRecord);
+
+    transaction.set(ref, { employees: latest }, { merge: true });
+    return latest;
   });
-
-  const nextRecord = {
-    ...(existingIndex >= 0 ? employees[existingIndex] : {}),
-    ...normalizedEmployee,
-  };
-
-  if (existingIndex >= 0) employees[existingIndex] = nextRecord;
-  else employees.push(nextRecord);
 
   employeeDocSnapshot = employees;
   employeesCache = employees.map(normalizeEmployeeRecord);
-  await setDoc(doc(db, 'settings', 'employees'), { employees }, { merge: true });
 }
 
 function getSignupRoleForCurrentAccessMode() {

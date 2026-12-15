@@ -1175,6 +1175,11 @@ table thead td {
   max-width: 420px;
 }
 
+/* No date boxes until Add is clicked */
+.todo-custom-date-list:empty {
+  display: none;
+}
+
 .todo-custom-date-remove {
   flex: 0 0 40px;
   margin: 0;

@@ -28,7 +28,7 @@ import {
 } from './firebase.js';
 import { requireUserAgreement } from './agreement.js';
 // `where` is not re-exported by firebase.js; this is the same SDK module (same URL), so it shares the db instance.
-import { where } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
+import { where, runTransaction } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
 import { sendEmailVerification, sendPasswordResetEmail, verifyBeforeUpdateEmail } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-storage.js';
@@ -3687,7 +3687,7 @@ function mountUnifiedFooter() {
 
 function removeSiteAppearanceSections() {
   document.querySelectorAll('#settingsModal .settings-section').forEach((section) => {
-    const heading = section.querySelector(':scope > h3, :scope > .settings-section-toggle .settings-section-title');
+    const heading = section.querySelector(':scope > h3, :scope > .settings-section-toggle .settings-section-title, :scope > .settings-section-head > .settings-section-toggle .settings-section-title');
     const label = heading?.textContent?.trim().toLowerCase() || '';
     if (label === 'site appearance') {
       section.remove();
@@ -3864,7 +3864,7 @@ function ensureStandardSettingsSections() {
 }
 
 function getSettingsSectionTitle(section) {
-  return (section?.querySelector(':scope > h3, :scope > .settings-section-toggle .settings-section-title, :scope > #sanitationMethodsSection > h3')?.textContent || '')
+  return (section?.querySelector(':scope > h3, :scope > .settings-section-toggle .settings-section-title, :scope > .settings-section-head > .settings-section-toggle .settings-section-title, :scope > #sanitationMethodsSection > h3, :scope > #sanitationMethodsSection > .settings-section-head > .settings-section-toggle .settings-section-title')?.textContent || '')
     .trim()
     .toLowerCase();
 }
@@ -4971,6 +4971,89 @@ function bindRichTextToolbar(toolbar, editor) {
 
 window.poolproBindRichTextToolbar = bindRichTextToolbar;
 window.poolproRefreshRichTextToolbar = refreshRichTextToolbar;
+
+// ---- Rich text font size picker (To Do description, Training notes), styled like the Alerts and
+// Reminders one. Applies to the highlighted text, or to the whole box when nothing is highlighted.
+// Saved inside the text as <font size="2–6">, so it shows wherever the text is shown.
+const RICH_TEXT_FONT_SIZE_OPTIONS = [
+  { value: '', label: 'Font Size: Default' },
+  { value: '2', label: 'Small' },
+  { value: '3', label: 'Normal' },
+  { value: '4', label: 'Large' },
+  { value: '5', label: 'Extra Large' },
+  { value: '6', label: 'Huge' },
+];
+const RICH_TEXT_FONT_SIZE_MARKER = '7'; // temporary marker size while applying (not offered as a choice)
+
+function getRichTextFontSizeOptionsMarkup() {
+  return RICH_TEXT_FONT_SIZE_OPTIONS.map(({ value, label }) => `<option value="${value}">${escapeHtml(label)}</option>`).join('');
+}
+
+function bindRichTextFontSize(select, editor) {
+  if (!select || !editor || select.dataset.fontSizeBound === 'true') return;
+  select.dataset.fontSizeBound = 'true';
+  if (!select.options.length) select.innerHTML = getRichTextFontSizeOptionsMarkup();
+  let savedRange = null;
+
+  const rangeInEditor = () => {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount) return null;
+    const range = selection.getRangeAt(0);
+    return editor.contains(range.commonAncestorContainer) ? range : null;
+  };
+  // Show the size at the cursor
+  const syncSelect = () => {
+    const range = rangeInEditor();
+    if (!range) return;
+    savedRange = range.cloneRange();
+    let node = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement;
+    const font = node?.closest?.('font[size]');
+    const size = font && editor.contains(font) ? font.getAttribute('size') : '';
+    select.value = RICH_TEXT_FONT_SIZE_OPTIONS.some((option) => option.value === size) ? size : '';
+  };
+  document.addEventListener('selectionchange', syncSelect);
+
+  select.addEventListener('change', () => {
+    const value = select.value;
+    editor.focus();
+    let range = savedRange && editor.contains(savedRange.commonAncestorContainer) ? savedRange : null;
+    const wholeBox = !range || range.collapsed;
+    if (wholeBox) {
+      range = document.createRange();
+      range.selectNodeContents(editor);
+    }
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try { document.execCommand('styleWithCSS', false, false); } catch (_) { /* unsupported */ }
+    document.execCommand('fontSize', false, RICH_TEXT_FONT_SIZE_MARKER);
+    let lastSized = null;
+    editor.querySelectorAll(`font[size="${RICH_TEXT_FONT_SIZE_MARKER}"]`).forEach((marker) => {
+      // The new size replaces any size already inside the selection
+      marker.querySelectorAll('font[size]').forEach((inner) => inner.replaceWith(...inner.childNodes));
+      if (value) {
+        marker.setAttribute('size', value);
+        lastSized = marker;
+      } else {
+        marker.replaceWith(...marker.childNodes);
+      }
+    });
+    editor.normalize();
+    if (wholeBox) {
+      // Cursor at the end of the text, inside the new size, so typing continues in it
+      const caret = document.createRange();
+      caret.selectNodeContents(lastSized || editor);
+      caret.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(caret);
+    }
+    select.value = value;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+window.poolproBindRichTextFontSize = bindRichTextFontSize;
+window.poolproRichTextFontSizeOptionsMarkup = getRichTextFontSizeOptionsMarkup;
 
 window.showPoolProConfirmation = (options) => showPoolProConfirmation(options);
 
@@ -6746,6 +6829,8 @@ let dashboardMetricsFilters = {
   market: 'all',
   pool: 'all',
   time: 'This Calendar Year',
+  // 'all' plots every reading (values on hover); 'means' plots one mean per x-axis date mark
+  points: 'all',
 };
 
 async function refreshSanitationSelections() {
@@ -8981,6 +9066,9 @@ function setupOperationalStatusLog() {
 // ============================================================
 
 let employeesData = [];
+// The employee list as last read from / written to Firestore. saveEmployees() compares the
+// on-screen list against it so it only sends this page's own adds, edits, and removals.
+let employeesBaseline = new Map();
 let lifeguardAccountsData = [];
 let lifeguardAccountsLoaded = false;
 const LIFEGUARD_ACCOUNT_CACHE_MS = 5 * 60 * 1000;
@@ -9336,6 +9424,7 @@ async function loadEmployees() {
     } else {
       employeesData = [];
     }
+    setEmployeesBaseline(employeesData);
     renderEmployeesTable();
     renderUnverifiedAccountsTable();
   } catch (err) {
@@ -9452,12 +9541,69 @@ async function ensureEmployeePageAccounts(pageEmployees = []) {
   renderEmployeesTable();
 }
 
-async function saveEmployees() {
+function getEmployeeMergeKey(employee) {
+  const normalized = normalizeEmployeeRecord(employee);
+  return normalized.id
+    || (normalized.username ? `username:${normalized.username}` : '')
+    || `name:${normalized.firstName.toLowerCase()}|${normalized.lastName.toLowerCase()}|${normalized.phone}`;
+}
+
+function setEmployeesBaseline(employees) {
+  employeesBaseline = new Map(
+    (employees || []).map((employee) => {
+      const normalized = normalizeEmployeeRecord(employee);
+      return [getEmployeeMergeKey(normalized), JSON.stringify(normalized)];
+    })
+  );
+}
+
+// Saves this page's employee changes without erasing anyone added elsewhere since the list was
+// read (e.g. someone signing up on the home page while Settings is open). Inside a transaction it
+// re-reads the latest list, then applies only the employees this page added, edited, or removed.
+// replaceAll: write the on-screen list exactly as-is (used by Delete All Employees).
+async function saveEmployees({ replaceAll = false } = {}) {
   try {
-    employeesData = employeesData.map(normalizeEmployeeRecord);
+    const local = employeesData.map(normalizeEmployeeRecord);
+    const ref = doc(db, 'settings', 'employees');
+    const merged = await runTransaction(db, async (transaction) => {
+      if (replaceAll) {
+        transaction.set(ref, { employees: local }, { merge: true });
+        return local;
+      }
+      const snap = await transaction.get(ref);
+      const data = snap.exists() ? snap.data() : {};
+      const latest = (Array.isArray(data.employees) ? data.employees : []).map(normalizeEmployeeRecord);
+
+      const localByKey = new Map(local.map((employee) => [getEmployeeMergeKey(employee), employee]));
+      const changedKeys = new Set();
+      localByKey.forEach((employee, key) => {
+        if (employeesBaseline.get(key) !== JSON.stringify(employee)) changedKeys.add(key);
+      });
+      const removedKeys = new Set([...employeesBaseline.keys()].filter((key) => !localByKey.has(key)));
+
+      const latestKeys = new Set();
+      const next = [];
+      latest.forEach((employee) => {
+        const key = getEmployeeMergeKey(employee);
+        latestKeys.add(key);
+        if (removedKeys.has(key)) return;
+        next.push(changedKeys.has(key) ? localByKey.get(key) : employee);
+      });
+      local.forEach((employee) => {
+        const key = getEmployeeMergeKey(employee);
+        if (changedKeys.has(key) && !latestKeys.has(key)) {
+          next.push(employee);
+          latestKeys.add(key);
+        }
+      });
+
+      transaction.set(ref, { employees: next }, { merge: true });
+      return next;
+    });
+    employeesData = merged;
+    setEmployeesBaseline(merged);
     window.poolProEmployees = employeesData;
     window.poolProEmployeesData = employeesData;
-    await setDoc(doc(db, 'settings', 'employees'), { employees: employeesData }, { merge: true });
     renderRolesPermissionsSettings();
   } catch (err) {
     console.error('[ChemLog] Error saving employees:', err);
@@ -10382,7 +10528,7 @@ function setupDeleteAllEmployees() {
     }
 
     employeesData = [];
-    await saveEmployees();
+    await saveEmployees({ replaceAll: true });
     renderEmployeesTable();
   });
 }
@@ -13351,7 +13497,14 @@ function setupSettingsAccordions() {
     button.className = 'settings-section-toggle';
     button.innerHTML = `<span class="settings-section-title">${title.textContent}</span><span class="settings-section-caret">▾</span>`;
 
-    title.replaceWith(button);
+    // Title (and the description right under it) float at the top while the section scrolls by
+    const head = document.createElement('div');
+    head.className = 'settings-section-head';
+    head.appendChild(button);
+    const description = contentInner.firstElementChild;
+    if (description?.matches('p.section-subtitle')) head.appendChild(description);
+
+    title.replaceWith(head);
     content.appendChild(contentInner);
     titleContainer.appendChild(content);
     section.classList.add('collapsed');
@@ -14484,6 +14637,7 @@ function setDashboardReportPage(kind, value) {
 }
 
 function getDutyReportTitle(sub) {
+  if (sub?.reportType === 'desLogbooks') return 'DES Logbook Form';
   return sub?.reportType === 'managerial' ? 'Chemical Inventory Log' : 'Opening and Closing Reports';
 }
 
@@ -15795,11 +15949,154 @@ function buildBestFitPath(points, xAccessor, yAccessor, toX, toY) {
   return `M ${toX(startX)} ${toY(startY)} L ${toX(endX)} ${toY(endY)}`;
 }
 
+function formatMetricsDateTime(date) {
+  const d = toDateObject(date);
+  if (!d) return '';
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return `${formatMetricsDate(d)} ${time}`;
+}
+
+// Hover (or tap) a point marked with data-tip-* attributes to see its values in a small box.
+function bindMetricsPointTooltip(card) {
+  const wrap = card.querySelector('.dashboard-metrics-scroll-shell');
+  if (!wrap) return;
+  const tip = document.createElement('div');
+  tip.className = 'dashboard-metrics-tooltip';
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  card.appendChild(tip);
+  let current = null;
+  const hide = () => {
+    if (current) current.classList.remove('is-hovered');
+    current = null;
+    tip.hidden = true;
+  };
+  const show = (point) => {
+    if (current === point) return;
+    hide();
+    current = point;
+    point.classList.add('is-hovered');
+    tip.replaceChildren();
+    ['tipTitle', 'tipX', 'tipY'].forEach((key) => {
+      const text = point.dataset[key];
+      if (!text) return;
+      const line = document.createElement('div');
+      line.className = key === 'tipTitle' ? 'dashboard-metrics-tooltip-title' : 'dashboard-metrics-tooltip-line';
+      line.textContent = text;
+      tip.appendChild(line);
+    });
+    tip.hidden = false;
+    const cardRect = card.getBoundingClientRect();
+    const pointRect = point.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    let left = pointRect.left + pointRect.width / 2 - cardRect.left - tipRect.width / 2;
+    left = Math.max(4, Math.min(left, cardRect.width - tipRect.width - 4));
+    let top = pointRect.top - cardRect.top - tipRect.height - 8;
+    if (top < 4) top = pointRect.bottom - cardRect.top + 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  };
+  const pointFrom = (event) => event.target.closest?.('[data-tip-y]');
+  wrap.addEventListener('mouseover', (event) => {
+    const point = pointFrom(event);
+    if (point) show(point);
+  });
+  wrap.addEventListener('mouseout', (event) => {
+    const point = pointFrom(event);
+    if (point && !point.contains(event.relatedTarget)) hide();
+  });
+  wrap.addEventListener('click', (event) => {
+    const point = pointFrom(event);
+    if (point) show(point);
+    else hide();
+  });
+  wrap.addEventListener('scroll', hide, { passive: true, capture: true });
+}
+
+// "Show All Data Points": every reading at its actual time; the x-axis keeps the same
+// date marks as the means view, and values appear only on hover.
+function renderMetricsAllPointsChart(card, {
+  title,
+  samples,
+  yLabel,
+  valueName,
+  valueFormatter,
+  includeZero,
+  minSpan,
+}) {
+  const width = 1040;
+  const height = 360;
+  const margin = { top: 22, right: 88, bottom: 92, left: 70 };
+  const innerW = width - margin.left - margin.right;
+  const innerH = height - margin.top - margin.bottom;
+  const dated = samples
+    .map((sample) => ({ ...sample, date: toDateObject(sample.timestamp) }))
+    .filter((sample) => sample.date)
+    .sort((a, b) => a.date - b.date);
+  const bucketTimes = [...new Set(dated.map((sample) => dashboardMetricsBucketStart(sample.date).getTime()))].sort((a, b) => a - b);
+  let minT = Math.min(bucketTimes[0], dated[0].date.getTime());
+  let maxT = Math.max(bucketTimes[bucketTimes.length - 1], dated[dated.length - 1].date.getTime());
+  if (maxT === minT) {
+    minT -= 12 * 60 * 60 * 1000;
+    maxT += 12 * 60 * 60 * 1000;
+  }
+  const domain = getGraphDomain(dated.map((sample) => sample.value), { includeZero, minSpan });
+  const toX = (t) => margin.left + ((t - minT) / (maxT - minT)) * innerW;
+  const toY = (value) => margin.top + (domain.max - value) * (innerH / (domain.max - domain.min || 1));
+  const points = dated.map((sample) => ({ ...sample, t: sample.date.getTime() }));
+  const bestFitPath = buildBestFitPath(points, (point) => point.t, (point) => point.value, toX, toY);
+  const tickValues = Array.from({ length: 5 }, (_, idx) => domain.min + ((domain.max - domain.min) * idx) / 4);
+
+  const yTicks = tickValues.map((value) => {
+    const y = toY(value);
+    return `
+      <line x1="${margin.left}" y1="${y}" x2="${width - margin.right}" y2="${y}" class="emp-graph-grid"/>
+      <text x="${margin.left - 10}" y="${y + 4}" text-anchor="end" class="emp-graph-axis-text">${escapeHtml(valueFormatter(value))}</text>
+    `;
+  }).join('');
+
+  const xTicks = bucketTimes.map((t) => {
+    const x = toX(t);
+    return `
+      <line x1="${x}" y1="${height - margin.bottom}" x2="${x}" y2="${height - margin.bottom + 6}" class="emp-graph-axis"/>
+      <text x="${x}" y="${height - margin.bottom + 22}" text-anchor="end" transform="rotate(-60 ${x} ${height - margin.bottom + 22})" class="emp-graph-axis-text emp-graph-xlabel">${escapeHtml(dashboardMetricsBucketLabel(new Date(t)))}</text>
+    `;
+  }).join('');
+
+  const circles = points.map((point) => {
+    const where = [point.facilityName, point.poolLabel].filter(Boolean).join(' • ');
+    return `<circle cx="${toX(point.t)}" cy="${toY(point.value)}" r="4.2" class="emp-graph-point emp-graph-point--all"
+      data-tip-title="${escapeHtml(where)}"
+      data-tip-x="${escapeHtml(`Time: ${formatMetricsDateTime(point.date)}`)}"
+      data-tip-y="${escapeHtml(`${valueName}: ${valueFormatter(point.value)}`)}"></circle>`;
+  }).join('');
+
+  card.insertAdjacentHTML('beforeend', `
+    <div class="dashboard-metrics-scroll-shell">
+      <div class="emp-graph-wrap">
+        <svg viewBox="0 0 ${width} ${height}" class="emp-line-graph" role="img" aria-label="${escapeHtml(title || 'Metrics graph')}">
+          ${yTicks}
+          <line x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${height - margin.bottom}" class="emp-graph-axis"/>
+          <line x1="${margin.left}" y1="${height - margin.bottom}" x2="${width - margin.right}" y2="${height - margin.bottom}" class="emp-graph-axis"/>
+          ${bestFitPath ? `<path d="${bestFitPath}" class="emp-graph-bestfit"/>` : ''}
+          ${circles}
+          ${xTicks}
+          <text x="${width / 2}" y="${height - 8}" text-anchor="middle" class="emp-graph-label">Time</text>
+          <text x="18" y="${height / 2}" text-anchor="middle" transform="rotate(-90 18 ${height / 2})" class="emp-graph-label">${escapeHtml(yLabel || '')}</text>
+        </svg>
+      </div>
+    </div>
+  `);
+  bindMetricsPointTooltip(card);
+}
+
 function renderMetricsLineChart(container, {
   title,
   emptyMessage,
   series,
+  samples = null,
   yLabel,
+  valueName = 'Value',
   valueFormatter = (value) => value.toFixed(2),
   includeZero = false,
   minSpan = 1,
@@ -15807,6 +16104,18 @@ function renderMetricsLineChart(container, {
   const card = document.createElement('section');
   card.className = 'dashboard-metrics-chart-card';
   card.innerHTML = `<h3>${escapeHtml(title || '')}</h3>`;
+
+  if (samples) {
+    if (!samples.some((sample) => toDateObject(sample.timestamp))) {
+      card.insertAdjacentHTML('beforeend', `<p class="dashboard-metrics-empty">${escapeHtml(emptyMessage || 'No data available for the selected filters.')}</p>`);
+      container.appendChild(card);
+      return;
+    }
+    container.appendChild(card);
+    renderMetricsAllPointsChart(card, { title, samples, yLabel, valueName, valueFormatter, includeZero, minSpan });
+    bindHorizontalScrollShadow(card.querySelector('.emp-graph-wrap'));
+    return;
+  }
 
   if (!series.length) {
     card.insertAdjacentHTML('beforeend', `<p class="dashboard-metrics-empty">${escapeHtml(emptyMessage || 'No data available for the selected filters.')}</p>`);
@@ -15898,9 +16207,10 @@ function renderMetricsScatterChart(container, {
   const toX = (value) => margin.left + ((value - xDomain.min) / (xDomain.max - xDomain.min || 1)) * innerW;
   const toY = (value) => margin.top + ((yDomain.max - value) / (yDomain.max - yDomain.min || 1)) * innerH;
   const circles = points.map((point) => `
-    <circle cx="${toX(point.x)}" cy="${toY(point.y)}" r="5.2" class="emp-graph-point emp-graph-point--scatter">
-      <title>${escapeHtml(`${point.label}: CYA ${xFormatter(point.x)}, Cl variance ${yFormatter(point.y)}`)}</title>
-    </circle>
+    <circle cx="${toX(point.x)}" cy="${toY(point.y)}" r="5.2" class="emp-graph-point emp-graph-point--scatter"
+      data-tip-title="${escapeHtml(point.label)}"
+      data-tip-x="${escapeHtml(`CYA: ${xFormatter(point.x)}`)}"
+      data-tip-y="${escapeHtml(`Cl variance: ${yFormatter(point.y)}`)}"></circle>
   `).join('');
 
   const xTicks = Array.from({ length: 5 }, (_, idx) => xDomain.min + ((xDomain.max - xDomain.min) * idx) / 4)
@@ -15931,6 +16241,7 @@ function renderMetricsScatterChart(container, {
     </div>
   `);
   container.appendChild(card);
+  bindMetricsPointTooltip(card);
   bindHorizontalScrollShadow(card.querySelector('.emp-graph-wrap'));
 }
 
@@ -15980,12 +16291,17 @@ function renderDashboardMetrics() {
       <option value="Past 3 Months">Past 3 Months</option>
       <option value="All Time">All Time</option>
     </select>
+    <select id="dashboardMetricsPointsFilter" class="training-filter-select" aria-label="Data points">
+      <option value="all">Show All Data Points</option>
+      <option value="means">Only show means at x-axis benchmark values</option>
+    </select>
   `;
   container.appendChild(filterBar);
 
   const marketSelect = filterBar.querySelector('#dashboardMetricsMarketFilter');
   const poolSelect = filterBar.querySelector('#dashboardMetricsPoolFilter');
   const timeSelect = filterBar.querySelector('#dashboardMetricsTimeFilter');
+  const pointsSelect = filterBar.querySelector('#dashboardMetricsPointsFilter');
 
   visibleMarkets.forEach((market) => {
     const option = document.createElement('option');
@@ -16017,6 +16333,8 @@ function renderDashboardMetrics() {
   }
 
   timeSelect.value = dashboardMetricsFilters.time;
+  if (dashboardMetricsFilters.points !== 'means') dashboardMetricsFilters.points = 'all';
+  pointsSelect.value = dashboardMetricsFilters.points;
 
   marketSelect.addEventListener('change', () => {
     dashboardMetricsFilters.market = marketSelect.value || 'all';
@@ -16031,21 +16349,31 @@ function renderDashboardMetrics() {
     dashboardMetricsFilters.time = timeSelect.value || 'All Time';
     renderDashboardMetrics();
   });
+  pointsSelect.addEventListener('change', () => {
+    dashboardMetricsFilters.points = pointsSelect.value === 'means' ? 'means' : 'all';
+    renderDashboardMetrics();
+  });
 
   const grid = document.createElement('div');
   grid.className = 'dashboard-metrics-grid';
   container.appendChild(grid);
 
-  const phSeries = buildAverageMetricSeries(buildChemMetricSamples('ph'));
-  const clSeries = buildAverageMetricSeries(buildChemMetricSamples('cl'));
-  const cyaSeries = buildAverageMetricSeries(buildCyaMetricSamples());
+  const showAllPoints = dashboardMetricsFilters.points !== 'means';
+  const phSamples = buildChemMetricSamples('ph');
+  const clSamples = buildChemMetricSamples('cl');
+  const cyaSamples = buildCyaMetricSamples();
+  const phSeries = buildAverageMetricSeries(phSamples);
+  const clSeries = buildAverageMetricSeries(clSamples);
+  const cyaSeries = buildAverageMetricSeries(cyaSamples);
   const clVariancePoints = buildDailyClVarianceVsCyaPoints();
 
   renderMetricsLineChart(grid, {
     title: 'pH vs Time',
     emptyMessage: 'No pH readings match the selected filters.',
     series: phSeries,
-    yLabel: 'Average pH',
+    samples: showAllPoints ? phSamples : null,
+    yLabel: showAllPoints ? 'pH' : 'Average pH',
+    valueName: 'pH',
     valueFormatter: (value) => value.toFixed(2),
     minSpan: 0.2,
   });
@@ -16053,7 +16381,9 @@ function renderDashboardMetrics() {
     title: 'Cl Level vs Time',
     emptyMessage: 'No chlorine readings match the selected filters.',
     series: clSeries,
-    yLabel: 'Average Cl',
+    samples: showAllPoints ? clSamples : null,
+    yLabel: showAllPoints ? 'Cl' : 'Average Cl',
+    valueName: 'Cl',
     valueFormatter: (value) => value.toFixed(2),
     includeZero: true,
     minSpan: 1,
@@ -16062,7 +16392,9 @@ function renderDashboardMetrics() {
     title: 'CYA Level vs Time',
     emptyMessage: 'No CYA readings match the selected filters.',
     series: cyaSeries,
-    yLabel: 'Average CYA',
+    samples: showAllPoints ? cyaSamples : null,
+    yLabel: showAllPoints ? 'CYA' : 'Average CYA',
+    valueName: 'CYA',
     valueFormatter: (value) => value.toFixed(1),
     includeZero: true,
     minSpan: 5,
@@ -16190,9 +16522,17 @@ function dutyScaleHtml(label, value, unit, type) {
   `;
 }
 
+// DES Logbook Form photos are stored the same way as duty photos, in their own collection
+const FIRESTORE_DES_LOGBOOK_PHOTO_STORAGE = 'firestoreDesLogbookPhoto';
+
+function isDesLogbookPhoto(photo) {
+  const url = String(photo?.url || '');
+  return photo?.source === FIRESTORE_DES_LOGBOOK_PHOTO_STORAGE || url.startsWith(`${FIRESTORE_DES_LOGBOOK_PHOTO_STORAGE}:`);
+}
+
 function isFirestoreDutyPhoto(photo) {
   const url = String(photo?.url || '');
-  return photo?.source === FIRESTORE_DUTY_PHOTO_STORAGE || url.startsWith(`${FIRESTORE_DUTY_PHOTO_STORAGE}:`);
+  return photo?.source === FIRESTORE_DUTY_PHOTO_STORAGE || url.startsWith(`${FIRESTORE_DUTY_PHOTO_STORAGE}:`) || isDesLogbookPhoto(photo);
 }
 
 function getDutyPhotoCacheKey(photo) {
@@ -16210,14 +16550,15 @@ async function getFirestoreDutyPhotoDataUrl(photo) {
 
   let submissionId = String(photo?.submissionId || '');
   let photoId = String(photo?.photoId || '');
-  if ((!submissionId || !photoId) && cacheKey.startsWith(`${FIRESTORE_DUTY_PHOTO_STORAGE}:`)) {
+  if ((!submissionId || !photoId) && (cacheKey.startsWith(`${FIRESTORE_DUTY_PHOTO_STORAGE}:`) || cacheKey.startsWith(`${FIRESTORE_DES_LOGBOOK_PHOTO_STORAGE}:`))) {
     const parts = cacheKey.split(':');
     submissionId = submissionId || parts[1] || '';
     photoId = photoId || parts[2] || '';
   }
   if (!submissionId || !photoId) throw new Error('Duty photo reference is incomplete.');
 
-  const chunksSnap = await getDocs(collection(db, 'dutySubmissionMedia', submissionId, 'photos', photoId, 'chunks'));
+  const mediaCollection = isDesLogbookPhoto(photo) ? 'desLogbookSubmissionMedia' : 'dutySubmissionMedia';
+  const chunksSnap = await getDocs(collection(db, mediaCollection, submissionId, 'photos', photoId, 'chunks'));
   const chunks = chunksSnap.docs
     .map((docSnap) => ({ id: docSnap.id, ...(docSnap.data() || {}) }))
     .sort((a, b) => Number(a.index ?? a.id) - Number(b.index ?? b.id))
@@ -16614,6 +16955,173 @@ window.closeDutyFormModal = function closeDutyFormModal() {
   if (!modal) return;
   closePoolProModal(modal);
 };
+
+// ---- Submitted-form viewer for the To Do List's Task History proof links: each form opens the
+// same way it is shown elsewhere on the site (Operations Dashboard rows and report windows). ----
+
+// A report window (same frame as Opening and Closing Reports) holding a dashboard-style table
+function openSubmissionTableModal(sub, title, buildTable, extraHtml = '') {
+  // Shares the Opening and Closing Reports window (and its styling); each viewer rewrites its contents
+  let modal = document.getElementById('dutyFormModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'dutyFormModal';
+    modal.addEventListener('click', (event) => { if (event.target === modal) window.closeDutyFormModal(); });
+    document.body.appendChild(modal);
+  }
+  modal.className = 'duty-report-modal';
+  modal.style.cssText = '';
+  const ts = toDateObject(sub.timestamp) || toDateObject(sub.submittedAtIso);
+  modal.innerHTML = `
+    <div class="duty-report-modal-card">
+      <div class="modal-header duty-report-modal-header">
+        <h2>${escapeHtml(title)}</h2>
+        <button type="button" class="close" aria-label="Close">&times;</button>
+      </div>
+      <div class="duty-report-modal-scroll">
+        <div class="duty-report-meta">
+          <p><strong>Pool:</strong> ${escapeHtml(sub.pool || sub.poolLocation || sub.facilityName || '—')}</p>
+          <p><strong>Submitted by:</strong> ${escapeHtml(getSubmissionRespondentName(sub))}</p>
+          <p><strong>Submitted:</strong> ${ts ? ts.toLocaleString() : '—'}</p>
+        </div>
+        <div class="submission-table-host"></div>
+        ${extraHtml}
+      </div>
+    </div>`;
+  modal.querySelector('.close')?.addEventListener('click', () => closePoolProModal(modal));
+  const host = modal.querySelector('.submission-table-host');
+  host.appendChild(buildTable());
+  wrapResponsiveTables(host);
+  openPoolProModal(modal);
+  return modal;
+}
+
+// Pool Chemistry Log: one row per pool, exactly like the Hourly Status Reports rows
+// (photo flags on the facility, pop-up details and concern colours on pH / Cl)
+function openChemistrySubmissionModal(log) {
+  const facilityName = log.poolLocation || log.pool || log.facilityName || '';
+  const poolDoc = poolsCacheAll.find((pool) => getPoolName(pool) === facilityName) || null;
+  const poolCount = Math.max(1, Number(poolDoc?.numPools || poolDoc?.poolCount || 0), ...Object.keys(log)
+    .map((key) => (key.startsWith('secondaryPool') ? 2 : Number((key.match(/^pool(\d+)(PH|Cl)$/) || [])[1] || 1))));
+  openSubmissionTableModal(log, 'Pool Chemistry Log', () => {
+    const table = document.createElement('table');
+    table.className = 'data-table dashboard-pool-table dashboard-detail-table dashboard-chemistry-table';
+    table.innerHTML = '<thead><tr><th>Facility Name</th><th>Pool</th><th>pH</th><th>Cl</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    for (let poolIdx = 0; poolIdx < poolCount; poolIdx++) {
+      const fields = poolFieldNames(poolIdx);
+      const phVal = log?.[fields.ph] || '';
+      const clVal = log?.[fields.cl] || '';
+      if (!phVal && !clVal) continue;
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td></td><td></td><td></td><td></td>';
+      const cells = tr.querySelectorAll('td');
+      fillFacilityCellWithControllerFlag(cells[0], facilityName, log, poolIdx);
+      cells[1].textContent = `Pool ${poolIdx + 1}`;
+      fillDashboardValueCell(cells[2], { value: phVal || '—', log, concern: phVal ? getPhConcernLevel(facilityName, poolIdx, phVal) : 'none' });
+      fillDashboardValueCell(cells[3], { value: clVal || '—', log, concern: clVal ? getClConcernLevel(facilityName, poolIdx, clVal) : 'none' });
+      tbody.appendChild(tr);
+    }
+    if (!tbody.children.length) tbody.innerHTML = '<tr><td colspan="4">No readings were recorded.</td></tr>';
+    table.appendChild(tbody);
+    return table;
+  });
+}
+
+// Facility Maintenance Log: the statuses it recorded, in the Hourly Status Reports columns
+function openOperationalSubmissionModal(raw) {
+  const statusLog = normalizeOperationalStatusRecord(raw, raw.id);
+  const poolDoc = poolsCacheAll.find((pool) => getPoolName(pool) === statusLog.facilityName) || null;
+  const poolIdx = statusLog.poolIndex;
+  openSubmissionTableModal({ ...raw, pool: statusLog.facilityName }, 'Facility Maintenance Log', () => {
+    const table = document.createElement('table');
+    table.className = 'data-table dashboard-pool-table dashboard-detail-table dashboard-chemistry-table';
+    table.innerHTML = '<thead><tr><th>Facility Name</th><th>Pool</th><th>Fill Line/Hose</th><th>Bleach Feeder Rate</th><th>Facility Open/Closed</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td></td><td></td><td></td><td></td>';
+    const cells = tr.querySelectorAll('td');
+    cells[0].textContent = statusLog.facilityName || '—';
+    cells[1].textContent = `Pool ${poolIdx + 1}`;
+    fillDashboardValueCell(cells[2], {
+      value: statusLog.fillStatus || '—',
+      log: statusLog,
+      concern: statusLog.fillStatus ? getFillLineConcernLevel(poolDoc, poolIdx, statusLog) : 'none',
+      includeElapsed: true,
+      elapsedPosition: 'second',
+    });
+    fillDashboardValueCell(cells[3], {
+      value: statusLog.bleachStatus || '—',
+      log: statusLog,
+      concern: statusLog.bleachStatus ? getBleachFeederConcernLevel(statusLog) : 'none',
+      includeElapsed: true,
+    });
+    fillDashboardValueCell(cells[4], {
+      value: statusLog.closureStatus ? getOperationalClosureDisplayValue(statusLog) : '—',
+      log: statusLog,
+      concern: statusLog.closureStatus === 'Closed' ? 'major' : 'none',
+      extraRows: [['Type', statusLog.closureReason || '—']],
+    });
+    tbody.appendChild(tr);
+    table.appendChild(tbody);
+    return table;
+  }, statusLog.weeklyBackwashStatus && raw.weeklyBackwashStatus !== undefined
+    ? `<div class="duty-report-notes"><strong>Weekly Backwash Complete:</strong><span>${escapeHtml(statusLog.weeklyBackwashStatus)}</span></div>`
+    : '');
+}
+
+// Inventory Form: the items and levels submitted (like the Supplies tab), plus its signage photos
+function openInventorySubmissionModal(sub) {
+  const hasSignage = sub.signagePhotos && Object.values(sub.signagePhotos).some((list) => Array.isArray(list) && list.length);
+  const modal = openSubmissionTableModal(sub, sub.formType === 'urgent' ? 'Urgent Inventory Needs' : 'Inventory Form', () => {
+    const table = document.createElement('table');
+    table.className = 'data-table dashboard-pool-table dashboard-detail-table';
+    table.innerHTML = '<thead><tr><th>Section</th><th>Item</th><th>Level</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    const items = Array.isArray(sub.items) ? sub.items : [];
+    items.forEach((item) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${escapeHtml(item.section || '—')}</td><td>${escapeHtml(item.item || item.label || item.id || '—')}</td><td>${escapeHtml(item.status || '—')}</td>`;
+      tbody.appendChild(tr);
+    });
+    if (!items.length) tbody.innerHTML = '<tr><td colspan="3">No items were recorded.</td></tr>';
+    table.appendChild(tbody);
+    return table;
+  }, hasSignage ? '<p style="margin-top:14px;"><a href="#" class="dashboard-form-link" data-open-signage>Signage Photos</a></p>' : '');
+  modal.querySelector('[data-open-signage]')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    closePoolProModal(modal);
+    openSignageModal(sub);
+  });
+}
+
+function openPoolProSubmissionViewer(formKey, sub) {
+  if (!sub) return false;
+  switch (formKey) {
+    case 'cleanlinessOpening':
+    case 'cleanlinessClosing':
+    case 'chemicalInventory':
+    case 'desLogbooks':
+      openDutyFormModal(sub);
+      return true;
+    case 'desPreInspection':
+      openDesPreInspectionModal(sub);
+      return true;
+    case 'poolChemistry':
+      openChemistrySubmissionModal(sub);
+      return true;
+    case 'operationalStatus':
+      openOperationalSubmissionModal(sub);
+      return true;
+    case 'inventory':
+      openInventorySubmissionModal(sub);
+      return true;
+    default:
+      return false;
+  }
+}
+
+window.poolproOpenSubmissionViewer = openPoolProSubmissionViewer;
 
 // Photo modal for submitted report images
 function closePhotoViewOverlay() {

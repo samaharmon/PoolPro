@@ -434,6 +434,78 @@ select {
   border-color: #69140e;
 }
 
+/* Notes toolbar: the same buttons and look as the Alerts and Reminders message box */
+.alerts-editor-toolbar.training-notes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.alerts-editor-toolbar.training-notes-toolbar button {
+  min-width: 38px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid #69140e;
+  border-radius: 0;
+  background: #6b6b6b;
+  color: #fff;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.alerts-editor-toolbar.training-notes-toolbar button:hover,
+.alerts-editor-toolbar.training-notes-toolbar button.is-active,
+.alerts-editor-toolbar.training-notes-toolbar button.is-active:hover {
+  background: #69140e !important;
+}
+
+.alerts-editor-toolbar.training-notes-toolbar select.alerts-toolbar-font-size {
+  width: auto !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 30px 0 10px !important;
+  border: 1px solid #69140e !important;
+  border-radius: 0 !important;
+  background-color: #6b6b6b !important;
+  color: #fff !important;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif !important;
+  font-size: 15px !important;
+  line-height: 34px !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  cursor: pointer;
+}
+
+.alerts-editor-toolbar.training-notes-toolbar select.alerts-toolbar-font-size option {
+  background: #fff;
+  color: #222;
+}
+
+/* Lists in the notes box and the schedule's Notes column */
+#trainingNotesInput ol,
+.training-schedule-table .notes-cell ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+  margin: 4px 0;
+}
+
+#trainingNotesInput ul,
+.training-schedule-table .notes-cell ul {
+  list-style: disc;
+  padding-left: 1.4em;
+  margin: 4px 0;
+}
+
 #trainingNotesInput {
   width: 100%;
   min-height: 84px;
@@ -1078,6 +1150,12 @@ body.dark-mode #trainingNotesInput {
     background-color: #C8C8C8 !important;
     color: black !important;
     border-bottom: 2px solid #69140e !important;
+}
+
+/* Notes text starts at normal weight (like the Alerts and Reminders message box) so the
+   Bold button turns bold on rather than off */
+#trainingNotesInput {
+  font-weight: normal;
 }
 
 /* Month groups for scheduled sessions */
@@ -2768,6 +2846,14 @@ body.dark-mode {
 
 body.dark-mode .app-header {
   background-color: #69140e;
+}
+
+/* The compact header that appears on scroll is fixed to the top of the screen, so iPhone Safari
+   tints the status bar (Dynamic Island area) with its solid background colour. Leave it
+   transparent (the gradient still paints the header) so the status bar stays black like the
+   rest of the site. */
+body.dark-mode .app-header.floating-header {
+  background-color: transparent;
 }
 
 body.dark-mode .card,
@@ -5725,3 +5811,17 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
 .app-header:not(.floating-header) > * {
   opacity: var(--full-header-fade, 1);
 }
+
+/* Dropdown arrows: a custom chevron centred on the select's vertical midline,
+   so it lines up with the text. */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 12px 7px !important;
+  padding-right: 30px !important;
+}
+

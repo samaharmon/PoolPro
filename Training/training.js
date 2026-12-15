@@ -216,7 +216,7 @@ function sanitizeTrainingNotesHtml(value) {
   if (!value) return '';
   const template = document.createElement('template');
   template.innerHTML = String(value);
-  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'DIV', 'P']);
+  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'DIV', 'P', 'OL', 'UL', 'LI', 'FONT', 'BLOCKQUOTE']);
 
   function cleanNode(parent) {
     Array.from(parent.childNodes).forEach((node) => {
@@ -227,7 +227,14 @@ function sanitizeTrainingNotesHtml(value) {
           return;
         }
         cleanNode(element);
+        // Keep only a font size from the font size picker (<font size="1–7">); drop everything else
+        const fontSize = element.tagName === 'FONT' ? element.getAttribute('size') || '' : '';
         Array.from(element.attributes).forEach((attr) => element.removeAttribute(attr.name));
+        if (element.tagName === 'FONT') {
+          if (/^[1-7]$/.test(fontSize)) element.setAttribute('size', fontSize);
+          else element.replaceWith(...Array.from(element.childNodes));
+          return;
+        }
         if (!allowedTags.has(element.tagName)) {
           element.replaceWith(...Array.from(element.childNodes));
         }
@@ -320,11 +327,12 @@ function updateTrainingNotesToolbarState(editor) {
   if (!toolbar?.classList?.contains('training-notes-toolbar')) return;
   toolbar.querySelectorAll('[data-training-format]').forEach((btn) => {
     const cmd = btn.dataset.trainingFormat;
-    try {
-      btn.classList.toggle('active', !!cmd && document.queryCommandState(cmd));
-    } catch (_) {
-      btn.classList.remove('active');
-    }
+    // Like Alerts and Reminders: only Bold / Italic / Underline stay highlighted while on
+    if (!['bold', 'italic', 'underline'].includes(cmd)) return;
+    let on = false;
+    try { on = document.queryCommandState(cmd); } catch (_) { on = false; }
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
 }
 
@@ -332,6 +340,7 @@ function initTrainingNotesEditor(editor) {
   if (!editor || editor.dataset.trainingNotesReady === 'true') return;
   editor.dataset.trainingNotesReady = 'true';
   const toolbar = editor.previousElementSibling;
+  window.poolproBindRichTextFontSize?.(toolbar?.querySelector('.alerts-toolbar-font-size'), editor);
   toolbar?.querySelectorAll('[data-training-format]').forEach((btn) => {
     btn.addEventListener('mousedown', (event) => event.preventDefault());
     btn.addEventListener('click', () => {
