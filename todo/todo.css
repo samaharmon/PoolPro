@@ -144,7 +144,7 @@
   border: 1px solid #69140e;
   box-shadow: 0 12px 20px rgba(0, 0, 0, 0.45);
   padding: 6px 0;
-  animation: todoFadeIn 160ms ease both;
+  animation: todoFadeIn 0.3s ease both;
 }
 
 .todo-multi-select-group {
@@ -224,8 +224,8 @@
   padding: 18px;
   display: grid;
   gap: 14px;
-  animation: todoFadeIn 220ms ease both;
-  transition: border-color 180ms ease, background-color 180ms ease, opacity 180ms ease, transform 180ms ease;
+  animation: todoFadeIn 0.3s ease both;
+  transition: border-color 180ms ease, background-color 180ms ease, opacity 0.3s ease, transform 0.3s ease;
 }
 
 .todo-card.is-complete {
@@ -340,7 +340,7 @@
   text-transform: uppercase;
   letter-spacing: 0;
   cursor: pointer;
-  transition: opacity 150ms ease;
+  transition: opacity 0.3s ease;
 }
 
 .todo-form-link-btn:hover,
@@ -409,7 +409,7 @@
   font-size: 0.95rem;
   font-weight: 900;
   cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, opacity 0.3s ease;
 }
 
 .todo-force-complete-btn:hover,
@@ -439,7 +439,7 @@
   line-height: 1;
   transform: scaleX(1.24);
   transform-origin: center;
-  transition: color 180ms ease, -webkit-text-stroke-color 180ms ease, transform 180ms ease, opacity 180ms ease;
+  transition: color 180ms ease, -webkit-text-stroke-color 180ms ease, transform 0.3s ease, opacity 0.3s ease;
 }
 
 .todo-heart-btn.is-favorite {
@@ -450,7 +450,7 @@
   color: #ff7aa9;
   -webkit-text-stroke: 2px #ff7aa9;
   text-stroke: 2px #ff7aa9;
-  animation: todoHeartFade 220ms ease both;
+  animation: todoHeartFade 0.3s ease both;
 }
 
 .todo-status-toggle {
@@ -713,7 +713,7 @@
 }
 
 .todo-table tbody tr {
-  animation: todoFadeIn 220ms ease both;
+  animation: todoFadeIn 0.3s ease both;
 }
 
 .todo-table-row {
@@ -742,7 +742,7 @@
 
 .todo-table-row.is-actions-visible .todo-table-row-actions {
   display: flex;
-  animation: todoFadeIn 180ms ease both;
+  animation: todoFadeIn 0.3s ease both;
 }
 
 .todo-table-row-actions button {
@@ -817,7 +817,7 @@
   background: rgba(0, 0, 0, 0.68);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity 0.3s ease;
   z-index: 10050;
 }
 
@@ -840,7 +840,7 @@
   background: rgba(0, 0, 0, 0.74);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity 0.3s ease;
   z-index: 10060;
 }
 

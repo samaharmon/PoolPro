@@ -1554,10 +1554,12 @@ function normalizeRosterEmployeeOption(employee) {
     employeeId: normalized.employeeId || normalized.id || normalized.email || '',
     email: normalized.email || '',
     username: normalized.username || '',
+    legalFirstName: normalized.legalFirstName || '',
     firstName: normalized.firstName || normalized.name || '',
     lastName: normalized.lastName || '',
     homePool: normalized.homePool || normalized.pool || '',
     phone: normalized.phone || '',
+    roles: normalized.roles || '',
   };
 }
 
@@ -1606,6 +1608,18 @@ function findRosterEmployee(firstName, lastName, email) {
   return null;
 }
 
+// Swim coaches never have a home facility, so tables show "N/A" for them
+function isTrainingSwimCoachOnly(record) {
+  const roles = String(record?.roles || '').split(',')
+    .map((role) => role.toLowerCase().replace(/[^a-z]/g, ''))
+    .filter(Boolean);
+  return roles.length > 0 && roles.every((role) => role === 'swimcoach');
+}
+
+function getTrainingHomePoolLabel(record) {
+  return isTrainingSwimCoachOnly(record) ? 'N/A' : (record?.homePool || record?.pool || '');
+}
+
 function resolveRosterAttendee(attendee) {
   const employee = findRosterEmployee(
     attendee?.firstName || attendee?.name || '',
@@ -1617,7 +1631,7 @@ function resolveRosterAttendee(attendee) {
 
 function backfillRosterAttendee(attendee, resolved) {
   let changed = false;
-  ['firstName', 'lastName', 'homePool', 'phone', 'email', 'employeeId', 'username'].forEach((key) => {
+  ['legalFirstName', 'firstName', 'lastName', 'homePool', 'phone', 'email', 'employeeId', 'username'].forEach((key) => {
     if (attendee[key] || !resolved[key]) return;
     attendee[key] = resolved[key];
     changed = true;
@@ -1646,7 +1660,7 @@ function openRosterModal(sessionId) {
 
     if (!attendees.length) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="6" style="text-align:center;color:#999;">No attendees yet.</td>';
+      tr.innerHTML = '<td colspan="7" style="text-align:center;color:#999;">No attendees yet.</td>';
       tbody.appendChild(tr);
       return;
     }
@@ -1663,7 +1677,7 @@ function openRosterModal(sessionId) {
       deleteBtn.type = 'button';
       deleteBtn.className = 'attendance-row-delete-btn';
       deleteBtn.setAttribute('aria-label', `Remove ${a.firstName || a.name || 'participant'} from roster`);
-      deleteBtn.textContent = 'X';
+      deleteBtn.textContent = '×';
       deleteBtn.addEventListener('click', () => {
         attendees.splice(idx, 1);
         saveSessions();
@@ -1685,11 +1699,12 @@ function openRosterModal(sessionId) {
       cbTd.appendChild(cb);
       tr.appendChild(cbTd);
 
-      // Text cells: Preferred First Name, Last Name, Home Pool, Phone Number
+      // Text cells: Legal First Name, Preferred First Name, Last Name, Home Pool, Phone Number
       const cellValues = [
+        resolvedAttendee.legalFirstName || '',                      // Legal First Name
         resolvedAttendee.firstName || resolvedAttendee.name || '',  // Preferred First Name
         resolvedAttendee.lastName || '',                            // Last Name
-        resolvedAttendee.homePool || resolvedAttendee.pool || '',   // Home Pool
+        getTrainingHomePoolLabel(resolvedAttendee),                 // Home Pool
         formatTrainingPhone(resolvedAttendee.phone)                 // Phone Number
       ];
       cellValues.forEach((val, cellIdx) => {
@@ -1851,10 +1866,12 @@ function mergeTrainingEmployeeSources(...sources) {
       employeeId: source.employeeId || source.id || source.email || '',
       email: source.email || source.employeeEmail || source.authEmail || '',
       username: source.username || '',
+      legalFirstName: source.legalFirstName || '',
       firstName: source.firstName || source.name || '',
       lastName: source.lastName || '',
       homePool: source.homePool || source.pool || '',
       phone: source.phone || '',
+      roles: [source.role, ...(Array.isArray(source.roles) ? source.roles : [])].filter(Boolean).join(','),
     };
     Object.entries(normalized).forEach(([key, value]) => {
       const cleanValue = (value || '').toString().trim();
@@ -2992,7 +3009,7 @@ function buildAttendanceSection(session) {
   if (Array.isArray(session.attendees) && session.attendees.length) {
     session.attendees.forEach((a, idx) => {
       const r = resolveRosterAttendee(a);
-      rows.push([idx + 1, a.attended ? 'Yes' : 'No', r.firstName || r.name || '', r.lastName || '', r.homePool || r.pool || '', formatTrainingPhone(r.phone)]);
+      rows.push([idx + 1, a.attended ? 'Yes' : 'No', r.legalFirstName || '', r.firstName || r.name || '', r.lastName || '', getTrainingHomePoolLabel(r), formatTrainingPhone(r.phone)]);
     });
   }
   return {
@@ -3009,7 +3026,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
   const ws = {};
   const rowHeights = [];
   const merges = [];
-  const NCOLS = 6; // A–F
+  const NCOLS = 7; // A–G
   let r = 0;
 
   const thick = { style: 'thick', color: { rgb: C.red } };
@@ -3091,7 +3108,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
     r += 1; // blank row
 
     // Column header row
-    ['', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number'].forEach((label, c) => {
+    ['', 'Attended', 'Legal First Name', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number'].forEach((label, c) => {
       put(r, c, label, {
         font: font({ bold: true, color: { rgb: C.light }, sz: TABLE_SZ }),
         fill: fill(C.dark),
@@ -3107,7 +3124,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
     r += 1;
 
     // Attendee rows (alternating bands)
-    const dataRows = section.rows.length ? section.rows : [['', '', 'No attendees', '', '', '']];
+    const dataRows = section.rows.length ? section.rows : [['', '', 'No attendees', '', '', '', '']];
     dataRows.forEach((values, i) => {
       const isLast = i === dataRows.length - 1;
       const bandFill = fill(i % 2 === 0 ? C.light : C.band);
@@ -3137,7 +3154,7 @@ function buildStyledAttendanceSheet(XLSX, sections) {
   stripe(C.red);
 
   ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: r - 1, c: NCOLS - 1 } });
-  ws['!cols'] = [{ width: 15 }, { width: 9.6640625 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 15 }];
+  ws['!cols'] = [{ width: 15 }, { width: 9.6640625 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 20.83203125 }, { width: 15 }];
   ws['!rows'] = rowHeights;
   ws['!merges'] = merges;
   return ws;

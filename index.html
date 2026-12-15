@@ -22,14 +22,14 @@
 
   <main class="home-main">
     <nav class="home-menu">
+      <button type="button" class="home-menu-item" data-access-role="coach">
+        <span>Swim Coaches</span>
+      </button>
       <button type="button" class="home-menu-item" data-access-role="attendant">
         <span>Pool Attendants</span>
       </button>
       <button type="button" class="home-menu-item" data-access-role="lifeguard">
         <span>Lifeguards</span>
-      </button>
-      <button type="button" class="home-menu-item" data-access-role="coach">
-        <span>Swim Coaches</span>
       </button>
       <button type="button" class="home-menu-item" data-access-role="manager">
         <span>Managers</span>
@@ -73,8 +73,12 @@
       <form id="homeCreateAccountForm" class="hidden">
         <div class="home-form-grid">
           <div class="form-group">
+            <label for="homeCreateLegalFirstNameInput">Legal First Name</label>
+            <input type="text" id="homeCreateLegalFirstNameInput" autocomplete="given-name">
+          </div>
+          <div class="form-group">
             <label for="homeCreateFirstNameInput">Preferred First Name</label>
-            <input type="text" id="homeCreateFirstNameInput" autocomplete="given-name">
+            <input type="text" id="homeCreateFirstNameInput" autocomplete="nickname">
           </div>
           <div class="form-group">
             <label for="homeCreateLastNameInput">Last Name</label>
@@ -90,9 +94,9 @@
           </div>
           <div class="form-group">
             <label for="homeCreatePhoneInput">Phone Number</label>
-            <input type="tel" id="homeCreatePhoneInput" autocomplete="tel">
+            <input type="tel" id="homeCreatePhoneInput" autocomplete="tel" inputmode="numeric" maxlength="14" placeholder="(XXX) XXX-XXXX">
           </div>
-          <div class="form-group">
+          <div class="form-group" id="homeCreatePoolGroup">
             <label for="homeCreatePoolInput">Home Facility</label>
             <select id="homeCreatePoolInput">
               <option value="">Select facility</option>

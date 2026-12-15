@@ -1143,7 +1143,7 @@ function hideDutiesUploadProgress(delay = 0) {
     modal.classList.remove('visible');
     window.setTimeout(() => {
       if (!modal.classList.contains('visible')) modal.style.display = 'none';
-    }, 220);
+    }, 320); // after the 0.3s fade-out
   }, delay);
 }
 

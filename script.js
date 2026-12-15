@@ -3850,6 +3850,10 @@ function ensureStandardSettingsSections() {
       </div>
       <div class="settings-row employee-add-row">
         <div class="settings-field">
+          <label for="employeeLegalFirstNameInput">Legal First Name</label>
+          <input type="text" id="employeeLegalFirstNameInput" />
+        </div>
+        <div class="settings-field">
           <label for="employeeFirstNameInput">Preferred First Name</label>
           <input type="text" id="employeeFirstNameInput" />
         </div>
@@ -9592,6 +9596,7 @@ let employeeTableEditable = false;
 let employeeUndoState = null;
 const EMPLOYEES_PER_PAGE = 10;
 const EMPLOYEE_TABLE_COLUMNS = [
+  { key: 'legalFirstName', label: 'Legal First Name' },
   { key: 'firstName', label: 'Preferred First Name' },
   { key: 'lastName', label: 'Last Name' },
   { key: 'email', label: 'Email' },
@@ -9745,17 +9750,17 @@ function ensureEmployeeSettingsUi() {
     shell.className = 'table-scroll-shell';
     const wrap = document.createElement('div');
     wrap.className = 'table-scroll-wrap';
-    wrap.style.setProperty('--table-min-width', '1520px');
+    wrap.style.setProperty('--table-min-width', '1680px');
     tableSection.insertBefore(shell, table);
     shell.appendChild(wrap);
     wrap.appendChild(table);
     bindTableScrollShadow(wrap);
     updateTableScrollShadow(wrap);
   } else if (table) {
-    table.style.setProperty('--table-min-width', '1520px');
+    table.style.setProperty('--table-min-width', '1680px');
     const wrap = table.closest('.table-scroll-wrap');
     if (wrap) {
-      wrap.style.setProperty('--table-min-width', '1520px');
+      wrap.style.setProperty('--table-min-width', '1680px');
       bindTableScrollShadow(wrap);
       updateTableScrollShadow(wrap);
     }
@@ -9785,35 +9790,21 @@ function ensureEmployeeSettingsUi() {
       addRow.appendChild(undoBtn);
     }
 
-    if (!document.getElementById('employeeOverrideVerifyBtn')) {
-      const overrideBtn = document.createElement('button');
-      overrideBtn.type = 'button';
-      overrideBtn.id = 'employeeOverrideVerifyBtn';
-      overrideBtn.className = 'submit-btn button-shadow employee-action-btn hidden';
-      overrideBtn.textContent = 'Override Verification';
-      overrideBtn.addEventListener('click', () => {
-        const employee = employeesData[editingEmployeeIdx];
-        if (!employee) return;
-        const account = findLifeguardAccountForEmployee(normalizeEmployeeRecord(employee));
-        if (!account) {
-          alert('This employee has not created a PoolPro account yet.');
-          return;
-        }
-        openEmailVerificationOverrideModal(account);
-      });
-      addRow.appendChild(overrideBtn);
-    }
+    // The Override Verification button was removed from this row at the owner's request
+    document.getElementById('employeeOverrideVerifyBtn')?.remove();
   }
 }
 
 function populateEmployeeForm(employee) {
   const normalized = normalizeEmployeeRecord(employee || {});
   const emailField = document.getElementById('employeeIdInput');
+  const legalFirstNameField = document.getElementById('employeeLegalFirstNameInput');
   const firstNameField = document.getElementById('employeeFirstNameInput');
   const lastNameField = document.getElementById('employeeLastNameInput');
   const phoneField = document.getElementById('employeePhoneInput');
   const homePoolField = document.getElementById('employeeHomePoolInput');
   if (emailField) emailField.value = normalized.email || normalized.id || '';
+  if (legalFirstNameField) legalFirstNameField.value = normalized.legalFirstName || '';
   if (firstNameField) firstNameField.value = normalized.firstName || '';
   if (lastNameField) lastNameField.value = normalized.lastName || '';
   if (phoneField) phoneField.value = formatPhoneDisplay(normalized.phone || '');
@@ -9821,7 +9812,7 @@ function populateEmployeeForm(employee) {
 }
 
 function clearEmployeeForm() {
-  ['employeeIdInput', 'employeeFirstNameInput', 'employeeLastNameInput', 'employeePhoneInput'].forEach((fieldId) => {
+  ['employeeIdInput', 'employeeLegalFirstNameInput', 'employeeFirstNameInput', 'employeeLastNameInput', 'employeePhoneInput'].forEach((fieldId) => {
     const field = document.getElementById(fieldId);
     if (field) field.value = '';
   });
@@ -9834,23 +9825,11 @@ function syncEmployeeActionButtons() {
   const addBtn = document.getElementById('employeeAddBtn');
   const deleteBtn = document.getElementById('employeeDeleteBtn');
   const undoBtn = document.getElementById('employeeUndoBtn');
-  const overrideVerifyBtn = document.getElementById('employeeOverrideVerifyBtn');
   const hasSelectedRow = employeeTableEditable && editingEmployeeIdx >= 0 && !!employeesData[editingEmployeeIdx];
 
   if (addBtn) addBtn.textContent = hasSelectedRow ? 'Save' : 'Add';
   if (deleteBtn) deleteBtn.classList.toggle('hidden', !hasSelectedRow);
   if (undoBtn) undoBtn.classList.toggle('hidden', !employeeUndoState);
-
-  if (overrideVerifyBtn) {
-    let showOverride = false;
-    if (hasSelectedRow) {
-      const employee = employeesData[editingEmployeeIdx];
-      const account = employee ? findLifeguardAccountForEmployee(normalizeEmployeeRecord(employee)) : null;
-      const normalized = account ? normalizeLifeguardAccountRecord(account, account.username || '') : null;
-      showOverride = !!(normalized && !normalized.emailVerificationOverride);
-    }
-    overrideVerifyBtn.classList.toggle('hidden', !showOverride);
-  }
 }
 
 function selectEmployeeRow(sourceIndex) {
@@ -10297,6 +10276,7 @@ function normalizeEmployeeRecord(rawEmployee) {
     id: email || legacyId,
     email,
     username: (employee.username ?? '').toString().trim().toLowerCase(),
+    legalFirstName: (employee.legalFirstName ?? '').toString().trim(),
     firstName: (employee.firstName ?? '').toString().trim(),
     lastName: (employee.lastName ?? '').toString().trim(),
     homePool: (employee.homePool ?? '').toString().trim(),
@@ -10324,6 +10304,7 @@ function normalizeLifeguardAccountRecord(rawAccount, docId = '') {
     authEmail,
     employeeEmail,
     email: (account.email || employeeEmail || authEmail).toString().trim().toLowerCase(),
+    legalFirstName: (account.legalFirstName ?? '').toString().trim(),
     firstName: (account.firstName ?? '').toString().trim(),
     lastName: (account.lastName ?? '').toString().trim(),
     phone: normalizePhoneDigits(account.phone ?? ''),
@@ -10377,6 +10358,7 @@ function mergeEmployeeAndAccountData(employee = {}) {
     id: normalizedEmployee.id || normalizedEmployee.email || account.employeeEmail || account.authEmail || account.username,
     email: normalizedEmployee.email || account.employeeEmail || account.authEmail || account.email,
     username: normalizedEmployee.username || account.username,
+    legalFirstName: normalizedEmployee.legalFirstName || account.legalFirstName,
     firstName: normalizedEmployee.firstName || account.firstName,
     lastName: normalizedEmployee.lastName || account.lastName,
     phone: normalizedEmployee.phone || account.phone,
@@ -10411,8 +10393,20 @@ function formatEmployeeRole(value) {
   return getRoleLabel(value) || '';
 }
 
+// Swim coaches only use Training Signup and Settings, so they never have a home facility
+function isSwimCoachOnlyRecord(record) {
+  const roles = normalizeEmployeeRoleKeys(record || {});
+  return roles.length > 0 && roles.every((roleKey) => roleKey === 'swimCoach');
+}
+
+function formatEmployeeHomePool(record) {
+  return isSwimCoachOnlyRecord(record) ? 'N/A' : (record?.homePool || '');
+}
+
 function formatEmployeeCell(record, columnKey) {
   switch (columnKey) {
+    case 'homePool':
+      return formatEmployeeHomePool(record);
     case 'phone':
       return formatPhoneDisplay(record.phone);
     case 'role':
@@ -10646,7 +10640,7 @@ function renderUnverifiedAccountsTable() {
       <td>${escapeHtml(email)}</td>
       <td>${escapeHtml(account.username || '')}</td>
       <td>${escapeHtml(formatPhoneDisplay(account.phone))}</td>
-      <td>${escapeHtml(account.homePool || '')}</td>
+      <td>${escapeHtml(formatEmployeeHomePool(account))}</td>
       <td>${escapeHtml(formatEmployeeRoles(account))}</td>
       <td>${escapeHtml(formatEmployeeDateTime(account.createdAt))}</td>
       <td><span class="employee-unverified-status">Awaiting verification</span></td>
@@ -10851,11 +10845,13 @@ function setupEmployeeManagement() {
     addBtn.dataset.bound = 'true';
     addBtn.addEventListener('click', async () => {
       const email = (document.getElementById('employeeIdInput')?.value.trim() || '').toLowerCase();
+      const legalFirstName = document.getElementById('employeeLegalFirstNameInput')?.value.trim() || '';
       const firstName = document.getElementById('employeeFirstNameInput')?.value.trim() || '';
       const lastName = document.getElementById('employeeLastNameInput')?.value.trim();
       const homePool = document.getElementById('employeeHomePoolInput')?.value || '';
       const phone = normalizePhoneDigits(document.getElementById('employeePhoneInput')?.value);
-      if (!email || !email.includes('@') || !firstName || !lastName || !homePool) {
+      const editingCoach = editingEmployeeIdx >= 0 && isSwimCoachOnlyRecord(employeesData[editingEmployeeIdx]);
+      if (!email || !email.includes('@') || !firstName || !lastName || (!homePool && !editingCoach)) {
         alert('Preferred First Name, Last Name, Email, and Home Pool are required.');
         return;
       }
@@ -10864,9 +10860,10 @@ function setupEmployeeManagement() {
         ...(wasEditing ? employeesData[editingEmployeeIdx] : {}),
         email,
         id: email,
+        legalFirstName,
         firstName,
         lastName,
-        homePool,
+        homePool: editingCoach ? '' : homePool,
         phone
       });
       if (wasEditing) {

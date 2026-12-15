@@ -207,7 +207,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
   opacity: 1;
   transform: translateY(0);
   overflow: hidden;
-  transition: grid-template-rows 0.32s ease, opacity 0.3s ease, transform 0.32s ease;
+  transition: grid-template-rows 0.32s ease, opacity 0.3s ease, transform 0.3s ease;
 }
 
 .duties-manager-body.collapsed {
@@ -219,7 +219,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 .duties-manager-body-inner {
   min-height: 0;
   overflow: hidden;
-  transition: opacity 0.3s ease, transform 0.32s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .duties-manager-section-open .duties-manager-body-inner {

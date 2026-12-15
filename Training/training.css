@@ -27,8 +27,8 @@ body.page-exiting {
 }
 
 .training-main {
-  animation: poolproPageContentFadeIn 0.34s ease both;
-  transition: opacity 0.32s ease, transform 0.32s ease;
+  animation: poolproPageContentFadeIn 0.3s ease both;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 body.page-exiting .training-main {
@@ -1241,8 +1241,8 @@ body.dark-mode #trainingNotesInput {
 .attendance-table td:nth-child(1) {
   width: 22%;
 }
-.attendance-table th:nth-child(5),
-.attendance-table td:nth-child(5) {
+.attendance-table th:nth-child(6),
+.attendance-table td:nth-child(6) {
   width: 8%;
   text-align: center;
 }
@@ -3316,7 +3316,7 @@ body.dark-mode .help-text {
   visibility: hidden;
   pointer-events: none;
   transform: translateY(-8px);
-  transition: opacity 0.36s ease, transform 0.36s ease, visibility 0s linear 0.36s;
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s;
   z-index: 1100;
   min-height: 0 !important;
   padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px;
@@ -4360,25 +4360,27 @@ body {
 }
 
 .attendance-table th:nth-child(3),
-.attendance-table td:nth-child(3) {
-  min-width: 130px;
-  text-align: left !important;
-}
-
+.attendance-table td:nth-child(3),
 .attendance-table th:nth-child(4),
 .attendance-table td:nth-child(4) {
-  min-width: 160px;
+  min-width: 130px;
   text-align: left !important;
 }
 
 .attendance-table th:nth-child(5),
 .attendance-table td:nth-child(5) {
-  min-width: 145px;
+  min-width: 160px;
   text-align: left !important;
 }
 
 .attendance-table th:nth-child(6),
 .attendance-table td:nth-child(6) {
+  min-width: 145px;
+  text-align: left !important;
+}
+
+.attendance-table th:nth-child(7),
+.attendance-table td:nth-child(7) {
   width: 92px !important;
   min-width: 92px !important;
   text-align: center !important;
@@ -4388,23 +4390,27 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: auto;
-  min-width: 28px;
-  height: 28px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
   border: 0;
   background: transparent;
-  color: #d92116;
-  font-size: 22px;
-  font-weight: 900;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 400;
   line-height: 1;
   cursor: pointer;
-  padding: 0 4px;
-  box-shadow: none;
+  padding: 0;
+  opacity: 0.85;
+  box-shadow: none !important;
 }
 
-.attendance-row-delete-btn:hover {
+.attendance-row-delete-btn:hover,
+.attendance-row-delete-btn:focus-visible {
   background: transparent;
-  color: #ff3b30;
+  color: #fff;
+  opacity: 1;
+  transform: scale(1.1);
 }
 
 .attendance-add-grid {
@@ -6029,4 +6035,18 @@ select:not([multiple]):not([size]) {
 /* The signup modal ignores taps until it has finished appearing */
 .training-signup-confirm-modal:not(.visible) {
   pointer-events: none;
+}
+
+/* Sign Up and Add to Calendar: the red/blue gradient of the Pool Chemistry Log's Submit button */
+#trainingSignupConfirmBtn,
+.training-add-calendar-btn {
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834)) !important;
+  color: #fff !important;
+  border: 0 !important;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+#trainingSignupConfirmBtn:hover:not(:disabled),
+.training-add-calendar-btn:hover {
+  background: linear-gradient(135deg, #521008, #161c25) !important;
 }

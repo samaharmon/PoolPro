@@ -1918,7 +1918,7 @@ async function loadPoolIntoEditor(poolDoc, loadToken = null) {
   syncMetadataToggleFromButtons();
 }
  
-const EDITOR_FADE_MS = 250;
+const EDITOR_FADE_MS = 300;
 
 function fadeShow(el) {
   if (!el) return;
@@ -2656,7 +2656,7 @@ function applyRockbridgeMetadataFromCache() {
 // === Switch between "Add new pool" and "Edit existing pool" ===
 
 // --- Simple fade helpers for showing/hiding editor sections ---
-const EDITOR_SECTION_FADE_MS = 250;
+const EDITOR_SECTION_FADE_MS = 300;
 
 function fadeShowSection(el) {
   if (!el) return;
@@ -3117,7 +3117,7 @@ function hideEditorModalOverlay() {
   overlay.classList.remove('visible');
   setTimeout(() => {
     if (!overlay.classList.contains('visible')) overlay.style.display = 'none';
-  }, 250);
+  }, 320); // after the 0.3s fade-out
 }
 
 function setupDeletePool() {
@@ -3139,7 +3139,7 @@ function setupDeletePool() {
     setTimeout(() => {
       if (!modal.classList.contains('visible')) modal.style.display = 'none';
       hideEditorModalOverlay();
-    }, 250);
+    }, 320); // after the 0.3s fade-out
   };
 
   const onDocClick = (evt) => {

@@ -27,8 +27,8 @@ body.page-exiting {
 
 .home-main,
 .home-header {
-  animation: homePageContentFadeIn 0.34s ease both;
-  transition: opacity 0.32s ease, transform 0.32s ease;
+  animation: homePageContentFadeIn 0.3s ease both;
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 body.page-exiting .home-main,
@@ -207,15 +207,15 @@ body.page-exiting .home-header {
   border: 2px solid #fff;
 }
 
-.home-menu-item[data-access-role="attendant"] {
+.home-menu-item[data-access-role="coach"] {
   background-position: 0 0;
 }
 
-.home-menu-item[data-access-role="lifeguard"] {
+.home-menu-item[data-access-role="attendant"] {
   background-position: 0 calc(-1 * (var(--home-menu-row-height) + var(--home-menu-gap)));
 }
 
-.home-menu-item[data-access-role="coach"] {
+.home-menu-item[data-access-role="lifeguard"] {
   background-position: 0 calc(-2 * (var(--home-menu-row-height) + var(--home-menu-gap)));
 }
 
@@ -825,7 +825,7 @@ body.page-exiting .home-header {
   padding: 22px 20px 18px;
   box-shadow: 3px 5px 18px rgba(0, 0, 0, 0.42);
   border-top: 10px solid #FFEC5C;
-  animation: stickyNoteAppear 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stickyNoteAppear 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .first-visit-tip p {
@@ -992,4 +992,32 @@ select:not([multiple]):not([size]) {
   align-items: center;
   justify-content: center;
   text-decoration: none;
+}
+
+/* Login modals: Continue and Save Info match the site's standard buttons;
+   Back to Sign In is red like Delete Account in Settings */
+#homeLoginSubmit,
+#homeCreateAccountSubmit,
+#homeBackToLoginBtn {
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  border: none;
+  color: #fff;
+  padding: 12px 26px;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 17px;
+  font-weight: bold;
+  box-shadow: 0 8px 10px rgba(0, 0, 0, 0.2);
+}
+
+#homeLoginSubmit:hover,
+#homeCreateAccountSubmit:hover {
+  background: linear-gradient(135deg, #521008, #161c25);
+}
+
+#homeBackToLoginBtn {
+  background: #c0392b;
+}
+
+#homeBackToLoginBtn:hover {
+  background: #a93226;
 }

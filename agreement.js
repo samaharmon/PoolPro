@@ -418,6 +418,16 @@ function ensureStyles() {
     .agreement-btn.primary:hover {
       background: linear-gradient(135deg, #a22b1f, #d06d5f);
     }
+    /* User agreement: Sign and Continue uses the same green as the e-sign modal's List of Signees button */
+    #agreementForm .agreement-btn.primary {
+      background: linear-gradient(135deg, #0f6f3f, #19a75d);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: #fff;
+      box-shadow: 0 10px 24px rgba(15, 111, 63, 0.28);
+    }
+    #agreementForm .agreement-btn.primary:hover {
+      background: linear-gradient(135deg, #12804a, #1fbf6b);
+    }
     .agreement-message {
       margin-top: 12px;
       min-height: 20px;
@@ -571,7 +581,7 @@ function closeModal(result) {
   document.body.classList.remove('agreement-open');
   setTimeout(() => {
     modal.style.display = 'none';
-  }, 220);
+  }, 320); // after the 0.3s fade-out
 
   const resolver = modalState.resolve;
   modalState.resolve = null;

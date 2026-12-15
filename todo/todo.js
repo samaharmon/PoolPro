@@ -249,7 +249,7 @@ function closeSubmissionModal() {
   modal.classList.remove('visible');
   setTimeout(() => {
     if (!modal.classList.contains('visible')) modal.classList.add('hidden');
-  }, 200);
+  }, 320); // after the 0.3s fade-out
   modal.setAttribute('aria-hidden', 'true');
 }
 
@@ -943,7 +943,7 @@ function closeProofModal() {
   els.proofModal.classList.remove('visible');
   setTimeout(() => {
     if (!els.proofModal.classList.contains('visible')) els.proofModal.classList.add('hidden');
-  }, 190);
+  }, 320); // after the 0.3s fade-out
   state.pendingProofTask = null;
 }
 
@@ -1607,7 +1607,7 @@ function ensureProofImageModal() {
     modal.classList.remove('visible');
     setTimeout(() => {
       if (!modal.classList.contains('visible')) modal.classList.add('hidden');
-    }, 180);
+    }, 320); // after the 0.3s fade-out
   };
   modal.querySelector('.todo-proof-image-close')?.addEventListener('click', close);
   modal.addEventListener('click', (event) => {

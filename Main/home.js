@@ -212,6 +212,7 @@ const resetFieldLabel = document.getElementById('homeResetFieldLabel');
 const resetCopyEl = document.getElementById('homeResetCopy');
 const resetBackBtn = document.getElementById('homeResetBackBtn');
 const createUsernameInput = document.getElementById('homeCreateUsernameInput');
+const createLegalFirstNameInput = document.getElementById('homeCreateLegalFirstNameInput');
 const createFirstNameInput = document.getElementById('homeCreateFirstNameInput');
 const createLastNameInput = document.getElementById('homeCreateLastNameInput');
 const createEmailInput = document.getElementById('homeCreateEmailInput');
@@ -408,7 +409,7 @@ function showCleanlinessReminderModal() {
       setTimeout(() => {
         if (!modalEl.classList.contains('visible')) modalEl.style.display = 'none';
         resolve();
-      }, 180);
+      }, 320); // after the 0.3s fade-out
     };
 
     okBtn?.addEventListener('click', close);
@@ -631,6 +632,7 @@ function normalizeEmployeeRecord(rawEmployee) {
     id: email || legacyId,
     email,
     username: normalizeUsername(employee.username || ''),
+    legalFirstName: (employee.legalFirstName ?? '').toString().trim(),
     firstName: (employee.firstName ?? '').toString().trim(),
     lastName: (employee.lastName ?? '').toString().trim(),
     homePool: (employee.homePool ?? '').toString().trim(),
@@ -651,6 +653,7 @@ function buildEmployeeFromAccount(account) {
     email: account?.employeeEmail || account?.authEmail || '',
     id: account?.employeeEmail || account?.authEmail || '',
     username: account?.username || '',
+    legalFirstName: account?.legalFirstName || '',
     firstName: account?.firstName || '',
     lastName: account?.lastName || '',
     homePool: account?.homePool || '',
@@ -694,6 +697,61 @@ function findEmployeeForAccount(account, username = '') {
   }) || null;
 }
 
+// Swim coaches only use Training Signup and Settings, so they never have a home facility
+function isSwimCoachRecord(record) {
+  const roles = [record?.role, ...(Array.isArray(record?.roles) ? record.roles : [])]
+    .map((role) => String(role || '').toLowerCase().replace(/[^a-z]/g, ''));
+  return roles.includes('swimcoach');
+}
+
+function isSwimCoachSignup() {
+  return profileCompletionContext
+    ? isSwimCoachRecord(profileCompletionContext.account) || normalizeAccessMode(profileCompletionContext.accessMode) === 'coach'
+    : getSignupRoleForCurrentAccessMode() === 'swimCoach';
+}
+
+// Hides Home Facility on the swim coach form
+function syncCreateFormForRole() {
+  const hidePool = isSwimCoachSignup();
+  document.getElementById('homeCreatePoolGroup')?.classList.toggle('hidden', hidePool);
+  if (hidePool && createPoolInput) createPoolInput.value = '';
+}
+
+// Formats the phone number as (XXX) XXX-XXXX while it's typed
+function formatPhoneWhileTyping(value) {
+  let digits = normalizePhoneDigits(value);
+  // A leading 1 (country code) is dropped; US area codes never start with 1
+  if (digits[0] === '1') digits = digits.slice(1);
+  digits = digits.slice(0, 10);
+  if (!digits.length) return '';
+  if (digits.length < 4) return `(${digits}`;
+  if (digits.length < 7) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+createPhoneInput?.addEventListener('input', (event) => {
+  const input = createPhoneInput;
+  const before = input.value;
+  // Deleting a ")", " " or "-" removes the digit before it, so Backspace never gets stuck
+  let raw = before;
+  if (event.inputType === 'deleteContentBackward' && formatPhoneWhileTyping(raw) === input.dataset.lastFormatted) {
+    const digits = normalizePhoneDigits(raw);
+    raw = digits.slice(0, -1);
+  }
+  const caretDigits = normalizePhoneDigits(before.slice(0, input.selectionStart ?? before.length)).length;
+  const formatted = formatPhoneWhileTyping(raw);
+  input.value = formatted;
+  input.dataset.lastFormatted = formatted;
+  // Keep the cursor after the same digit
+  let pos = 0;
+  let seen = 0;
+  while (pos < formatted.length && seen < caretDigits) {
+    if (/\d/.test(formatted[pos])) seen += 1;
+    pos += 1;
+  }
+  if (document.activeElement === input) input.setSelectionRange(pos, pos);
+});
+
 function getMissingEmployeeProfileFields(employee) {
   const normalized = normalizeEmployeeRecord(employee || {});
   const required = [
@@ -702,7 +760,7 @@ function getMissingEmployeeProfileFields(employee) {
     ['last name', normalized.lastName],
     ['email', normalized.email],
     ['phone number', normalized.phone],
-    ['home facility', normalized.homePool],
+    ...(isSwimCoachRecord(normalized) ? [] : [['home facility', normalized.homePool]]),
   ];
   return required.filter(([, value]) => !String(value || '').trim()).map(([label]) => label);
 }
@@ -735,6 +793,7 @@ function configureProfileCompletionForm({ username, account, employee, target, a
     createUsernameInput.value = profileCompletionContext.username || merged.username || '';
     createUsernameInput.disabled = true;
   }
+  if (createLegalFirstNameInput) createLegalFirstNameInput.value = merged.legalFirstName || '';
   if (createFirstNameInput) createFirstNameInput.value = merged.firstName || '';
   if (createLastNameInput) createLastNameInput.value = merged.lastName || '';
   if (createEmailInput) {
@@ -1043,6 +1102,7 @@ function setModalView(view) {
   currentView = view;
   form?.classList.toggle('hidden', view !== 'login');
   createAccountForm?.classList.toggle('hidden', view !== 'create');
+  if (view === 'create') syncCreateFormForRole();
   verifyForm?.classList.toggle('hidden', view !== 'verify');
   resetPasswordForm?.classList.toggle('hidden', view !== 'reset');
   updateFirstTimeCallout();
@@ -1414,7 +1474,7 @@ function hideHomeActionLoadingOverlay() {
   overlay.setAttribute('aria-hidden', 'true');
   setTimeout(() => {
     if (!overlay.classList.contains('visible')) overlay.style.display = 'none';
-  }, 180);
+  }, 320); // after the 0.3s fade-out
 }
 
 function setRole(role) {
@@ -1671,7 +1731,7 @@ function getSignupRoleForCurrentAccessMode() {
   return 'lifeguard';
 }
 
-function buildSignupRecords({ username, firstName, lastName, email, phone, homePool, role = 'lifeguard' }) {
+function buildSignupRecords({ username, legalFirstName = '', firstName, lastName, email, phone, homePool, role = 'lifeguard' }) {
   const validRoleKeys = new Set(ROLE_DEFINITIONS.map(({ key }) => key));
   const normalizedRole = validRoleKeys.has(role) ? role : 'lifeguard';
   const createdAt = new Date().toISOString();
@@ -1679,10 +1739,11 @@ function buildSignupRecords({ username, firstName, lastName, email, phone, homeP
     email,
     id: email,
     username,
+    legalFirstName,
     firstName,
     lastName,
     phone,
-    homePool,
+    homePool: normalizedRole === 'swimCoach' ? '' : homePool,
     role: normalizedRole,
     roles: [normalizedRole],
     createdAt,
@@ -1692,10 +1753,11 @@ function buildSignupRecords({ username, firstName, lastName, email, phone, homeP
     username,
     authEmail: email,
     employeeEmail: email,
+    legalFirstName,
     firstName,
     lastName,
     phone,
-    homePool,
+    homePool: normalizedRole === 'swimCoach' ? '' : homePool,
     role: normalizedRole,
     roles: [normalizedRole],
     phoneLinked: false,
@@ -2450,14 +2512,16 @@ async function handleProfileCompletionSubmit() {
 
   const username = profileCompletionContext.username;
   const account = profileCompletionContext.account || {};
-  const firstName = createFirstNameInput?.value.trim() || '';
+  const legalFirstName = createLegalFirstNameInput?.value.trim() || '';
+    const firstName = createFirstNameInput?.value.trim() || '';
   const lastName = createLastNameInput?.value.trim() || '';
   const email = (createEmailInput?.value.trim() || getAuthEmail(account) || '').toLowerCase();
   const phone = normalizePhoneDigits(createPhoneInput?.value);
   const homePool = createPoolInput?.value || '';
   const role = account?.role || getSignupRoleForCurrentAccessMode();
 
-  if (!username || !firstName || !lastName || !email || !phone || !homePool) {
+  const needsPool = !isSwimCoachSignup();
+  if (!username || !legalFirstName || !firstName || !lastName || !email || !phone || (needsPool && !homePool)) {
     setMessage(createMessageEl, 'Please complete every field in the account form.', true);
     return true;
   }
@@ -2468,6 +2532,7 @@ async function handleProfileCompletionSubmit() {
 
   const { employeeRecord, accountData } = buildSignupRecords({
     username,
+    legalFirstName,
     firstName,
     lastName,
     email,
@@ -2525,6 +2590,7 @@ async function handleCreateAccountSubmit(event) {
     if (await handleProfileCompletionSubmit()) return;
 
     const username = normalizeUsername(createUsernameInput?.value);
+    const legalFirstName = createLegalFirstNameInput?.value.trim() || '';
     const firstName = createFirstNameInput?.value.trim() || '';
     const lastName = createLastNameInput?.value.trim() || '';
     const email = (createEmailInput?.value.trim() || '').toLowerCase();
@@ -2536,11 +2602,12 @@ async function handleCreateAccountSubmit(event) {
 
     if (!username) return setMessage(createMessageEl, 'Please choose a username.', true);
     if (username.length < 4) return setMessage(createMessageEl, 'Usernames must be at least 4 characters long.', true);
-    if (!firstName || !lastName || !email || !homePool || !password || !confirmPassword) {
+    if (!legalFirstName || !firstName || !lastName || !email || (signupRole !== 'swimCoach' && !homePool) || !password || !confirmPassword) {
       return setMessage(createMessageEl, 'Please complete every field in the account form.', true);
     }
     if (!email.includes('@')) return setMessage(createMessageEl, 'Please enter a valid email address.', true);
     if (!phone) return setMessage(createMessageEl, 'Please enter a phone number.', true);
+    if (phone.length !== 10) return setMessage(createMessageEl, 'Please enter a 10-digit phone number: (XXX) XXX-XXXX.', true);
     if (password !== confirmPassword) return setMessage(createMessageEl, 'Passwords do not match.', true);
 
     const passwordValidationMessage = validatePassword(password);
@@ -2552,6 +2619,7 @@ async function handleCreateAccountSubmit(event) {
 
     const { employeeRecord, accountData } = buildSignupRecords({
       username,
+      legalFirstName,
       firstName,
       lastName,
       email,
@@ -2581,7 +2649,8 @@ async function handleCreateAccountSubmit(event) {
     if (code === 'auth/email-already-in-use') {
       try {
         const username = normalizeUsername(createUsernameInput?.value);
-        const firstName = createFirstNameInput?.value.trim() || '';
+        const legalFirstName = createLegalFirstNameInput?.value.trim() || '';
+    const firstName = createFirstNameInput?.value.trim() || '';
         const lastName = createLastNameInput?.value.trim() || '';
         const email = (createEmailInput?.value.trim() || '').toLowerCase();
         const phone = normalizePhoneDigits(createPhoneInput?.value);
@@ -2591,6 +2660,7 @@ async function handleCreateAccountSubmit(event) {
         const signupRole = getSignupRoleForCurrentAccessMode();
         const { employeeRecord, accountData } = buildSignupRecords({
           username,
+          legalFirstName,
           firstName,
           lastName,
           email,

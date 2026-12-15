@@ -115,10 +115,12 @@ function mergeSources(...sources) {
       employeeId: source.employeeId || source.id || source.email || '',
       email: source.email || source.employeeEmail || source.authEmail || '',
       username: source.username || '',
+      legalFirstName: source.legalFirstName || '',
       firstName: source.firstName || source.name || '',
       lastName: source.lastName || '',
       homePool: source.homePool || source.pool || '',
       phone: source.phone || '',
+      roles: [source.role, ...(Array.isArray(source.roles) ? source.roles : [])].filter(Boolean).join(','),
     };
     Object.entries(normalized).forEach(([k, value]) => {
       const clean = (value || '').toString().trim();
@@ -150,7 +152,11 @@ function buildSection(session, employees) {
   const rows = (Array.isArray(session.attendees) ? session.attendees : []).map((a, idx) => {
     const r = mergeSources(a, findEmployee(employees, a || {}));
     const email = r.email || [r.employeeId, r.id, r.username].find((v) => String(v || '').includes('@')) || '';
-    return [idx + 1, a.attended ? 'Yes' : 'No', r.firstName || '', r.lastName || '', r.homePool || '', email.toLowerCase(), formatPhone(r.phone)];
+    // Swim coaches never have a home facility
+    const roles = String(r.roles || '').split(',').map((v) => v.toLowerCase().replace(/[^a-z]/g, '')).filter(Boolean);
+    const homePool = roles.length && roles.every((v) => v === 'swimcoach') ? 'N/A' : (r.homePool || '');
+    // "Legal First Name" column: the legal name when we have it, else the preferred name
+    return [idx + 1, a.attended ? 'Yes' : 'No', r.legalFirstName || r.firstName || '', r.lastName || '', homePool, email.toLowerCase(), formatPhone(r.phone)];
   });
   return {
     trainingType: session.trainingType || '',

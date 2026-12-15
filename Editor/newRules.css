@@ -92,7 +92,7 @@
 .editor-accordion.is-open > .editor-accordion-content:not([hidden]),
 .editor-section-accordion.is-open > .editor-section-accordion-content:not([hidden]),
 .pool-rule-accordion.is-open > .editor-accordion-content:not([hidden]) {
-  animation: editorAccordionDropDown 0.28s ease-out;
+  animation: editorAccordionDropDown 0.3s ease-out;
 }
 
 .editor-accordion-toggle {
@@ -516,7 +516,7 @@
   align-items: start;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: border-color 160ms ease, background-color 160ms ease, opacity 160ms ease;
+  transition: border-color 160ms ease, background-color 160ms ease, opacity 0.3s ease;
 }
 
 .cleanliness-question-check,
