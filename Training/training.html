@@ -63,6 +63,16 @@
 
   <main class="training-main">
     <h2 class="page-content-title" id="mainPageTitle">Training Signup</h2>
+    <!-- The signed-in employee's own signups -->
+    <section class="card training-card my-trainings-card" id="myTrainingsCard">
+        <h2>My Trainings</h2>
+        <p>
+          View all trainings that you have signed-up for. You may freely edit your signups for In-Services, but supervisor permission is required for all other trainings.
+        </p>
+        <p class="my-trainings-status" id="myTrainingsStatus" role="status" hidden></p>
+        <div id="myTrainingsContainer"></div>
+    </section>
+
     <!-- Lifeguard signup form -->
     <section class="card training-card">
         <h2>Scheduled Trainings</h2>
@@ -359,6 +369,6 @@
   <script src="../script.js" type="module"></script>
   <!-- xlsx-js-style: SheetJS build that can write cell styles (fonts, fills, borders) for the attendance download -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-  <script src="training.js?v=20261214c" type="module"></script>
+  <script src="training.js?v=20261215a" type="module"></script>
 </body>
 </html>

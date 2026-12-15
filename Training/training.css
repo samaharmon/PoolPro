@@ -4183,7 +4183,7 @@ body {
   margin: 0;
 }
 
-.training-signup-summary-list div {
+.training-signup-summary-list > div {
   display: grid;
   grid-template-columns: 140px 1fr;
   gap: 14px;
@@ -4244,7 +4244,7 @@ body {
 }
 
 @media (max-width: 560px) {
-  .training-signup-summary-list div {
+  .training-signup-summary-list > div {
     grid-template-columns: 1fr;
     gap: 5px;
   }
@@ -5825,3 +5825,208 @@ select:not([multiple]):not([size]) {
   padding-right: 30px !important;
 }
 
+
+/* ---------- Signup modal: notes collapse to one line with an arrow ---------- */
+.training-notes-clamp {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.training-notes-clamp-line,
+.training-notes-clamp-full {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Collapsed: the first line only, cut off with an ellipsis */
+.training-notes-clamp-line {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.training-notes-clamp-line[hidden],
+.training-notes-clamp-full[hidden] {
+  display: none;
+}
+
+.training-notes-clamp-full > :first-child {
+  margin-top: 0;
+}
+
+.training-notes-clamp-full > :last-child {
+  margin-bottom: 0;
+}
+
+.training-notes-clamp-toggle {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #888;
+  background: #444;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.training-notes-clamp-toggle[hidden] {
+  display: none;
+}
+
+.training-notes-clamp-arrow {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.training-notes-clamp.is-expanded .training-notes-clamp-arrow {
+  transform: rotate(180deg);
+}
+
+.training-notes-empty {
+  color: #aaa;
+}
+
+/* ---------- Add to Calendar ---------- */
+.training-add-calendar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.training-calendar-icon {
+  flex: 0 0 auto;
+}
+
+.training-signup-reminder-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+
+.training-signup-reminder-box .training-add-calendar-btn {
+  margin: 0;
+}
+
+.training-calendar-modal {
+  z-index: 6100;
+}
+
+.training-calendar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #555;
+}
+
+.training-calendar-row:last-child {
+  border-bottom: none;
+}
+
+.training-calendar-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.training-calendar-name span {
+  color: #bbb;
+  font-size: 13px;
+}
+
+.training-calendar-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.training-calendar-option {
+  margin: 0 !important;
+  min-width: 84px;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* ---------- My Trainings ---------- */
+.my-trainings-table-shell {
+  position: relative;
+}
+
+.my-trainings-row {
+  cursor: pointer;
+}
+
+.my-trainings-row-overlay {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.my-trainings-row-overlay[hidden] {
+  display: none;
+}
+
+.my-trainings-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px;
+  pointer-events: auto;
+}
+
+.my-trainings-row-actions .submit-btn {
+  margin: 0;
+}
+
+.my-trainings-empty {
+  text-align: center;
+  color: #888;
+  font-style: italic;
+  margin: 20px 0;
+}
+
+.my-trainings-status {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #4f8d5a;
+  background: #243b2b;
+  color: #fff;
+}
+
+.my-trainings-status.is-error {
+  border-color: #8f1a12;
+  background: #4a1714;
+}
+
+.my-trainings-status[hidden] {
+  display: none;
+}
+
+.training-change-request-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border: 1px solid #d6a800;
+  background: #3d330f;
+  color: #ffd84d;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The signup modal ignores taps until it has finished appearing */
+.training-signup-confirm-modal:not(.visible) {
+  pointer-events: none;
+}

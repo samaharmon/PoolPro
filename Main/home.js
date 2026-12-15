@@ -22,7 +22,7 @@ const DESTINATIONS = {
 };
 
 const ACCESS_MODE_STORAGE_KEY = 'poolproAccessMode';
-const ACCESS_MODES = new Set(['attendant', 'lifeguard', 'manager', 'supervisor']);
+const ACCESS_MODES = new Set(['attendant', 'lifeguard', 'coach', 'manager', 'supervisor']);
 const ROLE_PERMISSIONS_STORAGE_KEY = 'poolproRolePermissionsProfile';
 const ROLE_PERMISSIONS_DOC_ID = 'rolesPermissions';
 const SITE_DEVELOPER_EMAIL = 'samaharmon@icloud.com';
@@ -53,7 +53,8 @@ const CLEANLINESS_REMINDER_QUERY_LIMIT = 200;
 const CLEANLINESS_REMINDER_MESSAGE = 'DO NOT FORGET to fill out the Opening and Closing Reports at the end of your shift.';
 const ROLE_DEFINITIONS = [
   { key: 'lifeguard', label: 'Lifeguard' },
-  { key: 'attendant', label: 'Attendant' },
+  { key: 'attendant', label: 'Pool Attendant' },
+  { key: 'swimCoach', label: 'Swim Coach' },
   { key: 'poolManager', label: 'Pool Manager' },
   { key: 'supervisor', label: 'Supervisor' },
 ];
@@ -104,6 +105,25 @@ const ROLE_DEFAULT_PERMISSIONS = {
     inventory: true,
     todoList: true,
     resources: true,
+    desPreInspection: false,
+    poolChemistryDashboard: false,
+    trainingSetup: false,
+    performanceTracking: false,
+    auditingForms: false,
+    rulesEditor: false,
+    settings: true,
+  },
+  // Swim coaches: Training Signup and Settings (Account Management) only
+  swimCoach: {
+    poolChemistryLog: false,
+    trainingSignup: true,
+    cleanlinessReport: false,
+    desLogbooks: false,
+    managerialReport: false,
+    operationalStatusLog: false,
+    inventory: false,
+    todoList: false,
+    resources: false,
     desPreInspection: false,
     poolChemistryDashboard: false,
     trainingSetup: false,
@@ -278,7 +298,8 @@ function getAccessModeLabel(mode = currentRole) {
   const normalized = normalizeAccessMode(mode);
   if (normalized === 'supervisor') return 'Supervisor';
   if (normalized === 'manager') return 'Manager';
-  if (normalized === 'attendant') return 'Gate Attendant';
+  if (normalized === 'attendant') return 'Pool Attendant';
+  if (normalized === 'coach') return 'Swim Coach';
   return 'Lifeguard';
 }
 
@@ -534,6 +555,7 @@ async function assertAccessModeAllowed(mode, keys) {
   const supervisorMember = hasRoleMembership(normalizedKeys, 'supervisor');
   const managerMember = hasRoleMembership(normalizedKeys, 'poolManager');
   const attendantMember = hasRoleMembership(normalizedKeys, 'attendant');
+  const swimCoachMember = hasRoleMembership(normalizedKeys, 'swimCoach');
   const lifeguardMember = hasRoleMembership(normalizedKeys, 'lifeguard');
   const explicitRole = hasAnyExplicitRole(normalizedKeys);
   const permissions = getEffectivePermissionsForKeys(normalizedKeys);
@@ -552,7 +574,15 @@ async function assertAccessModeAllowed(mode, keys) {
       cacheHomeAccessProfile(normalizedKeys);
       return;
     }
-    throw new Error('This account does not have gate attendant access.');
+    throw new Error('This account does not have pool attendant access.');
+  }
+
+  if (requestedMode === 'coach') {
+    if (developer || supervisorMember || swimCoachMember) {
+      cacheHomeAccessProfile(normalizedKeys);
+      return;
+    }
+    throw new Error('This account does not have swim coach access.');
   }
 
   if (requestedMode === 'supervisor') {
@@ -1081,7 +1111,10 @@ function getDestinationPath() {
     localStorage.getItem(ACCESS_MODE_STORAGE_KEY) ||
     currentRole
   );
-  return storedMode === 'supervisor' ? DESTINATIONS.supervisor : DESTINATIONS.chem;
+  if (storedMode === 'supervisor') return DESTINATIONS.supervisor;
+  // Swim coaches can only use Training Signup (and Settings)
+  if (storedMode === 'coach') return DESTINATIONS.training;
+  return DESTINATIONS.chem;
 }
 
 function normalizeHomePoolOption(raw) {
@@ -1431,7 +1464,7 @@ function setRole(role) {
 
 function updateFirstTimeCallout() {
   if (!firstTimeCallout) return;
-  const show = currentView === 'login' && (currentRole === 'lifeguard' || currentRole === 'attendant');
+  const show = currentView === 'login' && (currentRole === 'lifeguard' || currentRole === 'attendant' || currentRole === 'coach');
   firstTimeCallout.classList.toggle('hidden', !show);
   firstTimeCallout.setAttribute('aria-hidden', show ? 'false' : 'true');
 }
@@ -1439,7 +1472,7 @@ function updateFirstTimeCallout() {
 function openModal(target) {
   hideHomeActionLoadingOverlay();
   const role = normalizeAccessMode(target);
-  pendingTarget = 'chem';
+  pendingTarget = role === 'coach' ? 'training' : 'chem';
   setRole(role);
   if (roleToggle) roleToggle.style.display = 'none';
   modalOpenedAt = Date.now();
@@ -1609,10 +1642,32 @@ async function upsertEmployeeRecord(employee) {
   employeesCache = employees.map(normalizeEmployeeRecord);
 }
 
+// "Request Manual Verification": opens the phone's Messages app with a pre-written text to the
+// developer, filled in from the account being verified (or the signup form as a fallback).
+const MANUAL_VERIFICATION_PHONE = '+18644096231';
+
+function buildManualVerificationSmsHref() {
+  const account = pendingVerification?.account || profileCompletionContext?.account || {};
+  const firstName = (account.firstName || createFirstNameInput?.value || '').trim();
+  const lastName = (account.lastName || createLastNameInput?.value || '').trim();
+  const roleKey = account.role || (Array.isArray(account.roles) ? account.roles[0] : '') || getSignupRoleForCurrentAccessMode();
+  const roleLabel = ROLE_DEFINITIONS.find(({ key }) => key === roleKey)?.label
+    || getAccessModeLabel(pendingVerification?.accessMode || currentRole);
+  const body = [
+    'A new user is requesting manual verification on PoolPro.',
+    `First Name: ${firstName}`,
+    `Last Name: ${lastName}`,
+    `Role: ${roleLabel}`,
+  ].join('\n');
+  // "?&body=" is understood by both iPhone and Android Messages
+  return `sms:${MANUAL_VERIFICATION_PHONE}?&body=${encodeURIComponent(body)}`;
+}
+
 function getSignupRoleForCurrentAccessMode() {
   const accessMode = normalizeAccessMode(currentRole);
   if (accessMode === 'attendant') return 'attendant';
   if (accessMode === 'manager') return 'poolManager';
+  if (accessMode === 'coach') return 'swimCoach';
   return 'lifeguard';
 }
 
@@ -2607,7 +2662,7 @@ async function activateHomeMenuButton(btn, event) {
   lastHomeMenuActivationAt = now;
   try {
     const requestedMode = normalizeAccessMode(btn.dataset.accessRole || btn.dataset.target);
-    pendingTarget = requestedMode === 'supervisor' ? 'supervisor' : 'chem';
+    pendingTarget = requestedMode === 'supervisor' ? 'supervisor' : (requestedMode === 'coach' ? 'training' : 'chem');
 
     if (hasFreshSupervisorSession()) {
       showHomeActionLoadingOverlay();
@@ -2752,6 +2807,9 @@ function wireHomeModalControls() {
       await signOut(auth).catch(() => {});
     }
     closeModal();
+  });
+  document.getElementById('homeRequestManualVerificationBtn')?.addEventListener('click', (event) => {
+    event.currentTarget.href = buildManualVerificationSmsHref();
   });
   showCreateAccountBtn?.addEventListener('click', () => setModalView('create'));
   forgotPasswordBtn?.addEventListener('click', handleForgotPasswordClick);

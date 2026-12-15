@@ -1256,3 +1256,12 @@ table thead td {
 .todo-card-desc {
   white-space: normal;
 }
+
+/* Separate, collapsible containers */
+.todo-page .pp-panel {
+  border: 1px solid rgba(105, 20, 14, 0.7);
+}
+
+.todo-page .pp-panel-body > .todo-pool-pickers {
+  margin-bottom: 4px;
+}

@@ -127,7 +127,7 @@ body.page-exiting .home-header {
   --home-menu-gradient: linear-gradient(to bottom, #69140e 0%, #202834 100%);
   --home-menu-row-height: 82px;
   --home-menu-gap: 12px;
-  --home-menu-gradient-height: calc((var(--home-menu-row-height) * 4) + (var(--home-menu-gap) * 3));
+  --home-menu-gradient-height: calc((var(--home-menu-row-height) * 5) + (var(--home-menu-gap) * 4));
   width: 100%;
   max-width: 500px;
   display: flex;
@@ -215,13 +215,17 @@ body.page-exiting .home-header {
   background-position: 0 calc(-1 * (var(--home-menu-row-height) + var(--home-menu-gap)));
 }
 
-.home-menu-item[data-access-role="manager"] {
+.home-menu-item[data-access-role="coach"] {
   background-position: 0 calc(-2 * (var(--home-menu-row-height) + var(--home-menu-gap)));
+}
+
+.home-menu-item[data-access-role="manager"] {
+  background-position: 0 calc(-3 * (var(--home-menu-row-height) + var(--home-menu-gap)));
 }
 
 .home-menu-item[data-access-role="supervisor"],
 .home-menu-item-supervisor {
-  background-position: 0 calc(-3 * (var(--home-menu-row-height) + var(--home-menu-gap)));
+  background-position: 0 calc(-4 * (var(--home-menu-row-height) + var(--home-menu-gap)));
 }
 
 .home-action-loading-overlay {
@@ -967,4 +971,25 @@ select:not([multiple]):not([size]) {
   background-position: right 10px center;
   background-size: 12px 7px;
   padding-right: 30px;
+}
+
+/* Verify view: text the developer for manual verification */
+.home-verify-manual {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  text-align: center;
+}
+
+.home-verify-manual-copy {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #d8d8d8;
+}
+
+.home-verify-manual-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }

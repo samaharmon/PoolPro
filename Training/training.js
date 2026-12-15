@@ -1692,9 +1692,18 @@ function openRosterModal(sessionId) {
         resolvedAttendee.homePool || resolvedAttendee.pool || '',   // Home Pool
         formatTrainingPhone(resolvedAttendee.phone)                 // Phone Number
       ];
-      cellValues.forEach(val => {
+      cellValues.forEach((val, cellIdx) => {
         const td = document.createElement('td');
         td.textContent = val;
+        // A lifeguard asked (from My Trainings) to change this signup
+        if (cellIdx === 0 && a.changeRequest && a.changeRequest.requestedAt) {
+          const badge = document.createElement('span');
+          badge.className = 'training-change-request-badge';
+          badge.textContent = 'Change requested';
+          badge.title = a.changeRequest.message || 'No details given';
+          td.appendChild(document.createElement('br'));
+          td.appendChild(badge);
+        }
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
@@ -1946,6 +1955,8 @@ function getTrainingSignupModalEls() {
 function closeTrainingSignupModal() {
   const { modal, confirmBtn } = getTrainingSignupModalEls();
   pendingTrainingSignupSessionId = '';
+  trainingSignupConfirmArmed = false;
+  clearTimeout(trainingSignupConfirmTimer);
   if (confirmBtn) confirmBtn.disabled = false;
   closeTrainingAnimatedModal(modal);
 }
@@ -1961,6 +1972,64 @@ function showTrainingSignupModalError(message) {
   body.prepend(banner);
 }
 
+function getTrainingSpotsFilledText(session) {
+  const taken = Array.isArray(session?.attendees) ? session.attendees.length : 0;
+  const capacity = session?.capacity || 0;
+  return capacity ? `${taken} / ${capacity}` : `${taken} / -`;
+}
+
+// Every column of the Scheduled Trainings table for one session. Notes longer than one line
+// start collapsed (ellipsis + arrow) and expand when the arrow is clicked.
+function buildTrainingSessionSummaryHtml(session, label = 'Training details') {
+  const notesHtml = trainingNotesToHtml(session.notes || '');
+  const notesLines = trainingNotesToPlainText(session.notes || '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const notesMarkup = notesHtml
+    ? `<div class="training-notes-clamp${notesLines.length > 1 ? ' has-more-lines' : ''}">
+        <span class="training-notes-clamp-line">${escapeTrainingHtml(notesLines[0] || '')}${notesLines.length > 1 ? '<span class="training-notes-clamp-more">\u2026</span>' : ''}</span>
+        <div class="training-notes-clamp-full notes-cell" hidden>${notesHtml}</div>
+        <button type="button" class="training-notes-clamp-toggle" aria-expanded="false" aria-label="Show all notes" hidden>
+          <span class="training-notes-clamp-arrow" aria-hidden="true">\u25BE</span>
+        </button>
+      </div>`
+    : '<span class="training-notes-empty">None</span>';
+  return `
+    <dl class="training-signup-summary-list" aria-label="${escapeTrainingHtml(label)}">
+      <div><dt>Training Type</dt><dd>${escapeTrainingHtml(session.trainingType || '')}</dd></div>
+      <div><dt>Date &amp; Time</dt><dd>${escapeTrainingHtml(getTrainingSessionDateTimeText(session)).replace(/\n/g, '<br>')}</dd></div>
+      <div><dt>Location</dt><dd>${escapeTrainingHtml(getTrainingSessionLocationText(session)).replace(/\n/g, '<br>')}</dd></div>
+      <div><dt>Notes</dt><dd>${notesMarkup}</dd></div>
+      <div><dt>Spots Filled</dt><dd>${escapeTrainingHtml(getTrainingSpotsFilledText(session))}</dd></div>
+    </dl>
+  `;
+}
+
+// Show the arrow only when the notes run past one line; the arrow toggles the full text.
+function bindTrainingNotesClamps(root) {
+  root?.querySelectorAll('.training-notes-clamp').forEach((clamp) => {
+    const line = clamp.querySelector('.training-notes-clamp-line');
+    const full = clamp.querySelector('.training-notes-clamp-full');
+    const toggle = clamp.querySelector('.training-notes-clamp-toggle');
+    if (!line || !full || !toggle || toggle.dataset.bound) return;
+    toggle.dataset.bound = 'true';
+    const measure = () => {
+      if (clamp.classList.contains('is-expanded')) return;
+      const overflowing = clamp.classList.contains('has-more-lines') || line.scrollWidth > line.clientWidth + 1;
+      toggle.hidden = !overflowing;
+    };
+    toggle.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const expanded = clamp.classList.toggle('is-expanded');
+      line.hidden = expanded;
+      full.hidden = !expanded;
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.setAttribute('aria-label', expanded ? 'Show less' : 'Show all notes');
+    });
+    requestAnimationFrame(measure);
+    // Re-check once the modal has finished opening (sizes can change during the animation)
+    setTimeout(measure, 350);
+  });
+}
+
 function showTrainingSignupSuccess(session) {
   const { body, actions } = getTrainingSignupModalEls();
   if (!body) return;
@@ -1969,13 +2038,14 @@ function showTrainingSignupSuccess(session) {
     <div class="training-signup-reminder-box">
       <strong>REMINDER!</strong>
       <p>Add this event to your calendar immediately and arrive 5 minutes early. You will not receive email reminders for the event.</p>
+      <div class="training-signup-reminder-actions">
+        <button type="button" class="submit-btn training-add-calendar-btn" data-add-calendar>${TRAINING_CALENDAR_ICON}<span>Add to Calendar</span></button>
+      </div>
     </div>
-    <dl class="training-signup-summary-list" aria-label="Signed up training details">
-      <div><dt>Training Type</dt><dd>${session.trainingType || ''}</dd></div>
-      <div><dt>Date &amp; Time</dt><dd>${getTrainingSessionDateTimeText(session).replace(/\n/g, '<br>')}</dd></div>
-      <div><dt>Location</dt><dd>${getTrainingSessionLocationText(session).replace(/\n/g, '<br>')}</dd></div>
-    </dl>
+    ${buildTrainingSessionSummaryHtml(session, 'Signed up training details')}
   `;
+  body.querySelector('[data-add-calendar]')?.addEventListener('click', () => openTrainingCalendarChooser(session));
+  bindTrainingNotesClamps(body);
   if (actions) actions.style.display = 'none';
 }
 
@@ -1985,13 +2055,10 @@ function renderTrainingSignupConfirmation(session) {
   const full = isTrainingSessionFull(session);
   body.innerHTML = `
     <p class="training-signup-modal-copy">Confirm that you want to sign up for this training.</p>
-    <dl class="training-signup-summary-list">
-      <div><dt>Training Type</dt><dd>${session.trainingType || ''}</dd></div>
-      <div><dt>Date &amp; Time</dt><dd>${getTrainingSessionDateTimeText(session).replace(/\n/g, '<br>')}</dd></div>
-      <div><dt>Location</dt><dd>${getTrainingSessionLocationText(session).replace(/\n/g, '<br>')}</dd></div>
-    </dl>
+    ${buildTrainingSessionSummaryHtml(session)}
     ${full ? '<div class="training-signup-modal-error">This training is full. Please choose another session.</div>' : ''}
   `;
+  bindTrainingNotesClamps(body);
   if (actions) actions.style.display = '';
   if (confirmBtn) confirmBtn.disabled = full;
 }
@@ -2030,14 +2097,13 @@ async function submitTrainingSignupForSession(sessionId, el) {
       return false;
     }
 
-    const alreadySignedUp = trainingSessions
-      .filter(s => s.trainingType === session.trainingType)
-      .some(s => Array.isArray(s.attendees) && s.attendees.some((att) => {
-        const attendeeKey = normalizeTrainingIdentityKey(att.employeeId || att.email || att.username || att.id);
-        return attendeeKey && attendeeKey === employeeId;
-      }));
+    const employeeKeys = getTrainingEmployeeKeys(resolvedEmployee);
+    employeeKeys.add(employeeId);
+    const isSignedUpFor = (sessionList) => sessionList
+      .filter(s => s && s.trainingType === session.trainingType)
+      .some(s => Array.isArray(s.attendees) && s.attendees.some((att) => attendeeMatchesKeys(att, employeeKeys)));
 
-    if (alreadySignedUp) {
+    if (isSignedUpFor(trainingSessions)) {
       showTrainingSignupModalError('You are already signed up for a session of this training type.');
       return false;
     }
@@ -2055,12 +2121,39 @@ async function submitTrainingSignupForSession(sessionId, el) {
       signupTimestamp: new Date().toISOString()
     };
 
-    if (!Array.isArray(session.attendees)) {
-      session.attendees = [];
+    if (typeof window.updateTrainingScheduleInFirestore === 'function') {
+      // Sign up against the latest schedule so nobody else's signup is overwritten and the
+      // capacity / one-per-type checks use current numbers.
+      let outcome;
+      try {
+        outcome = await window.updateTrainingScheduleInFirestore((latest) => {
+          const target = latest.find((s) => s && s.id === sessionId);
+          if (!target) return { ok: false, error: 'This training is no longer on the schedule.' };
+          if (isTrainingSessionFull(target)) return { ok: false, error: 'Sorry, that session is already full. Please pick another option.' };
+          if (isSignedUpFor(latest)) return { ok: false, error: 'You are already signed up for a session of this training type.' };
+          if (!Array.isArray(target.attendees)) target.attendees = [];
+          target.attendees.push(attendee);
+          return { ok: true };
+        });
+      } catch (err) {
+        console.error('Training signup failed:', err);
+        showTrainingSignupModalError('Your signup could not be saved. Check your connection and try again.');
+        return false;
+      }
+      applyLatestTrainingSessions(outcome.sessions);
+      if (!outcome.ok) {
+        showTrainingSignupModalError(outcome.error || 'Your signup could not be saved.');
+        renderPublicTables(el);
+        renderMyTrainings(el);
+        return false;
+      }
+    } else {
+      if (!Array.isArray(session.attendees)) {
+        session.attendees = [];
+      }
+      session.attendees.push(attendee);
+      saveSessions();
     }
-    session.attendees.push(attendee);
-
-    saveSessions();
 
     if (window.addTrainingSignupToSchedule) {
       window.addTrainingSignupToSchedule({
@@ -2076,20 +2169,47 @@ async function submitTrainingSignupForSession(sessionId, el) {
     }
 
     renderPublicTables(el);
-    showTrainingSignupSuccess(session);
+    renderMyTrainings(el);
+    showTrainingSignupSuccess(trainingSessions.find((s) => s.id === sessionId) || session);
     return true;
   } finally {
     if (confirmBtn) confirmBtn.disabled = false;
   }
 }
 
+// A quick second tap on a table row used to land on "Sign Up" while the modal was still fading
+// in (invisible), signing people up without them ever seeing it. "Sign Up" now stays disabled
+// until the modal has fully appeared, and only counts a press that starts on the button itself.
+const TRAINING_SIGNUP_CONFIRM_DELAY_MS = 700;
+let trainingSignupModalOpenedAt = 0;
+let trainingSignupConfirmArmed = false;
+let trainingSignupConfirmTimer = null;
+
 function openTrainingSignupModal(sessionId, el) {
   const session = trainingSessions.find((s) => s.id === sessionId);
-  const { modal } = getTrainingSignupModalEls();
+  const { modal, confirmBtn } = getTrainingSignupModalEls();
   if (!session || !modal) return;
+  if (modal.classList.contains('visible') && pendingTrainingSignupSessionId) return;
   pendingTrainingSignupSessionId = sessionId;
+  trainingSignupModalOpenedAt = Date.now();
+  trainingSignupConfirmArmed = false;
   renderTrainingSignupConfirmation(session);
+  const full = isTrainingSessionFull(session);
+  if (confirmBtn) confirmBtn.disabled = true;
+  clearTimeout(trainingSignupConfirmTimer);
+  trainingSignupConfirmTimer = setTimeout(() => {
+    if (confirmBtn && pendingTrainingSignupSessionId === sessionId) confirmBtn.disabled = full;
+  }, TRAINING_SIGNUP_CONFIRM_DELAY_MS);
   openTrainingModal(modal);
+}
+
+function isTrainingSignupConfirmAllowed(event) {
+  const { modal } = getTrainingSignupModalEls();
+  if (!modal || !modal.classList.contains('visible')) return false;
+  if (Date.now() - trainingSignupModalOpenedAt < TRAINING_SIGNUP_CONFIRM_DELAY_MS) return false;
+  // Keyboard activation (Enter/Space) has no pointer press
+  if (event && event.detail === 0) return true;
+  return trainingSignupConfirmArmed;
 }
 
 function setupSignup(el) {
@@ -2104,14 +2224,545 @@ function setupSignup(el) {
     });
 
   const { modal, confirmBtn, closeBtn } = getTrainingSignupModalEls();
-  confirmBtn?.addEventListener('click', async () => {
+  confirmBtn?.addEventListener('pointerdown', () => {
+    trainingSignupConfirmArmed = Date.now() - trainingSignupModalOpenedAt >= TRAINING_SIGNUP_CONFIRM_DELAY_MS;
+  });
+  confirmBtn?.addEventListener('click', async (event) => {
     if (!pendingTrainingSignupSessionId) return;
+    const allowed = isTrainingSignupConfirmAllowed(event);
+    trainingSignupConfirmArmed = false;
+    if (!allowed) return;
     await submitTrainingSignupForSession(pendingTrainingSignupSessionId, el);
   });
+  initMyTrainings(el);
   closeBtn?.addEventListener('click', closeTrainingSignupModal);
   modal?.addEventListener('click', (event) => {
     if (event.target === modal) closeTrainingSignupModal();
   });
+}
+
+// ---------- My Trainings: the signed-in employee's own signups ----------
+
+const TRAINING_CALENDAR_ICON = '<svg class="training-calendar-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13v5M9.5 15.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function getTrainingEmployeeKeys(employee) {
+  return new Set([employee?.email, employee?.employeeId, employee?.id, employee?.username]
+    .map(normalizeTrainingIdentityKey)
+    .filter(Boolean));
+}
+
+function attendeeMatchesKeys(attendee, keys) {
+  if (!attendee || !keys || !keys.size) return false;
+  return [attendee.employeeId, attendee.email, attendee.username]
+    .map(normalizeTrainingIdentityKey)
+    .some((key) => key && keys.has(key));
+}
+
+// Use the schedule returned by a transaction as the page's copy.
+function applyLatestTrainingSessions(sessions) {
+  if (!Array.isArray(sessions)) return;
+  trainingSessions = sessions.map(normalizeSession);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(trainingSessions)); } catch (_) {}
+}
+
+// In-Services can be dropped freely; everything else (Makeup In-Services included) needs a supervisor.
+function isFreelyEditableTraining(session) {
+  const type = String(session?.trainingType || '');
+  return /in-service/i.test(type) && !/makeup/i.test(type);
+}
+
+function sortTrainingSessionsByDate(sessions) {
+  return [...sessions].sort((a, b) => {
+    const aDate = a.startDate || a.date || '';
+    const bDate = b.startDate || b.date || '';
+    if (aDate !== bDate) return aDate.localeCompare(bDate);
+    return (a.startTime || '').localeCompare(b.startTime || '');
+  });
+}
+
+function getMyTrainingSessions(keys = getTrainingEmployeeKeys(getCurrentTrainingEmployeeRecord())) {
+  if (!keys.size) return [];
+  return sortTrainingSessionsByDate(trainingSessions.filter((session) =>
+    Array.isArray(session.attendees) && session.attendees.some((attendee) => attendeeMatchesKeys(attendee, keys))));
+}
+
+let myTrainingsEl = null;
+let myTrainingsOverlayRow = null;
+
+function initMyTrainings(el) {
+  myTrainingsEl = el;
+  renderMyTrainings(el);
+  window.addEventListener('poolpro:employees-loaded', () => renderMyTrainings(el));
+  // Tapping anywhere else hides the row buttons (touch screens have no hover)
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest?.('.my-trainings-table-shell')) hideMyTrainingsOverlay();
+  });
+}
+
+function setMyTrainingsStatus(message, isError = false) {
+  const status = document.getElementById('myTrainingsStatus');
+  if (!status) return;
+  status.textContent = message || '';
+  status.classList.toggle('is-error', !!isError);
+  status.hidden = !message;
+}
+
+function renderMyTrainings(el = myTrainingsEl) {
+  const container = el?.myTrainingsContainer;
+  if (!container) return;
+  const keys = getTrainingEmployeeKeys(getCurrentTrainingEmployeeRecord());
+  const sessions = getMyTrainingSessions(keys);
+  myTrainingsOverlayRow = null;
+  container.innerHTML = '';
+
+  if (!sessions.length) {
+    container.innerHTML = '<p class="my-trainings-empty">You have not signed up for any trainings yet.</p>';
+    return;
+  }
+
+  const shell = document.createElement('div');
+  shell.className = 'my-trainings-table-shell';
+  const table = document.createElement('table');
+  table.className = 'sanitation-table training-schedule-table training-schedule-table--public my-trainings-table';
+  table.innerHTML = '<thead><tr><th>Training Type</th><th>Date &amp; Time</th><th>Location</th><th>Notes</th><th>Spots Filled</th></tr></thead>';
+  const tbody = document.createElement('tbody');
+
+  sessions.forEach((session) => {
+    const mine = (session.attendees || []).find((attendee) => attendeeMatchesKeys(attendee, keys)) || {};
+    const row = document.createElement('tr');
+    row.className = 'my-trainings-row';
+    row.tabIndex = 0;
+    row.dataset.sessionId = session.id;
+    if (session.trainingType === 'Makeup In-Service') row.classList.add('training-row-makeup');
+
+    const typeCell = document.createElement('td');
+    typeCell.textContent = session.trainingType || '';
+    if (mine.changeRequest?.requestedAt) {
+      const tag = document.createElement('span');
+      tag.className = 'training-change-request-badge';
+      tag.textContent = 'Change requested';
+      tag.title = mine.changeRequest.message || '';
+      typeCell.appendChild(document.createElement('br'));
+      typeCell.appendChild(tag);
+    }
+    const dateCell = document.createElement('td');
+    dateCell.innerHTML = getTrainingSessionDateTimeMarkup(session);
+    const locCell = document.createElement('td');
+    locCell.innerHTML = [session.pool, session.address].filter(Boolean).map(escapeTrainingHtml).join('<br>');
+    const notesCell = document.createElement('td');
+    notesCell.className = 'notes-cell';
+    notesCell.innerHTML = trainingNotesToHtml(session.notes || '');
+    const spotsCell = document.createElement('td');
+    spotsCell.textContent = getTrainingSpotsFilledText(session);
+    row.append(typeCell, dateCell, locCell, notesCell, spotsCell);
+
+    row.addEventListener('mouseenter', () => showMyTrainingsOverlay(row, session));
+    row.addEventListener('focus', () => showMyTrainingsOverlay(row, session));
+    row.addEventListener('click', () => showMyTrainingsOverlay(row, session));
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  shell.appendChild(table);
+
+  const overlay = document.createElement('div');
+  overlay.className = 'my-trainings-row-overlay';
+  overlay.hidden = true;
+  overlay.innerHTML = `
+    <div class="my-trainings-row-actions">
+      <button type="button" class="submit-btn my-trainings-change-btn" data-my-training-change></button>
+      <button type="button" class="submit-btn training-add-calendar-btn" data-add-calendar>${TRAINING_CALENDAR_ICON}<span>Add to Calendar</span></button>
+    </div>
+  `;
+  shell.appendChild(overlay);
+  shell.addEventListener('mouseleave', (event) => {
+    if (!shell.contains(event.relatedTarget)) hideMyTrainingsOverlay();
+  });
+  container.appendChild(shell);
+}
+
+function showMyTrainingsOverlay(row, session) {
+  const shell = row.closest('.my-trainings-table-shell');
+  const overlay = shell?.querySelector('.my-trainings-row-overlay');
+  if (!shell || !overlay) return;
+  myTrainingsOverlayRow = row;
+  const shellRect = shell.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  overlay.style.top = `${rowRect.top - shellRect.top}px`;
+  overlay.style.height = `${rowRect.height}px`;
+  overlay.style.left = `${Math.max(0, rowRect.left - shellRect.left)}px`;
+  overlay.style.width = `${Math.min(rowRect.width, shellRect.width)}px`;
+
+  const changeBtn = overlay.querySelector('[data-my-training-change]');
+  const calendarBtn = overlay.querySelector('[data-add-calendar]');
+  const editable = isFreelyEditableTraining(session);
+  changeBtn.textContent = editable ? 'Delete Signup' : 'Request to Change Signup';
+  changeBtn.classList.toggle('danger-button', editable);
+  changeBtn.onclick = (event) => {
+    event.stopPropagation();
+    hideMyTrainingsOverlay();
+    if (editable) deleteMyTrainingSignup(session.id, myTrainingsEl);
+    else requestMyTrainingChange(session.id, myTrainingsEl);
+  };
+  calendarBtn.onclick = (event) => {
+    event.stopPropagation();
+    openTrainingCalendarChooser(session);
+  };
+  overlay.hidden = false;
+}
+
+function hideMyTrainingsOverlay() {
+  myTrainingsOverlayRow = null;
+  document.querySelectorAll('.my-trainings-row-overlay').forEach((overlay) => { overlay.hidden = true; });
+}
+
+async function runMyTrainingUpdate(sessionId, keys, change) {
+  if (typeof window.updateTrainingScheduleInFirestore !== 'function') {
+    const session = trainingSessions.find((s) => s.id === sessionId);
+    const result = session ? change(session) : { ok: false, error: 'This training is no longer on the schedule.' };
+    if (result.ok) saveSessions();
+    return result;
+  }
+  const outcome = await window.updateTrainingScheduleInFirestore((latest) => {
+    const target = latest.find((s) => s && s.id === sessionId);
+    if (!target || !Array.isArray(target.attendees)) return { ok: false, error: 'This training is no longer on the schedule.' };
+    if (!target.attendees.some((attendee) => attendeeMatchesKeys(attendee, keys))) {
+      return { ok: false, error: 'You are no longer signed up for this training.' };
+    }
+    return change(target);
+  });
+  applyLatestTrainingSessions(outcome.sessions);
+  return outcome;
+}
+
+async function deleteMyTrainingSignup(sessionId, el) {
+  const session = trainingSessions.find((s) => s.id === sessionId);
+  if (!session) return;
+  const keys = getTrainingEmployeeKeys(getCurrentTrainingEmployeeRecord());
+  const when = getTrainingSessionDateTimeText(session).split('\n')[0];
+  const confirmed = await confirmPoolProAction({
+    title: 'Delete Signup',
+    message: `Delete your signup for ${session.trainingType || 'this training'} (${when})? You can then sign up for a different ${session.trainingType || 'training'} session.`,
+    confirmText: 'Delete Signup',
+  });
+  if (!confirmed) return;
+
+  let outcome;
+  try {
+    outcome = await runMyTrainingUpdate(sessionId, keys, (target) => {
+      target.attendees = target.attendees.filter((attendee) => !attendeeMatchesKeys(attendee, keys));
+      return { ok: true };
+    });
+  } catch (err) {
+    console.error('Could not delete training signup:', err);
+    setMyTrainingsStatus('Your signup could not be deleted. Check your connection and try again.', true);
+    return;
+  }
+  renderMyTrainings(el);
+  renderPublicTables(el);
+  if (!outcome.ok) {
+    setMyTrainingsStatus(outcome.error || 'Your signup could not be deleted.', true);
+    return;
+  }
+  setMyTrainingsStatus(`Your ${session.trainingType || 'training'} signup was deleted. Choose another session below.`);
+  showTrainingOptionsLike(session, el);
+}
+
+// After dropping an In-Service, open the Scheduled Trainings list on that training type and area.
+function showTrainingOptionsLike(session, el) {
+  const typeSelect = el?.publicTypeFilter;
+  const citySelect = el?.publicCityFilter;
+  if (typeSelect && [...typeSelect.options].some((o) => o.value === session.trainingType)) {
+    typeSelect.value = session.trainingType;
+    activePublicTypeFilter = session.trainingType;
+  }
+  const market = getSessionMarket(session);
+  if (citySelect && market) {
+    const match = [...citySelect.options].find((o) => o.value === market || o.value === `${market} Area`);
+    if (match) {
+      citySelect.value = match.value;
+      activePublicCityFilter = match.value;
+    }
+  }
+  renderPublicTables(el);
+  (document.getElementById('publicTrainingFilterBar')?.closest('.training-card'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function requestMyTrainingChange(sessionId, el) {
+  const session = trainingSessions.find((s) => s.id === sessionId);
+  if (!session) return;
+  const keys = getTrainingEmployeeKeys(getCurrentTrainingEmployeeRecord());
+  const ask = typeof window.showPoolProPrompt === 'function'
+    ? window.showPoolProPrompt({
+      title: 'Request to Change Signup',
+      message: `Supervisor approval is required to change your ${session.trainingType || 'training'} signup. Describe the change you need.`,
+      confirmText: 'Send Request',
+      placeholder: 'e.g. I need to switch to a different date',
+    })
+    : Promise.resolve(window.prompt('Describe the change you need:'));
+  const message = await ask;
+  if (message === null || message === undefined) return;
+  const trimmed = String(message).trim();
+  if (!trimmed) {
+    setMyTrainingsStatus('Please describe the change you need, then send the request again.', true);
+    return;
+  }
+
+  let outcome;
+  try {
+    outcome = await runMyTrainingUpdate(sessionId, keys, (target) => {
+      target.attendees.forEach((attendee) => {
+        if (attendeeMatchesKeys(attendee, keys)) {
+          attendee.changeRequest = { message: trimmed.slice(0, 500), requestedAt: new Date().toISOString() };
+        }
+      });
+      return { ok: true };
+    });
+  } catch (err) {
+    console.error('Could not send training change request:', err);
+    setMyTrainingsStatus('Your request could not be sent. Check your connection and try again.', true);
+    return;
+  }
+  renderMyTrainings(el);
+  if (!outcome.ok) {
+    setMyTrainingsStatus(outcome.error || 'Your request could not be sent.', true);
+    return;
+  }
+  setMyTrainingsStatus('Request sent. A supervisor will review it on the training roster.');
+}
+
+// ---------- Add to Calendar ----------
+
+function parseTrainingClock(value) {
+  const match = String(value || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?\s*[Mm]?\.?$/);
+  if (!match) return null;
+  let hours = Number(match[1]) % 12;
+  if (/p/i.test(match[3])) hours += 12;
+  return { hours, minutes: Number(match[2] || 0) };
+}
+
+function trainingNotesToPlainText(value) {
+  const holder = document.createElement('div');
+  holder.innerHTML = trainingNotesToHtml(value || '');
+  holder.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  holder.querySelectorAll('li, p, div').forEach((block) => block.append('\n'));
+  return (holder.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// One calendar event per training day.
+function getTrainingCalendarEvents(session) {
+  const title = session.trainingType || 'PoolPro Training';
+  const location = [session.pool, session.address].filter(Boolean).join(', ');
+  const notes = trainingNotesToPlainText(session.notes);
+  const description = [notes, 'Arrive 5 minutes early. You will not receive email reminders for this event.']
+    .filter(Boolean).join('\n\n');
+
+  let days;
+  if (session.multiDay && session.dayTimes && Object.keys(session.dayTimes).length) {
+    days = Object.keys(session.dayTimes)
+      .map(Number)
+      .filter((n) => n > 0)
+      .sort((a, b) => a - b)
+      .map((dayNum) => ({
+        label: `Day ${dayNum}`,
+        date: getDayDate(session.startDate || session.date, dayNum),
+        start: session.dayTimes[dayNum]?.startTime,
+        end: session.dayTimes[dayNum]?.endTime,
+      }));
+  } else {
+    days = [{ label: '', date: session.date, start: session.startTime, end: session.endTime }];
+  }
+
+  return days.map((day) => {
+    const base = parseTrainingDateOnly(day.date);
+    if (!base) return null;
+    const startClock = parseTrainingClock(day.start);
+    const endClock = parseTrainingClock(day.end);
+    if (!startClock) {
+      const next = new Date(base);
+      next.setDate(next.getDate() + 1);
+      return { title: day.label && days.length > 1 ? `${title} (${day.label})` : title, label: day.label, location, description, allDay: true, start: base, end: next };
+    }
+    const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), startClock.hours, startClock.minutes);
+    let end = endClock
+      ? new Date(base.getFullYear(), base.getMonth(), base.getDate(), endClock.hours, endClock.minutes)
+      : new Date(start.getTime() + 60 * 60 * 1000);
+    if (end <= start) end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
+    return { title: day.label && days.length > 1 ? `${title} (${day.label})` : title, label: day.label, location, description, allDay: false, start, end };
+  }).filter(Boolean);
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const calDate = (d) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+const calLocal = (d) => `${calDate(d)}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
+function calIsoWithOffset(d) {
+  const offset = -d.getTimezoneOffset();
+  const sign = offset >= 0 ? '+' : '-';
+  const abs = Math.abs(offset);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:00${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+}
+
+function escapeIcsText(value) {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+
+function foldIcsLine(line) {
+  if (line.length <= 73) return line;
+  const parts = [];
+  for (let i = 0; i < line.length; i += 73) parts.push((i ? ' ' : '') + line.slice(i, i + 73));
+  return parts.join('\r\n');
+}
+
+function buildTrainingIcs(events) {
+  const now = new Date();
+  const stamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PoolPro//Training Signup//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  events.forEach((event, idx) => {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${calLocal(event.start)}-${idx}-${Math.random().toString(36).slice(2, 10)}@poolpro`,
+      `DTSTAMP:${stamp}`,
+      event.allDay ? `DTSTART;VALUE=DATE:${calDate(event.start)}` : `DTSTART:${calLocal(event.start)}`,
+      event.allDay ? `DTEND;VALUE=DATE:${calDate(event.end)}` : `DTEND:${calLocal(event.end)}`,
+      `SUMMARY:${escapeIcsText(event.title)}`,
+      `LOCATION:${escapeIcsText(event.location)}`,
+      `DESCRIPTION:${escapeIcsText(event.description)}`,
+      'BEGIN:VALARM',
+      'TRIGGER:-PT1H',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(event.title)}`,
+      'END:VALARM',
+      'END:VEVENT'
+    );
+  });
+  lines.push('END:VCALENDAR');
+  return lines.map(foldIcsLine).join('\r\n') + '\r\n';
+}
+
+function downloadTrainingIcs(session, events) {
+  const ics = buildTrainingIcs(events);
+  const isAppleTouch = /iP(hone|ad|od)/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isAppleTouch) {
+    // iPhone/iPad open a calendar file straight into the "Add to Calendar" sheet
+    window.location.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
+    return;
+  }
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const slug = String(session.trainingType || 'training').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  link.href = url;
+  link.download = `${slug || 'training'}-${session.startDate || session.date || 'event'}.ics`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function getTrainingCalendarLinks(event) {
+  const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })();
+  const google = new URL('https://calendar.google.com/calendar/render');
+  google.searchParams.set('action', 'TEMPLATE');
+  google.searchParams.set('text', event.title);
+  google.searchParams.set('dates', event.allDay ? `${calDate(event.start)}/${calDate(event.end)}` : `${calLocal(event.start)}/${calLocal(event.end)}`);
+  google.searchParams.set('details', event.description);
+  google.searchParams.set('location', event.location);
+  if (tz && !event.allDay) google.searchParams.set('ctz', tz);
+
+  const outlook = (host) => {
+    const url = new URL(`https://${host}/calendar/0/deeplink/compose`);
+    url.searchParams.set('path', '/calendar/action/compose');
+    url.searchParams.set('rru', 'addevent');
+    url.searchParams.set('subject', event.title);
+    url.searchParams.set('startdt', event.allDay ? `${event.start.getFullYear()}-${pad2(event.start.getMonth() + 1)}-${pad2(event.start.getDate())}` : calIsoWithOffset(event.start));
+    url.searchParams.set('enddt', event.allDay ? `${event.end.getFullYear()}-${pad2(event.end.getMonth() + 1)}-${pad2(event.end.getDate())}` : calIsoWithOffset(event.end));
+    url.searchParams.set('allday', event.allDay ? 'true' : 'false');
+    url.searchParams.set('body', event.description);
+    url.searchParams.set('location', event.location);
+    return url.toString();
+  };
+
+  const yahoo = new URL('https://calendar.yahoo.com/');
+  yahoo.searchParams.set('v', '60');
+  yahoo.searchParams.set('title', event.title);
+  if (event.allDay) {
+    yahoo.searchParams.set('st', calDate(event.start));
+    yahoo.searchParams.set('dur', 'allday');
+  } else {
+    yahoo.searchParams.set('st', calLocal(event.start));
+    yahoo.searchParams.set('et', calLocal(event.end));
+  }
+  yahoo.searchParams.set('desc', event.description);
+  yahoo.searchParams.set('in_loc', event.location);
+
+  return {
+    google: google.toString(),
+    outlook: outlook('outlook.live.com'),
+    office: outlook('outlook.office.com'),
+    yahoo: yahoo.toString(),
+  };
+}
+
+function getTrainingCalendarModal() {
+  let modal = document.getElementById('trainingCalendarModal');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.id = 'trainingCalendarModal';
+  modal.className = 'modal training-signup-confirm-modal training-calendar-modal';
+  modal.style.display = 'none';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'trainingCalendarModalTitle');
+  modal.innerHTML = `
+    <div class="modal-content training-signup-confirm-card">
+      <div class="modal-header">
+        <h2 id="trainingCalendarModalTitle">Add to Calendar</h2>
+        <button type="button" class="attendance-close-btn" data-calendar-close aria-label="Close">&times;</button>
+      </div>
+      <div class="training-signup-confirm-body training-calendar-body"></div>
+    </div>
+  `;
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal || event.target.closest('[data-calendar-close]')) closeTrainingAnimatedModal(modal);
+  });
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function openTrainingCalendarChooser(session) {
+  const events = getTrainingCalendarEvents(session);
+  if (!events.length) {
+    setMyTrainingsStatus('This training does not have a date yet, so it cannot be added to a calendar.', true);
+    return;
+  }
+  const modal = getTrainingCalendarModal();
+  const body = modal.querySelector('.training-calendar-body');
+  const links = events.map(getTrainingCalendarLinks);
+  const multi = events.length > 1;
+  const webRow = (key, name, hint) => {
+    const buttons = links.map((l, i) => `<a class="submit-btn secondary-btn training-calendar-option" href="${escapeTrainingHtml(l[key])}" target="_blank" rel="noopener">${multi ? escapeTrainingHtml(events[i].label || `Day ${i + 1}`) : 'Add'}</a>`).join('');
+    return `<div class="training-calendar-row"><div class="training-calendar-name"><strong>${name}</strong><span>${hint}</span></div><div class="training-calendar-buttons">${buttons}</div></div>`;
+  };
+  body.innerHTML = `
+    <p class="training-signup-modal-copy">Choose your calendar app. You will be able to review the event before it is saved.${multi ? ' Each training day is added as its own event.' : ''}</p>
+    <div class="training-calendar-row">
+      <div class="training-calendar-name"><strong>Apple Calendar</strong><span>iPhone, iPad, Mac</span></div>
+      <div class="training-calendar-buttons"><button type="button" class="submit-btn secondary-btn training-calendar-option" data-calendar-ics>Add</button></div>
+    </div>
+    ${webRow('google', 'Google Calendar', 'Android, Gmail')}
+    ${webRow('outlook', 'Outlook.com', 'Outlook, Hotmail, Live')}
+    ${webRow('office', 'Microsoft 365', 'Work or school Outlook')}
+    ${webRow('yahoo', 'Yahoo Calendar', 'Yahoo Mail')}
+    <div class="training-calendar-row">
+      <div class="training-calendar-name"><strong>Other calendar app</strong><span>Samsung, Outlook desktop, and others (.ics file)</span></div>
+      <div class="training-calendar-buttons"><button type="button" class="submit-btn secondary-btn training-calendar-option" data-calendar-ics>Download</button></div>
+    </div>
+  `;
+  body.querySelectorAll('[data-calendar-ics]').forEach((btn) => {
+    btn.addEventListener('click', () => downloadTrainingIcs(session, events));
+  });
+  openTrainingModal(modal);
 }
 
 // ---------- Lifeguard / Supervisor view switching ----------
@@ -2612,7 +3263,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     adminMessage: document.getElementById('adminMessage'),
 
     adminTablesContainer: document.getElementById('adminScheduledTablesContainer'),
-    publicTablesContainer: document.getElementById('publicScheduledTablesContainer')
+    publicTablesContainer: document.getElementById('publicScheduledTablesContainer'),
+    myTrainingsContainer: document.getElementById('myTrainingsContainer'),
+    publicTypeFilter: document.getElementById('publicTrainingTypeFilter'),
+    publicCityFilter: document.getElementById('publicTrainingCityFilter')
   };
 
   // Numeric-only Capacity
@@ -2633,8 +3287,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(trainingSessions)); } catch (_) {}
     } else {
       trainingSessions = loadSessions();
-      // If localStorage has sessions but Firestore doesn't, push them up
-      if (trainingSessions.length > 0 && window.syncTrainingSessionsToFirestore) {
+      // Only when the read succeeded and the live schedule is truly empty may a supervisor's
+      // saved copy be pushed up. A failed read (null) must never overwrite the live schedule.
+      if (Array.isArray(firestoreSessions) && trainingSessions.length > 0
+        && hasTrainingSetupPermission() && window.syncTrainingSessionsToFirestore) {
         window.syncTrainingSessionsToFirestore(trainingSessions);
       }
     }

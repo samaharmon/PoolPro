@@ -11,8 +11,8 @@ const TRAINING_SHEET_ID = '1fQnvWYTX_nQrE1YgK5aJYX40N2aPHPxw0UzR4hdJXmQ';
 const SHEETS_API = `https://sheets.googleapis.com/v4/spreadsheets/${TRAINING_SHEET_ID}`;
 
 const MONTH_LABELS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const NCOLS = 6; // A–F
-const COLUMN_WIDTHS_PX = [110, 73, 151, 151, 151, 110]; // Excel widths 15 / 9.66 / 20.83 ×3 / 15
+const NCOLS = 7; // A–G
+const COLUMN_WIDTHS_PX = [110, 73, 151, 151, 151, 221, 110]; // Excel widths 15 / 9.66 / 20.83 ×3 / 30.83 / 15
 
 const STYLE = {
   font: 'Cambria',
@@ -75,17 +75,27 @@ function getDayDate(startDate, dayNum) {
   return formatDateInputValue(d);
 }
 
-function getDateTimeText(session) {
+// Date & Time lines, as in attendance_template.xlsx:
+// one day  -> "Friday, Jun 12, 2026 — 9:00 AM - 10:30 AM" on one line (column B)
+// multi-day -> "Friday, Jun 12, 2026 to Sunday, Jun 14, 2026" (column B), then one
+//              "Day N: 9:00 AM - 10:00 PM" line per day starting in column C
+function getDateTimeLines(session) {
   const startTime = session.startTime || session.time || '';
   if (session.multiDay && session.dayTimes && typeof session.dayTimes === 'object' && Object.keys(session.dayTimes).length) {
-    return Object.keys(session.dayTimes).sort((a, b) => Number(a) - Number(b)).map((dayNum) => {
+    const days = Object.keys(session.dayTimes).map(Number).filter((n) => n > 0).sort((a, b) => a - b);
+    const start = session.startDate || session.date;
+    const first = formatDateNice(getDayDate(start, days[0]));
+    const last = formatDateNice(getDayDate(start, days[days.length - 1]));
+    const lines = [{ col: 1, text: days.length > 1 ? `${first} to ${last}` : first }];
+    days.forEach((dayNum) => {
       const dt = session.dayTimes[dayNum] || {};
       const timeRange = formatTimeRange(dt.startTime, dt.endTime);
-      return `Day ${dayNum}: ${formatDateNice(getDayDate(session.startDate || session.date, Number(dayNum)))}${timeRange ? ` / ${timeRange}` : ''}`;
-    }).join(' / ');
+      lines.push({ col: 2, text: `Day ${dayNum}: ${timeRange}`.trim() });
+    });
+    return lines;
   }
   const timeRange = formatTimeRange(startTime, session.endTime);
-  return [formatDateNice(session.date), timeRange].filter(Boolean).join(' / ');
+  return [{ col: 1, text: [formatDateNice(session.date), timeRange].filter(Boolean).join(' \u2014 ') }];
 }
 
 function formatPhone(raw) {
@@ -139,12 +149,13 @@ function findEmployee(employees, attendee) {
 function buildSection(session, employees) {
   const rows = (Array.isArray(session.attendees) ? session.attendees : []).map((a, idx) => {
     const r = mergeSources(a, findEmployee(employees, a || {}));
-    return [idx + 1, a.attended ? 'Yes' : 'No', r.firstName || '', r.lastName || '', r.homePool || '', formatPhone(r.phone)];
+    const email = r.email || [r.employeeId, r.id, r.username].find((v) => String(v || '').includes('@')) || '';
+    return [idx + 1, a.attended ? 'Yes' : 'No', r.firstName || '', r.lastName || '', r.homePool || '', email.toLowerCase(), formatPhone(r.phone)];
   });
   return {
     trainingType: session.trainingType || '',
-    dateTime: getDateTimeText(session),
-    location: [session.pool, session.address].filter(Boolean).join(', '),
+    dateTimeLines: getDateTimeLines(session),
+    location: [session.pool, session.address].filter(Boolean).join(': '),
     rows,
   };
 }
@@ -207,8 +218,11 @@ function buildMonthGrid(sections) {
     if (sIdx > 0) { blank(); blank(); }
     sectionRows.push(grid.length);
 
-    const info = [['Training Type:', section.trainingType], ['Date & Time:', section.dateTime], ['Location:', section.location]];
-    info.forEach(([label, value], i) => {
+    // [label, value, column the value starts in]; extra Date & Time lines have no label
+    const info = [['Training Type:', section.trainingType, 1]];
+    section.dateTimeLines.forEach((line, i) => info.push([i === 0 ? 'Date & Time:' : '', line.text, line.col]));
+    info.push(['Location:', section.location, 1]);
+    info.forEach(([label, value, valueCol], i) => {
       const top = i === 0 ? thick : undefined;
       const bottom = i === info.length - 1 ? thick : undefined;
       const cells = [cell(label, {
@@ -217,9 +231,10 @@ function buildMonthGrid(sections) {
         backgroundColorStyle: { rgbColor: rgb(STYLE.dark) },
         borders: { left: thick, right: thick, top, bottom },
       })];
-      // Value sits in B and overflows across the empty C–F (not merged, same as the template)
+      // Value sits in B (or C for the per-day lines) and overflows across the empty cells
+      // to its right (not merged, same as the template)
       for (let c = 1; c < NCOLS; c++) {
-        cells.push(cell(c === 1 ? value : null, {
+        cells.push(cell(c === valueCol ? value : null, {
           ...base,
           backgroundColorStyle: { rgbColor: rgb(STYLE.light) },
           borders: { left: c === 1 ? thick : undefined, right: c === NCOLS - 1 ? thick : undefined, top, bottom },
@@ -230,14 +245,14 @@ function buildMonthGrid(sections) {
 
     blank(18);
 
-    pushRow(['', 'Attended', 'Preferred First Name', 'Last Name', 'Home Pool', 'Phone Number'].map((label, c) => cell(label, {
+    pushRow(['', 'Attended', 'Legal First Name', 'Last Name', 'Home Pool', 'Email Address', 'Phone Number'].map((label, c) => cell(label, {
       ...base,
       textFormat: textFormat({ bold: true, color: STYLE.light, size: TABLE_FONT_SIZE }),
       backgroundColorStyle: { rgbColor: rgb(STYLE.dark) },
       borders: { left: c === 0 ? thick : undefined, right: c === NCOLS - 1 ? thick : undefined, top: thick, bottom: thick },
     })), 18);
 
-    const dataRows = section.rows.length ? section.rows : [['', '', 'No attendees', '', '', '']];
+    const dataRows = section.rows.length ? section.rows : [['', '', 'No attendees', '', '', '', '']];
     dataRows.forEach((values, i) => {
       const isLast = i === dataRows.length - 1;
       const band = rgb(i % 2 === 0 ? STYLE.light : STYLE.band);
@@ -260,7 +275,7 @@ function buildMonthGrid(sections) {
 }
 
 // Like Excel, the tab keeps empty rows and columns past the content, all Cambria 12,
-// default rows 16 pt and columns G onward at the template's default width (10.83 → 81 px).
+// default rows 16 pt and columns H onward at the template's default width (10.83 → 81 px).
 const EXTRA_ROWS = 20;
 const TOTAL_COLS = 26; // A–Z
 const DEFAULT_COL_PX = 81;

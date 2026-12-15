@@ -10431,3 +10431,182 @@ select:not([multiple]):not([size]) {
   color: #f0c9b6;
   margin-bottom: 2px;
 }
+
+/* ---- Collapsible page sections (To Do List, Alerts and Reminders) ---- */
+.form-container.pp-panel-stack,
+body.dark-mode .form-container.pp-panel-stack {
+  display: grid;
+  gap: 22px;
+  background: transparent !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+
+.pp-panel {
+  background: #2c2c2c;
+  border: 1px solid rgba(105, 20, 14, 0.7);
+  box-shadow: 0 8px 10px rgba(0, 0, 0, 0.2);
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: 0;
+}
+
+.pp-panel-heading,
+.form-container .section h2.pp-panel-heading,
+.alerts-reminders-section h4.pp-panel-heading {
+  margin: 0 !important;
+  padding: 0;
+  font-size: inherit;
+}
+
+.pp-panel-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #fff !important;
+  padding: 20px 28px;
+  margin: 0;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pp-panel-toggle:hover .pp-panel-title,
+.pp-panel-toggle:focus-visible .pp-panel-title {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pp-panel-toggle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.pp-panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pp-panel-count {
+  flex: 0 0 auto;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+/* Chevron: points down when open, right when folded */
+.pp-panel-arrow {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  margin: 0 4px 4px 0;
+  border-right: 3px solid currentColor;
+  border-bottom: 3px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 180ms ease;
+}
+
+.pp-panel.is-collapsed > .pp-panel-heading .pp-panel-arrow,
+.pp-subpanel.is-collapsed > .pp-panel-heading .pp-panel-arrow {
+  transform: rotate(-45deg);
+  margin: 0 6px 0 0;
+}
+
+.pp-panel-body {
+  padding: 0 28px 28px;
+  min-width: 0;
+}
+
+.pp-panel.is-collapsed > .pp-panel-body,
+.pp-subpanel.is-collapsed > .pp-panel-body {
+  display: none;
+}
+
+.pp-subpanel {
+  margin-top: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.18);
+  min-width: 0;
+}
+
+.pp-subpanel > .pp-panel-heading .pp-panel-toggle {
+  font-size: 1.1rem;
+  padding: 14px 18px;
+}
+
+.pp-subpanel > .pp-panel-body {
+  padding: 0 18px 18px;
+}
+
+.pp-pagination-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 14px 0 4px;
+}
+
+.pp-pagination-row .emp-pagination-select,
+.todo-page .pp-pagination-row select.training-filter-select.emp-pagination-select {
+  width: auto !important;
+  flex: 0 0 auto;
+  min-width: 150px;
+}
+
+@media (max-width: 600px) {
+  .pp-panel-toggle { padding: 16px 18px; font-size: 1.15rem; }
+  .pp-panel-body { padding: 0 16px 18px; }
+  .pp-subpanel > .pp-panel-body { padding: 0 12px 12px; }
+}
+
+/* Alerts and Reminders page: separate containers, styled like the To Do List page */
+.alerts-reminders-section.alerts-panel-group {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  min-width: 0;
+}
+
+.alerts-panel-group .pp-panel-body > .alerts-type-toggle {
+  margin-top: 4px;
+}
+
+.alerts-panel-group .alerts-reminders-form {
+  margin-top: 18px;
+  padding: 0;
+}
+
+.alerts-panel-group .todo-pool-pickers {
+  margin-bottom: 4px;
+}
+
+.alerts-reminder-card-details {
+  margin: 0;
+  color: #c7c7c7;
+  line-height: 1.4;
+}
+
+.alerts-reminder-type-chip--alert {
+  border-color: #ff7a7e !important;
+  color: #ff7a7e !important;
+}
+
+.alerts-reminder-type-chip--reminder {
+  border-color: #f2c94c !important;
+  color: #f2c94c !important;
+}
+
+.alerts-reminder-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

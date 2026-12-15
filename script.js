@@ -1813,6 +1813,7 @@ function findEmployeeForLifeguardAccount(account = {}) {
 const SESSION_LOGIN_ROLE_LABELS = {
   lifeguard: 'Lifeguard',
   attendant: 'Pool Attendant',
+  coach: 'Swim Coach',
   manager: 'Pool Manager',
   supervisor: 'Supervisor',
 };
@@ -2467,6 +2468,78 @@ function setSelectValueKeepingSaved(select, value) {
 
 window.poolproFilterPoolsByMarket = filterPoolsBySelectedMarkets;
 
+// ---- Collapsible page sections (To Do List, Alerts and Reminders) ----
+// Markup: .pp-panel or .pp-subpanel > .pp-panel-heading > button.pp-panel-toggle, then .pp-panel-body.
+// The "is-collapsed" class folds the section; the arrow beside the title shows the state.
+function setPoolProPanelOpen(panel, open) {
+  if (!panel) return;
+  panel.classList.toggle('is-collapsed', !open);
+  const toggle = panel.querySelector(':scope > .pp-panel-heading > .pp-panel-toggle, :scope > .pp-panel-toggle');
+  toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+window.poolproSetPanelOpen = setPoolProPanelOpen;
+
+document.addEventListener('click', (event) => {
+  const toggle = event.target.closest?.('.pp-panel-toggle');
+  if (!toggle) return;
+  const panel = toggle.closest('.pp-panel, .pp-subpanel');
+  if (!panel) return;
+  event.preventDefault();
+  setPoolProPanelOpen(panel, panel.classList.contains('is-collapsed'));
+});
+
+// ---- Table paging: at most 10 listings per page, with back / page select / forward centered below ----
+const POOLPRO_PAGE_SIZE = 10;
+
+function getPoolProPage(items, page, pageSize = POOLPRO_PAGE_SIZE) {
+  const list = Array.isArray(items) ? items : [];
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  const current = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  return { page: current, totalPages, items: list.slice((current - 1) * pageSize, current * pageSize) };
+}
+
+// Fills `host` with the page controls (or empties it when there is only one page)
+function renderPoolProPagination(host, page, totalPages, onChange) {
+  if (!host) return;
+  host.innerHTML = '';
+  if (totalPages <= 1) return;
+  const row = document.createElement('div');
+  row.className = 'emp-pagination-row pp-pagination-row';
+
+  const makeArrow = (label, text, target, enabled) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'emp-pagination-arrow';
+    button.textContent = text;
+    button.setAttribute('aria-label', label);
+    if (enabled) button.addEventListener('click', () => onChange(target));
+    else {
+      button.style.visibility = 'hidden';
+      button.disabled = true;
+    }
+    return button;
+  };
+
+  row.appendChild(makeArrow('Previous page', '←', page - 1, page > 1));
+  const select = document.createElement('select');
+  select.className = 'training-filter-select emp-pagination-select';
+  select.setAttribute('aria-label', 'Page');
+  for (let p = 1; p <= totalPages; p++) {
+    const option = document.createElement('option');
+    option.value = String(p);
+    option.textContent = `Page ${p}`;
+    if (p === page) option.selected = true;
+    select.appendChild(option);
+  }
+  select.addEventListener('change', () => onChange(Number(select.value)));
+  row.appendChild(select);
+  row.appendChild(makeArrow('Next page', '→', page + 1, page < totalPages));
+  host.appendChild(row);
+}
+
+window.poolproGetPage = getPoolProPage;
+window.poolproRenderPagination = renderPoolProPagination;
+
 // Build market→pools map, sorted alphabetically within each market
 function groupPoolsByMarket(pools) {
   const map = {};
@@ -2753,6 +2826,7 @@ const DELETE_AUTH_USER_FUNCTION_URL = 'https://us-central1-chemlog-43c08.cloudfu
 const ROLE_DEFINITIONS = [
   { key: 'lifeguard', label: 'Lifeguard' },
   { key: 'attendant', label: 'Pool Attendant' },
+  { key: 'swimCoach', label: 'Swim Coach' },
   { key: 'poolManager', label: 'Pool Manager' },
   { key: 'supervisor', label: 'Supervisor' },
 ];
@@ -2762,6 +2836,10 @@ const ROLE_KEY_ALIASES = {
   attendant: 'attendant',
   'gate attendant': 'attendant',
   gate: 'attendant',
+  'pool attendant': 'attendant',
+  swimcoach: 'swimCoach',
+  'swim coach': 'swimCoach',
+  coach: 'swimCoach',
   manager: 'poolManager',
   poolmanager: 'poolManager',
   'pool manager': 'poolManager',
@@ -2822,6 +2900,25 @@ const ROLE_DEFAULT_PERMISSIONS = {
     rulesEditor: false,
     settings: true,
   },
+  // Swim coaches: Training Signup and Settings (Account Management) only
+  swimCoach: {
+    poolChemistryLog: false,
+    trainingSignup: true,
+    cleanlinessReport: false,
+    desLogbooks: false,
+    managerialReport: false,
+    operationalStatusLog: false,
+    inventory: false,
+    todoList: false,
+    resources: false,
+    desPreInspection: false,
+    poolChemistryDashboard: false,
+    trainingSetup: false,
+    performanceTracking: false,
+    auditingForms: false,
+    rulesEditor: false,
+    settings: true,
+  },
   poolManager: {
     poolChemistryLog: true,
     trainingSignup: true,
@@ -2867,12 +2964,13 @@ function timestampToMillis(value) {
 
 function normalizeAccessMode(value) {
   const mode = (value || '').toString().trim().toLowerCase();
-  return ['attendant', 'lifeguard', 'manager', 'supervisor'].includes(mode) ? mode : '';
+  return ['attendant', 'lifeguard', 'coach', 'manager', 'supervisor'].includes(mode) ? mode : '';
 }
 
 function getRoleKeyForAccessMode(accessMode) {
   if (accessMode === 'manager') return 'poolManager';
   if (accessMode === 'attendant') return 'attendant';
+  if (accessMode === 'coach') return 'swimCoach';
   if (accessMode === 'supervisor') return 'supervisor';
   return 'lifeguard';
 }
@@ -3062,18 +3160,21 @@ function isAccessModeAllowedForKeys(mode, keys = []) {
   if (requestedMode === 'attendant') {
     return supervisorMember || managerMember || hasRoleMembershipForKeys(normalizedKeys, 'attendant');
   }
+  if (requestedMode === 'coach') {
+    return supervisorMember || hasRoleMembershipForKeys(normalizedKeys, 'swimCoach');
+  }
   const explicitRole = ROLE_DEFINITIONS.some(({ key }) => hasRoleMembershipForKeys(normalizedKeys, key));
   return supervisorMember || managerMember || hasRoleMembershipForKeys(normalizedKeys, 'lifeguard') || !explicitRole;
 }
 
-const ACCESS_MODE_RANK = { supervisor: 3, manager: 2, lifeguard: 1, attendant: 1 };
+const ACCESS_MODE_RANK = { supervisor: 3, manager: 2, lifeguard: 1, attendant: 1, coach: 1 };
 
 // A stored access mode is only honored if this person actually holds that role;
 // otherwise fall back to the highest mode they do hold (never a higher one).
 function resolveAllowedAccessMode(accessMode, keys) {
   const requested = normalizeAccessMode(accessMode) || 'lifeguard';
   if (!rolesPermissionsLoaded || isAccessModeAllowedForKeys(requested, keys)) return requested;
-  const fallback = ['manager', 'lifeguard', 'attendant']
+  const fallback = ['manager', 'lifeguard', 'attendant', 'coach']
     .filter((mode) => mode !== requested && ACCESS_MODE_RANK[mode] <= ACCESS_MODE_RANK[requested])
     .find((mode) => isAccessModeAllowedForKeys(mode, keys));
   return fallback || null;
@@ -3931,7 +4032,8 @@ function generateAlertReminderId() {
 
 const ALERT_REMINDER_ROLE_OPTIONS = [
   { key: 'lifeguard', label: 'Lifeguard' },
-  { key: 'attendant', label: 'Gate Attendant' },
+  { key: 'attendant', label: 'Pool Attendant' },
+  { key: 'swimCoach', label: 'Swim Coach' },
   { key: 'poolManager', label: 'Pool Manager' },
   { key: 'supervisor', label: 'Supervisor' },
 ];
@@ -4097,6 +4199,46 @@ function ensureAlertsRemindersSettingsSection() {
   }
 
   section.innerHTML = `
+    <div class="pp-panel alerts-panel" id="alertsExistingPanel">
+      <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Existing Alerts and Reminders</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+      <div class="pp-panel-body">
+        <div class="todo-pool-pickers alerts-pool-pickers">
+          <div class="form-group todo-multi-select" id="alertsMarketPicker">
+            <span class="todo-multi-select-label" id="alertsMarketLabel">Market</span>
+            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="alertsMarketLabel alertsMarketSummary">
+              <span class="todo-multi-select-summary" id="alertsMarketSummary">Loading markets...</span>
+              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="todo-multi-select-panel" role="group" aria-labelledby="alertsMarketLabel" hidden></div>
+          </div>
+          <div class="form-group todo-multi-select" id="alertsFacilityPicker">
+            <span class="todo-multi-select-label" id="alertsFacilityLabel">Facility</span>
+            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="alertsFacilityLabel alertsFacilitySummary">
+              <span class="todo-multi-select-summary" id="alertsFacilitySummary">Loading pools...</span>
+              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="todo-multi-select-panel" role="group" aria-labelledby="alertsFacilityLabel" hidden></div>
+          </div>
+        </div>
+        <div class="pp-subpanel" id="alertsActivePanel">
+          <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Active Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+          <div class="pp-panel-body">
+            <div id="activeAlertsRemindersList" class="todo-list alerts-reminders-list"></div>
+            <div id="activeAlertsRemindersPager" class="pp-pagination-host"></div>
+          </div>
+        </div>
+        <div class="pp-subpanel is-collapsed" id="alertsFuturePanel">
+          <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Future Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+          <div class="pp-panel-body">
+            <div id="futureAlertsRemindersList" class="todo-list alerts-reminders-list"></div>
+            <div id="futureAlertsRemindersPager" class="pp-pagination-host"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="pp-panel is-collapsed alerts-panel" id="alertsGeneratorPanel">
+      <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Alert and Reminder Generator</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+      <div class="pp-panel-body">
     <div class="alerts-type-toggle" role="group" aria-label="Message type">
       <div class="alerts-type-choice">
         <button type="button" class="alerts-type-option active" data-alert-type="alert" aria-pressed="true">Alert</button>
@@ -4194,16 +4336,23 @@ function ensureAlertsRemindersSettingsSection() {
       </div>
       <p class="form-message" id="alertsReminderMessage"></p>
     </div>
-    <div class="alerts-reminders-list-section">
-      <h4>Currently Deployed Alerts and Reminders</h4>
-      <p class="alerts-reminders-list-hint">Click messages to edit.</p>
-      <div id="activeAlertsRemindersList" class="alerts-reminders-list"></div>
+      </div>
     </div>
-    <div class="alerts-reminders-list-section">
-      <h4>History</h4>
-      <div id="alertsRemindersHistoryList" class="alerts-reminders-list"></div>
+    <div class="pp-panel is-collapsed alerts-panel" id="alertsFavoritesPanel">
+      <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Favorites</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+      <div class="pp-panel-body">
+        <div id="alertsRemindersFavoritesTable" class="todo-table-host"></div>
+      </div>
+    </div>
+    <div class="pp-panel is-collapsed alerts-panel" id="alertsHistoryPanel">
+      <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">History</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+      <div class="pp-panel-body">
+        <div id="alertsRemindersHistoryList" class="todo-table-host"></div>
+      </div>
     </div>
   `;
+  section.classList.add('alerts-panel-group');
+  host.classList.add('pp-panel-stack');
   section.dataset.alertsRemindersReady = 'true';
   if (wasNew) section.dataset.accordionReady = '';
   setupAlertsRemindersUI();
@@ -4232,7 +4381,7 @@ function applyPendingAlertReminderDraft() {
   const saveBtn = document.getElementById('alertReminderSaveBtn');
   if (saveBtn) saveBtn.textContent = 'Deploy Reminder';
   setAlertsReminderMessage(draft.notice || 'Filled in from a To Do List item. Review the settings, then deploy.');
-  document.getElementById('alertsRemindersSettings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  openAlertsGeneratorPanel();
 }
 
 function sanitizeReminderHtml(rawHtml) {
@@ -4545,6 +4694,7 @@ function normalizeAlertReminder(item = {}) {
     updatedAt: item.updatedAt || item.createdAt || new Date().toISOString(),
     deletedAt: item.deletedAt || '',
     redeployedAt: item.redeployedAt || '',
+    favorite: item.favorite === true,
   };
 }
 
@@ -4646,6 +4796,7 @@ function populateAlertsReminderForm(reminder, source = 'active') {
   const saveBtn = document.getElementById('alertReminderSaveBtn');
   if (saveBtn) saveBtn.textContent = source === 'active' ? 'Update Reminder' : 'Redeploy Reminder';
   setAlertsReminderMessage(source === 'active' ? 'Editing deployed reminder.' : 'History item loaded. Deploy to redeploy it.');
+  if (source !== 'draft') openAlertsGeneratorPanel();
 }
 
 function joinAlertReminderDateTime(date, time) {
@@ -4733,74 +4884,409 @@ async function handleSaveAlertReminder() {
   }
 }
 
-function renderReminderListItem(reminder, source) {
-  const item = document.createElement('div');
-  item.className = 'alerts-reminder-list-item';
-  item.dataset.alertReminderId = reminder.id;
-  item.dataset.alertReminderSource = source;
+// ---- Alerts and Reminders page: Existing (Active / Future), Favorites and History ----
+// Page and filter state lives on window so it is safe to use at any point during startup.
+const ALERTS_FILTER_STORAGE_KEY = 'poolproAlertsFilterSelection';
 
-  const deleteBtn = document.createElement('button');
-  deleteBtn.type = 'button';
-  deleteBtn.className = 'alerts-reminder-delete';
-  deleteBtn.textContent = '×';
-  deleteBtn.setAttribute('aria-label', 'Delete reminder');
-  deleteBtn.hidden = source !== 'active';
-  item.appendChild(deleteBtn);
+function getAlertsListState() {
+  if (!window.__poolproAlertsListState) {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(ALERTS_FILTER_STORAGE_KEY) || '{}') || {};
+    } catch (_) {
+      saved = {};
+    }
+    window.__poolproAlertsListState = {
+      pages: { active: 1, future: 1, favorites: 1, history: 1 },
+      markets: Array.isArray(saved.markets) ? saved.markets : [],
+      pools: Array.isArray(saved.pools) ? saved.pools : [],
+    };
+  }
+  return window.__poolproAlertsListState;
+}
 
-  // Eye: shows the popup exactly as employees will see it
-  const previewBtn = document.createElement('button');
-  previewBtn.type = 'button';
-  previewBtn.className = 'alerts-reminder-preview';
-  previewBtn.setAttribute('aria-label', 'Preview what employees will see');
-  previewBtn.title = 'Preview what employees will see';
-  previewBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-  item.appendChild(previewBtn);
+function rememberAlertsFilterSelection() {
+  const state = getAlertsListState();
+  try {
+    localStorage.setItem(ALERTS_FILTER_STORAGE_KEY, JSON.stringify({ markets: state.markets, pools: state.pools }));
+  } catch (_) { /* storage unavailable */ }
+}
 
-  const loadBtn = document.createElement('button');
-  loadBtn.type = 'button';
-  loadBtn.className = 'alerts-reminder-load';
-  const preview = stripReminderText(reminder.html) || 'Untitled reminder';
-  const rolesLabel = getAlertReminderRoleLabels(reminder.roles).join(', ');
-  const fontSizeLabel = reminder.fontSize ? ` • Font ${reminder.fontSize}px` : '';
+function openAlertsGeneratorPanel() {
+  const panel = document.getElementById('alertsGeneratorPanel');
+  if (!panel) return;
+  setPoolProPanelOpen(panel, true);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function findAlertReminderEntry(id, source = '') {
+  if (!id) return null;
+  const lists = source === 'history'
+    ? [alertsRemindersData.history, alertsRemindersData.active]
+    : [alertsRemindersData.active, alertsRemindersData.history];
+  for (const list of lists) {
+    const match = (list || []).find((entry) => entry.id === id);
+    if (match) return match;
+  }
+  return null;
+}
+
+function getAlertReminderStartAt(reminder) {
+  const date = parseDateOnly(reminder?.startDate);
+  return date ? setDateTimeFromTime(date, reminder.startTime) : null;
+}
+
+function getAlertReminderEndAt(reminder) {
+  const date = parseDateOnly(reminder?.endDate);
+  return date ? setDateTimeFromTime(date, reminder.endTime) : null;
+}
+
+// Future = deployed, but its start date and time have not arrived, so no employee has seen it yet
+function isAlertReminderFuture(reminder, now = new Date()) {
+  const start = getAlertReminderStartAt(reminder);
+  return !!start && start > now;
+}
+
+function formatAlertReminderDateTime(date) {
+  if (!date || Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString([], { month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function getAlertReminderDetailText(reminder) {
+  const parts = [];
+  if (reminder.fontSize) parts.push(`Font ${reminder.fontSize}px`);
   const excludedCount = normalizeAlertReminderExcludedEmployees(reminder.excludedEmployees).length;
-  const excludedLabel = excludedCount ? ` • Excludes ${excludedCount} employee${excludedCount === 1 ? '' : 's'}` : '';
+  if (excludedCount) parts.push(`Excludes ${excludedCount} employee${excludedCount === 1 ? '' : 's'}`);
   const excludedStaffCount = normalizeAlertReminderExcludedFacilities(reminder.excludedFacilities).length;
-  const excludedStaffLabel = excludedStaffCount ? ` • Excludes ${excludedStaffCount} staff${excludedStaffCount === 1 ? '' : 's'}` : '';
+  if (excludedStaffCount) parts.push(`Excludes ${excludedStaffCount} staff${excludedStaffCount === 1 ? '' : 's'}`);
   const cancelConfig = getAlertCancelFormConfig(reminder.cancelFormKey);
-  const cancelLabel = cancelConfig?.completionType === 'weeklyBackwash'
-    ? ' • Cancels when weekly backwashing is complete'
-    : reminder.cancelFormKey
-      ? ` • Cancels when ${getAlertCancelFormLabel(reminder.cancelFormKey)} is submitted ${getAlertCancelPeriodLabel(reminder.cancelPeriod)}`
-      : '';
-  const continueLabel = reminder.continueUntilComplete ? ' • Displays at each login until completed' : '';
-  item.classList.add(`alerts-reminder-list-item--${reminder.type}`);
-  loadBtn.innerHTML = `
-    <span class="alerts-reminder-type-badge">${reminder.type === 'reminder' ? 'Reminder' : 'Alert'}</span>
-    <span class="alerts-reminder-list-title">${escapeHtml(preview)}</span>
-    <span class="alerts-reminder-list-meta">${escapeHtml(reminder.startDate)} ${escapeHtml(reminder.startTime)} - ${escapeHtml(reminder.endDate)} ${escapeHtml(reminder.endTime)} • ${escapeHtml(getAlertReminderRepeatLabel(reminder.repeat))} • ${escapeHtml(rolesLabel)}${escapeHtml(fontSizeLabel)}${escapeHtml(excludedLabel)}${escapeHtml(excludedStaffLabel)}${escapeHtml(cancelLabel)}${escapeHtml(continueLabel)}</span>
-  `;
-  item.appendChild(loadBtn);
-  return item;
+  if (cancelConfig?.completionType === 'weeklyBackwash') parts.push('Cancels when weekly backwashing is complete');
+  else if (reminder.cancelFormKey) parts.push(`Cancels when ${getAlertCancelFormLabel(reminder.cancelFormKey)} is submitted ${getAlertCancelPeriodLabel(reminder.cancelPeriod)}`);
+  if (reminder.continueUntilComplete) parts.push('Displays at each login until completed');
+  return parts.join(' • ');
+}
+
+function getAlertReminderTitle(reminder, max = 140) {
+  const text = stripReminderText(reminder.html) || 'Untitled reminder';
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+// ---- Market / Facility pickers (same controls as the To Do List page) ----
+function getAlertsPickerPools() {
+  return Array.isArray(poolsCacheAll) ? poolsCacheAll : [];
+}
+
+function getAlertsPoolMarkets(pool) {
+  const markets = Array.isArray(pool?.markets) ? pool.markets : (pool?.market ? [pool.market] : []);
+  const clean = markets.map((market) => String(market || '').trim()).filter(Boolean);
+  return clean.length ? clean : ['Other'];
+}
+
+function getAlertsAllMarkets() {
+  return [...new Set(getAlertsPickerPools().flatMap(getAlertsPoolMarkets))].sort((a, b) => a.localeCompare(b));
+}
+
+function getAlertsMarketFilteredPools() {
+  const state = getAlertsListState();
+  const pools = getAlertsPickerPools();
+  if (!state.markets.length) return pools;
+  const markets = new Set(state.markets);
+  return pools.filter((pool) => getAlertsPoolMarkets(pool).some((market) => markets.has(market)));
+}
+
+// The facilities chosen in the pickers; an empty list means "all facilities"
+function getAlertsSelectedFacilityNames() {
+  const state = getAlertsListState();
+  const available = getAlertsMarketFilteredPools().map(getPoolName).filter(Boolean);
+  if (state.pools.length) return state.pools.filter((name) => available.includes(name));
+  if (state.markets.length) return available;
+  return [];
+}
+
+function pruneAlertsFilterSelection() {
+  const state = getAlertsListState();
+  if (!getAlertsPickerPools().length) return;
+  const markets = new Set(getAlertsAllMarkets());
+  state.markets = state.markets.filter((market) => markets.has(market));
+  const available = new Set(getAlertsMarketFilteredPools().map(getPoolName));
+  state.pools = state.pools.filter((name) => available.has(name));
+}
+
+// Shown at a facility unless that facility's whole staff is excluded
+function isAlertReminderShownForFilter(reminder) {
+  const facilities = getAlertsSelectedFacilityNames();
+  if (!facilities.length) return true;
+  const excluded = new Set(normalizeAlertReminderExcludedFacilities(reminder.excludedFacilities));
+  return facilities.some((name) => !excluded.has(normalizeAlertFacilityKey(name)));
+}
+
+function setAlertsPickerOpen(picker, open) {
+  const panel = picker?.querySelector('.todo-multi-select-panel');
+  const button = picker?.querySelector('.todo-multi-select-btn');
+  if (!panel || !button) return;
+  panel.hidden = !open;
+  picker.classList.toggle('is-open', open);
+  button.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function renderAlertsPickers() {
+  const marketPicker = document.getElementById('alertsMarketPicker');
+  const facilityPicker = document.getElementById('alertsFacilityPicker');
+  if (!marketPicker || !facilityPicker) return;
+  setupAlertsPickers(marketPicker, facilityPicker);
+  pruneAlertsFilterSelection();
+  const state = getAlertsListState();
+  const pools = getAlertsPickerPools();
+  const markets = getAlertsAllMarkets();
+  const selectedMarkets = new Set(state.markets);
+  const selectedPools = new Set(state.pools);
+  const optionMarkup = (value, checked) => `
+    <label class="todo-multi-select-option">
+      <input type="checkbox" class="market-filter-checkbox" value="${escapeHtml(value)}" ${checked ? 'checked' : ''}>
+      <span>${escapeHtml(value)}</span>
+    </label>`;
+
+  marketPicker.querySelector('.todo-multi-select-panel').innerHTML = markets.length
+    ? markets.map((market) => optionMarkup(market, selectedMarkets.has(market))).join('')
+    : '<p class="todo-multi-select-empty">No markets found</p>';
+
+  const groups = groupPoolsByMarket(getAlertsMarketFilteredPools());
+  facilityPicker.querySelector('.todo-multi-select-panel').innerHTML = groups.length
+    ? groups.map(({ market, pools: marketPools }) => `
+      <div class="todo-multi-select-group">${escapeHtml(market)}</div>
+      ${marketPools.map((pool) => getPoolName(pool)).filter(Boolean).map((name) => optionMarkup(name, selectedPools.has(name))).join('')}
+    `).join('')
+    : '<p class="todo-multi-select-empty">No pools found</p>';
+
+  const marketSummary = document.getElementById('alertsMarketSummary');
+  if (marketSummary) {
+    marketSummary.textContent = !pools.length
+      ? 'Loading markets...'
+      : state.markets.length === 0
+        ? 'All markets'
+        : state.markets.length === 1
+          ? state.markets[0]
+          : `${state.markets.length} markets`;
+  }
+  const facilitySummary = document.getElementById('alertsFacilitySummary');
+  if (facilitySummary) {
+    const selectedCount = state.pools.length;
+    facilitySummary.textContent = !pools.length
+      ? 'Loading pools...'
+      : selectedCount === 1
+        ? state.pools[0]
+        : selectedCount > 1
+          ? `${selectedCount} facilities`
+          : state.markets.length
+            ? `All facilities in ${state.markets.length === 1 ? 'market' : 'markets'} (${getAlertsSelectedFacilityNames().length})`
+            : 'All facilities';
+  }
+}
+
+function setupAlertsPickers(marketPicker, facilityPicker) {
+  [marketPicker, facilityPicker].forEach((picker) => {
+    if (picker.dataset.bound === 'true') return;
+    picker.dataset.bound = 'true';
+    picker.querySelector('.todo-multi-select-btn')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      const panel = picker.querySelector('.todo-multi-select-panel');
+      setAlertsPickerOpen(picker, !!panel?.hidden);
+    });
+    picker.querySelector('.todo-multi-select-panel')?.addEventListener('change', (event) => {
+      const input = event.target.closest('input[type="checkbox"]');
+      if (!input) return;
+      const state = getAlertsListState();
+      const key = picker === marketPicker ? 'markets' : 'pools';
+      const next = new Set(state[key]);
+      if (input.checked) next.add(input.value);
+      else next.delete(input.value);
+      state[key] = [...next];
+      state.pages = { ...state.pages, active: 1, future: 1 };
+      pruneAlertsFilterSelection();
+      rememberAlertsFilterSelection();
+      renderAlertsReminderLists();
+    });
+  });
+  if (!window.__poolproAlertsPickerDocBound) {
+    window.__poolproAlertsPickerDocBound = true;
+    document.addEventListener('click', (event) => {
+      ['alertsMarketPicker', 'alertsFacilityPicker'].forEach((id) => {
+        const picker = document.getElementById(id);
+        if (picker && !picker.contains(event.target)) setAlertsPickerOpen(picker, false);
+      });
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      ['alertsMarketPicker', 'alertsFacilityPicker'].forEach((id) => setAlertsPickerOpen(document.getElementById(id), false));
+    });
+  }
+}
+
+window.addEventListener('poolpro:pools-ready', () => {
+  if (document.getElementById('alertsMarketPicker')) renderAlertsReminderLists();
+});
+
+// ---- Rendering ----
+function getAlertsPage(items, key) {
+  const state = getAlertsListState();
+  const result = getPoolProPage(items, state.pages[key]);
+  state.pages[key] = result.page;
+  return result;
+}
+
+function renderAlertsPager(host, key, totalPages) {
+  renderPoolProPagination(host, getAlertsListState().pages[key], totalPages, (page) => {
+    getAlertsListState().pages[key] = page;
+    renderAlertsReminderLists();
+  });
+}
+
+const ALERT_PREVIEW_EYE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+function renderAlertReminderCard(reminder, { future = false } = {}) {
+  const typeLabel = reminder.type === 'reminder' ? 'Reminder' : 'Alert';
+  const editing = alertsReminderEditing.source === 'active' && alertsReminderEditing.id === reminder.id;
+  const details = getAlertReminderDetailText(reminder);
+  const roles = getAlertReminderRoleLabels(reminder.roles).join(', ');
+  return `
+    <article class="todo-card alerts-reminder-card alerts-reminder-card--${reminder.type}${future ? ' is-future' : ''}" data-alert-reminder-id="${escapeHtml(reminder.id)}" data-alert-reminder-source="active">
+      <div class="todo-card-top">
+        <span class="todo-chip alerts-reminder-type-chip alerts-reminder-type-chip--${reminder.type}">${typeLabel}</span>
+        <div class="todo-card-main">
+          <h3 class="todo-card-title">${escapeHtml(getAlertReminderTitle(reminder))}</h3>
+        </div>
+      </div>
+      <div class="todo-card-meta">
+        <span class="todo-chip">${future ? 'Starts' : 'Started'} ${escapeHtml(formatAlertReminderDateTime(getAlertReminderStartAt(reminder)))}</span>
+        <span class="todo-chip">Ends ${escapeHtml(formatAlertReminderDateTime(getAlertReminderEndAt(reminder)))}</span>
+        <span class="todo-chip">${escapeHtml(getAlertReminderRepeatLabel(reminder.repeat))}</span>
+        ${roles ? `<span class="todo-chip">${escapeHtml(roles)}</span>` : ''}
+      </div>
+      ${details ? `<p class="alerts-reminder-card-details">${escapeHtml(details)}</p>` : ''}
+      <div class="todo-card-manage">
+        <div class="todo-action-toggle" role="group" aria-label="Message actions">
+          <button type="button" class="${editing ? 'is-editing' : ''}" data-alert-edit="${escapeHtml(reminder.id)}">Edit</button>
+          <button type="button" data-todo-delete data-alert-delete="${escapeHtml(reminder.id)}">Delete</button>
+        </div>
+        <button type="button" class="todo-force-complete-btn alerts-reminder-preview-btn" data-alert-preview="${escapeHtml(reminder.id)}" data-alert-source="active" title="Preview what employees will see">${ALERT_PREVIEW_EYE_ICON}<span>Preview</span></button>
+      </div>
+    </article>`;
+}
+
+function renderAlertsCardList(listId, pagerId, key, items, emptyText, future) {
+  const list = document.getElementById(listId);
+  if (!list) return;
+  const pager = document.getElementById(pagerId);
+  if (!items.length) {
+    list.innerHTML = `<p class="todo-empty">${emptyText}</p>`;
+    renderAlertsPager(pager, key, 1);
+    return;
+  }
+  const { items: pageItems, totalPages } = getAlertsPage(items, key);
+  list.innerHTML = pageItems.map((item) => renderAlertReminderCard(item, { future })).join('');
+  renderAlertsPager(pager, key, totalPages);
+}
+
+function getAlertFavoriteHeartMarkup(reminder) {
+  return `<button type="button" class="todo-heart-btn${reminder.favorite ? ' is-favorite' : ''}" data-alert-favorite="${escapeHtml(reminder.id)}" aria-label="${reminder.favorite ? 'Remove favorite' : 'Favorite this message'}">
+    <span class="todo-heart-icon" aria-hidden="true">♥</span>
+  </button>`;
+}
+
+function renderAlertsTable(hostId, key, rows, emptyText, columns, rowMarkup) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  if (!rows.length) {
+    host.innerHTML = `<p class="todo-table-empty">${emptyText}</p>`;
+    return;
+  }
+  const { items, totalPages } = getAlertsPage(rows, key);
+  host.innerHTML = `
+    <div class="todo-table-scroll">
+      <table class="todo-table">
+        <thead><tr>${columns.map((column) => `<th>${column}</th>`).join('')}</tr></thead>
+        <tbody>${items.map(rowMarkup).join('')}</tbody>
+      </table>
+    </div>
+    <div class="pp-pagination-host"></div>`;
+  renderAlertsPager(host.querySelector('.pp-pagination-host'), key, totalPages);
+}
+
+function getAlertTableTitleCell(reminder, source, actions) {
+  return `<td class="todo-table-title-cell">
+    <div class="todo-table-title-text">${escapeHtml(getAlertReminderTitle(reminder, 90))}</div>
+    <div class="todo-table-row-actions" aria-label="Message actions">
+      ${actions.includes('edit') ? `<button type="button" data-alert-edit="${escapeHtml(reminder.id)}">Edit</button>` : ''}
+      ${actions.includes('delete') ? `<button type="button" data-alert-delete="${escapeHtml(reminder.id)}">Delete</button>` : ''}
+      <button type="button" data-alert-redeploy="${escapeHtml(reminder.id)}" data-alert-source="${source}">Redeploy</button>
+      <button type="button" data-alert-preview="${escapeHtml(reminder.id)}" data-alert-source="${source}">Preview</button>
+    </div>
+  </td>`;
 }
 
 function renderAlertsReminderLists() {
-  const activeList = document.getElementById('activeAlertsRemindersList');
-  const historyList = document.getElementById('alertsRemindersHistoryList');
-  if (activeList) {
-    activeList.innerHTML = '';
-    if (!alertsRemindersData.active.length) {
-      activeList.innerHTML = '<p class="alerts-reminders-empty">No alerts or reminders are currently deployed.</p>';
-    } else {
-      alertsRemindersData.active.forEach((item) => activeList.appendChild(renderReminderListItem(item, 'active')));
-    }
-  }
-  if (historyList) {
-    historyList.innerHTML = '';
-    if (!alertsRemindersData.history.length) {
-      historyList.innerHTML = '<p class="alerts-reminders-empty">No alert or reminder history yet.</p>';
-    } else {
-      alertsRemindersData.history.forEach((item) => historyList.appendChild(renderReminderListItem(item, 'history')));
-    }
+  renderAlertsPickers();
+  const now = new Date();
+  const filtered = alertsRemindersData.active.filter(isAlertReminderShownForFilter);
+  const active = filtered.filter((item) => !isAlertReminderFuture(item, now));
+  const future = filtered
+    .filter((item) => isAlertReminderFuture(item, now))
+    .sort((a, b) => (getAlertReminderStartAt(a)?.getTime() || 0) - (getAlertReminderStartAt(b)?.getTime() || 0));
+  const scope = getAlertsSelectedFacilityNames().length ? ' for the selected facilities' : '';
+  renderAlertsCardList('activeAlertsRemindersList', 'activeAlertsRemindersPager', 'active', active,
+    `No alerts or reminders are currently deployed${scope}.`, false);
+  renderAlertsCardList('futureAlertsRemindersList', 'futureAlertsRemindersPager', 'future', future,
+    `No alerts or reminders are scheduled to start later${scope}.`, true);
+
+  // Favorites: every favorited message, deployed or in history
+  const seen = new Set();
+  const favorites = [
+    ...alertsRemindersData.active.map((item) => ({ item, source: 'active' })),
+    ...alertsRemindersData.history.map((item) => ({ item, source: 'history' })),
+  ].filter(({ item }) => item.favorite && !seen.has(item.id) && seen.add(item.id))
+    .sort((a, b) => String(b.item.updatedAt || '').localeCompare(String(a.item.updatedAt || '')));
+  renderAlertsTable('alertsRemindersFavoritesTable', 'favorites', favorites, 'No favorite alerts or reminders yet.',
+    ['Favorite', 'Message', 'Type', 'Starts', 'Ends', 'Repeat'],
+    ({ item, source }) => `
+      <tr class="todo-table-row" data-alert-reminder-id="${escapeHtml(item.id)}" data-alert-reminder-source="${source}">
+        <td>${getAlertFavoriteHeartMarkup(item)}</td>
+        ${getAlertTableTitleCell(item, source, source === 'active' ? ['edit', 'delete'] : [])}
+        <td>${item.type === 'reminder' ? 'Reminder' : 'Alert'}</td>
+        <td>${escapeHtml(formatAlertReminderDateTime(getAlertReminderStartAt(item)))}</td>
+        <td>${escapeHtml(formatAlertReminderDateTime(getAlertReminderEndAt(item)))}</td>
+        <td>${escapeHtml(getAlertReminderRepeatLabel(item.repeat))}</td>
+      </tr>`);
+
+  renderAlertsTable('alertsRemindersHistoryList', 'history', alertsRemindersData.history, 'No alert or reminder history yet.',
+    ['Favorite', 'Message', 'Type', 'Starts', 'Ends', 'Repeat', 'Status'],
+    (item) => `
+      <tr class="todo-table-row" data-alert-reminder-id="${escapeHtml(item.id)}" data-alert-reminder-source="history">
+        <td>${getAlertFavoriteHeartMarkup(item)}</td>
+        ${getAlertTableTitleCell(item, 'history', [])}
+        <td>${item.type === 'reminder' ? 'Reminder' : 'Alert'}</td>
+        <td>${escapeHtml(formatAlertReminderDateTime(getAlertReminderStartAt(item)))}</td>
+        <td>${escapeHtml(formatAlertReminderDateTime(getAlertReminderEndAt(item)))}</td>
+        <td>${escapeHtml(getAlertReminderRepeatLabel(item.repeat))}</td>
+        <td>${item.deletedAt ? `Deleted — ${escapeHtml(formatAlertReminderDateTime(new Date(item.deletedAt)))}` : 'Ended'}</td>
+      </tr>`);
+}
+
+async function toggleAlertReminderFavorite(id) {
+  let found = false;
+  ['active', 'history'].forEach((key) => {
+    alertsRemindersData[key] = alertsRemindersData[key].map((item) => {
+      if (item.id !== id) return item;
+      found = true;
+      return { ...item, favorite: !item.favorite };
+    });
+  });
+  if (!found) return;
+  renderAlertsReminderLists();
+  try {
+    await saveAlertsRemindersSettings();
+  } catch (err) {
+    console.error('[PoolPro] Error saving favorite:', err);
+    setAlertsReminderMessage('Unable to save this favorite right now.', true);
   }
 }
 
@@ -4847,13 +5333,17 @@ function setupAlertsRemindersUI() {
       return;
     }
 
-    const previewBtn = event.target.closest('.alerts-reminder-preview');
+    const favoriteBtn = event.target.closest('[data-alert-favorite]');
+    if (favoriteBtn) {
+      event.preventDefault();
+      await toggleAlertReminderFavorite(favoriteBtn.dataset.alertFavorite);
+      return;
+    }
+
+    const previewBtn = event.target.closest('[data-alert-preview]');
     if (previewBtn) {
       event.preventDefault();
-      const item = previewBtn.closest('.alerts-reminder-list-item');
-      const source = item?.dataset.alertReminderSource || 'active';
-      const list = source === 'history' ? alertsRemindersData.history : alertsRemindersData.active;
-      const reminder = list.find((entry) => entry.id === item?.dataset.alertReminderId);
+      const reminder = findAlertReminderEntry(previewBtn.dataset.alertPreview, previewBtn.dataset.alertSource);
       if (reminder) {
         const normalized = normalizeAlertReminder(reminder);
         showActiveAlertReminderPopup([normalized], normalized.type === 'reminder' ? 'reminder' : 'alert');
@@ -4861,22 +5351,38 @@ function setupAlertsRemindersUI() {
       return;
     }
 
-    const deleteBtn = event.target.closest('.alerts-reminder-delete');
-    if (deleteBtn && !deleteBtn.hidden) {
+    const deleteBtn = event.target.closest('[data-alert-delete]');
+    if (deleteBtn) {
       event.preventDefault();
-      const item = deleteBtn.closest('.alerts-reminder-list-item');
-      if (item?.dataset.alertReminderId) await deleteAlertReminder(item.dataset.alertReminderId);
+      await deleteAlertReminder(deleteBtn.dataset.alertDelete);
       return;
     }
 
-    const loadBtn = event.target.closest('.alerts-reminder-load');
-    if (loadBtn) {
+    const editBtn = event.target.closest('[data-alert-edit]');
+    if (editBtn) {
       event.preventDefault();
-      const item = loadBtn.closest('.alerts-reminder-list-item');
-      const source = item?.dataset.alertReminderSource || 'active';
-      const list = source === 'history' ? alertsRemindersData.history : alertsRemindersData.active;
-      const reminder = list.find((entry) => entry.id === item?.dataset.alertReminderId);
-      if (reminder) populateAlertsReminderForm(reminder, source);
+      const reminder = findAlertReminderEntry(editBtn.dataset.alertEdit, 'active');
+      if (reminder) populateAlertsReminderForm(reminder, 'active');
+      return;
+    }
+
+    const redeployBtn = event.target.closest('[data-alert-redeploy]');
+    if (redeployBtn) {
+      event.preventDefault();
+      const reminder = findAlertReminderEntry(redeployBtn.dataset.alertRedeploy, redeployBtn.dataset.alertSource);
+      // Loads a copy into the generator; deploying it creates a new alert or reminder
+      if (reminder) populateAlertsReminderForm(reminder, 'history');
+      return;
+    }
+
+    // Table rows: click to show that row's actions (same as the To Do List tables)
+    const tableRow = event.target.closest('.todo-table-row');
+    if (tableRow && !event.target.closest('button, a, input, select, textarea')) {
+      const wasOpen = tableRow.classList.contains('is-actions-visible');
+      tableRow.closest('tbody')?.querySelectorAll('.todo-table-row.is-actions-visible').forEach((row) => {
+        if (row !== tableRow) row.classList.remove('is-actions-visible');
+      });
+      tableRow.classList.toggle('is-actions-visible', !wasOpen);
     }
   });
 
@@ -10709,6 +11215,7 @@ function ensureRolesPermissionsSettingsSection() {
         <select id="roleAssignmentSelect">
           <option value="lifeguard">Lifeguard</option>
           <option value="attendant">Pool Attendant</option>
+          <option value="swimCoach">Swim Coach</option>
           <option value="poolManager">Pool Manager</option>
           <option value="supervisor">Supervisor</option>
         </select>
@@ -14288,6 +14795,7 @@ window.loadTrainingSheetLinksFromFirestore = async function () {
   }
 };
 
+// Returns the saved sessions ([] when there are none), or null when the read failed.
 window.loadTrainingSessionsFromFirestore = async function () {
   try {
     const snap = await getDoc(doc(db, 'settings', 'trainingSchedule'));
@@ -14295,10 +14803,28 @@ window.loadTrainingSessionsFromFirestore = async function () {
       const data = snap.data();
       if (Array.isArray(data.sessions)) return data.sessions;
     }
+    return [];
   } catch (err) {
     console.error('[ChemLog] Error loading training sessions from Firestore:', err);
   }
   return null;
+};
+
+// Signup changes (sign up / delete signup / change request) for one session. Re-reads the latest
+// schedule inside a transaction so other people's signups and supervisor edits made since this
+// page loaded are never overwritten. mutate(sessions) edits the fresh array in place and returns
+// { ok: true } or { ok: false, error }; nothing is written unless ok.
+// Resolves to { ok, error, sessions } (sessions = the latest schedule).
+window.updateTrainingScheduleInFirestore = async function (mutate) {
+  const ref = doc(db, 'settings', 'trainingSchedule');
+  return runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(ref);
+    const data = snap.exists() ? snap.data() : {};
+    const sessions = Array.isArray(data.sessions) ? JSON.parse(JSON.stringify(data.sessions)) : [];
+    const result = (await mutate(sessions)) || { ok: false };
+    if (result.ok) transaction.set(ref, { ...data, sessions });
+    return { ...result, sessions };
+  });
 };
 
 window.syncTrainingSessionsToFirestore = async function (sessions) {

@@ -106,6 +106,8 @@ const state = {
   formCompletionCache: new Map(),
   autoCompleting: new Set(),
   editingTaskId: '',
+  // Current page (10 listings each) of every list and table on the page
+  pages: { active: 1, future: 1, favorites: 1, history: 1 },
 };
 
 const els = {};
@@ -123,6 +125,10 @@ function cacheElements() {
   els.facilityPicker = document.getElementById('todoFacilityPicker');
   els.taskCount = document.getElementById('todoTaskCount');
   els.list = document.getElementById('todoList');
+  els.listPager = document.getElementById('todoListPager');
+  els.futureList = document.getElementById('todoFutureList');
+  els.futurePager = document.getElementById('todoFutureListPager');
+  els.generatorPanel = document.getElementById('todoGeneratorPanel');
   els.form = document.getElementById('todoTaskForm');
   els.editingTaskId = document.getElementById('todoEditingTaskId');
   els.title = document.getElementById('todoTaskTitle');
@@ -326,6 +332,8 @@ function pruneSelection() {
 }
 
 function handleSelectionChanged() {
+  // A new market/facility choice starts every list back on page 1
+  state.pages = { ...state.pages, active: 1, future: 1, history: 1 };
   pruneSelection();
   rememberSelection();
   renderPickers();
@@ -401,7 +409,42 @@ function render() {
   updateFormPermissions();
 }
 
+function getTodoPage(items, key) {
+  const pageOf = window.poolproGetPage || ((list) => ({ page: 1, totalPages: 1, items: list }));
+  const result = pageOf(items, state.pages[key]);
+  state.pages[key] = result.page;
+  return result;
+}
+
+function renderTodoPager(host, key, totalPages, rerender) {
+  if (!host) return;
+  if (typeof window.poolproRenderPagination !== 'function') {
+    host.innerHTML = '';
+    return;
+  }
+  window.poolproRenderPagination(host, state.pages[key], totalPages, (page) => {
+    state.pages[key] = page;
+    rerender();
+  });
+}
+
+// Incomplete tasks for the selected facilities whose start time has not arrived yet
+// (employees cannot see these until then)
+function getFutureTasksForSelectedPool() {
+  const now = Date.now();
+  return getTasksForSelectedPool()
+    .filter((task) => !task.completed)
+    .filter((task) => toDate(task.startsAtIso)?.getTime() > now)
+    .sort((a, b) => (toDate(a.startsAtIso)?.getTime() || 0) - (toDate(b.startsAtIso)?.getTime() || 0)
+      || compareTasks(a, b));
+}
+
 function renderTaskList() {
+  renderActiveTaskList();
+  renderFutureTaskList();
+}
+
+function renderActiveTaskList() {
   if (!els.list) return;
   const tasks = getVisibleTasksForSelectedPool();
   if (els.taskCount) {
@@ -411,30 +454,64 @@ function renderTaskList() {
   const selectedFacilities = getSelectedFacilityNames();
   if (!selectedFacilities.length) {
     els.list.innerHTML = '<p class="todo-empty">Select a market or facility to view tasks.</p>';
+    renderTodoPager(els.listPager, 'active', 1, renderActiveTaskList);
     return;
   }
   if (!tasks.length) {
     els.list.innerHTML = `<p class="todo-empty">No active tasks for ${selectedFacilities.length === 1 ? 'this pool' : 'these facilities'}.</p>`;
+    renderTodoPager(els.listPager, 'active', 1, renderActiveTaskList);
     return;
   }
-  const showFacility = selectedFacilities.length > 1;
+  const { items, totalPages } = getTodoPage(tasks, 'active');
+  renderTaskCards(els.list, items, { showFacility: selectedFacilities.length > 1, future: false });
+  renderTodoPager(els.listPager, 'active', totalPages, renderActiveTaskList);
+}
 
-  els.list.innerHTML = '';
+function renderFutureTaskList() {
+  if (!els.futureList) return;
+  if (!canManageTasks()) {
+    els.futureList.innerHTML = '';
+    renderTodoPager(els.futurePager, 'future', 1, renderFutureTaskList);
+    return;
+  }
+  const selectedFacilities = getSelectedFacilityNames();
+  if (!selectedFacilities.length) {
+    els.futureList.innerHTML = '<p class="todo-empty">Select a market or facility to view tasks.</p>';
+    renderTodoPager(els.futurePager, 'future', 1, renderFutureTaskList);
+    return;
+  }
+  const tasks = getFutureTasksForSelectedPool();
+  if (!tasks.length) {
+    els.futureList.innerHTML = `<p class="todo-empty">No future tasks for ${selectedFacilities.length === 1 ? 'this pool' : 'these facilities'}.</p>`;
+    renderTodoPager(els.futurePager, 'future', 1, renderFutureTaskList);
+    return;
+  }
+  const { items, totalPages } = getTodoPage(tasks, 'future');
+  renderTaskCards(els.futureList, items, { showFacility: selectedFacilities.length > 1, future: true });
+  renderTodoPager(els.futurePager, 'future', totalPages, renderFutureTaskList);
+}
+
+function renderTaskCards(host, tasks, { showFacility = false, future = false } = {}) {
+  host.innerHTML = '';
   tasks.forEach((task) => {
     const card = document.createElement('article');
-    card.className = `todo-card${task.completed ? ' is-complete' : ''}`;
+    card.className = `todo-card${task.completed ? ' is-complete' : ''}${future ? ' is-future' : ''}`;
     const proofLabel = getProofLabel(task);
     const due = toDate(task.requiredCompletionAtIso);
     const isFormProof = task.proofType === 'form';
     const canEdit = canManageTasks();
-    const canForceComplete = canForceCompleteTask(task);
-    card.innerHTML = `
-      <div class="todo-card-top">
-        <label class="todo-status-toggle${task.completed ? ' is-complete' : ''}${isFormProof && !task.completed ? ' is-disabled' : ''}" title="${isFormProof && !task.completed ? 'This task completes automatically after the required form is submitted.' : ''}">
+    const canForceComplete = !future && canForceCompleteTask(task);
+    // Future tasks can't be completed yet, so they show when they start instead of the toggle
+    const statusMarkup = future
+      ? `<span class="todo-chip todo-starts-chip">Starts ${escapeHtml(formatStartDate(toDate(task.startsAtIso)))}</span>`
+      : `<label class="todo-status-toggle${task.completed ? ' is-complete' : ''}${isFormProof && !task.completed ? ' is-disabled' : ''}" title="${isFormProof && !task.completed ? 'This task completes automatically after the required form is submitted.' : ''}">
           <input type="checkbox" data-todo-complete="${escapeHtml(task.id)}" ${task.completed ? 'checked' : ''} ${isFormProof && !task.completed ? 'disabled' : ''}>
           <span>Incomplete</span>
           <span>Complete</span>
-        </label>
+        </label>`;
+    card.innerHTML = `
+      <div class="todo-card-top">
+        ${statusMarkup}
         <div class="todo-card-main">
           <h3 class="todo-card-title">${escapeHtml(task.title || 'Untitled Task')}</h3>
         </div>
@@ -443,7 +520,7 @@ function renderTaskList() {
         ${showFacility ? `<span class="todo-chip todo-facility-chip">${escapeHtml(task.facilityName)}</span>` : ''}
         <span class="todo-chip urgency-${escapeHtml(task.urgency)}">${escapeHtml(formatUrgency(task.urgency))}</span>
         <span class="todo-chip">${escapeHtml(formatDueDate(due))}</span>
-        <span class="todo-chip">${escapeHtml(getTimeRemainingLabel(due, task.completed))}</span>
+        ${future ? '' : `<span class="todo-chip">${escapeHtml(getTimeRemainingLabel(due, task.completed))}</span>`}
         ${!isFormProof ? `<span class="todo-chip">${escapeHtml(proofLabel)}</span>` : ''}
       </div>
       ${isFormProof ? `<div class="todo-card-form-row">
@@ -459,22 +536,22 @@ function renderTaskList() {
           ${canForceComplete ? `<button type="button" class="todo-force-complete-btn" data-todo-force-complete="${escapeHtml(task.id)}">Force Complete</button>` : ''}
         </div>` : ''}
     `;
-    els.list.appendChild(card);
+    host.appendChild(card);
   });
 
-  els.list.querySelectorAll('[data-todo-complete]').forEach((input) => {
+  host.querySelectorAll('[data-todo-complete]').forEach((input) => {
     input.addEventListener('change', () => handleCompletionToggle(input.dataset.todoComplete, input.checked));
   });
-  els.list.querySelectorAll('[data-todo-edit]').forEach((button) => {
+  host.querySelectorAll('[data-todo-edit]').forEach((button) => {
     button.addEventListener('click', () => editTask(button.dataset.todoEdit));
   });
-  els.list.querySelectorAll('[data-todo-delete]').forEach((button) => {
+  host.querySelectorAll('[data-todo-delete]').forEach((button) => {
     button.addEventListener('click', () => deleteTask(button.dataset.todoDelete));
   });
-  els.list.querySelectorAll('[data-todo-force-complete]').forEach((button) => {
+  host.querySelectorAll('[data-todo-force-complete]').forEach((button) => {
     button.addEventListener('click', () => forceCompleteTask(button.dataset.todoForceComplete));
   });
-  els.list.querySelectorAll('[data-todo-form-link]').forEach((button) => {
+  host.querySelectorAll('[data-todo-form-link]').forEach((button) => {
     button.addEventListener('click', () => {
       const url = button.dataset.todoFormLink;
       if (url) window.location.href = url;
@@ -511,9 +588,10 @@ function renderFavoritesTable(host, tasks) {
     host.innerHTML = '<p class="todo-table-empty">No favorite tasks yet.</p>';
     return;
   }
-  const sorted = [...tasks].sort((a, b) =>
+  const allSorted = [...tasks].sort((a, b) =>
     (toDate(b.updatedAtIso)?.getTime() || 0) - (toDate(a.updatedAtIso)?.getTime() || 0)
   );
+  const { items: sorted, totalPages } = getTodoPage(allSorted, 'favorites');
   host.innerHTML = `
     <table class="todo-table">
       <thead>
@@ -554,6 +632,15 @@ function renderFavoritesTable(host, tasks) {
   `;
   attachTableListeners(host);
   wrapTodoTables(host);
+  appendTablePager(host, 'favorites', totalPages);
+}
+
+// Page controls sit centered under the table, inside the same host
+function appendTablePager(host, key, totalPages) {
+  const pager = document.createElement('div');
+  pager.className = 'pp-pagination-host';
+  host.appendChild(pager);
+  renderTodoPager(pager, key, totalPages, renderTaskTables);
 }
 
 function renderHistoryTable(host, tasks) {
@@ -562,9 +649,10 @@ function renderHistoryTable(host, tasks) {
     host.innerHTML = '<p class="todo-table-empty">No task history yet.</p>';
     return;
   }
-  const sorted = [...completed].sort((a, b) =>
+  const allSorted = [...completed].sort((a, b) =>
     (toDate(b.completedAtIso)?.getTime() || 0) - (toDate(a.completedAtIso)?.getTime() || 0)
   );
+  const { items: sorted, totalPages } = getTodoPage(allSorted, 'history');
   const showFacility = getSelectedFacilityNames().length > 1;
   host.innerHTML = `
     <table class="todo-table">
@@ -609,6 +697,7 @@ function renderHistoryTable(host, tasks) {
   `;
   attachTableListeners(host);
   wrapTodoTables(host);
+  appendTablePager(host, 'history', totalPages);
 }
 
 function getFavoritesProofLabel(task) {
@@ -984,6 +1073,7 @@ function fillTaskForm(task, { mode = 'edit' } = {}) {
   els.saveBtn.textContent = mode === 'redeploy' ? 'Redeploy Task' : 'Save Changes';
   renderTaskList();
   renderTaskTables();
+  window.poolproSetPanelOpen?.(els.generatorPanel, true);
   els.title.focus();
   els.form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   setFormMessage(mode === 'redeploy' ? 'Redeploying task template. Adjust the facility or dates if needed, then save.' : 'Editing task.');
