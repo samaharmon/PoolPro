@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PoolPro</title>
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PoolPro">
+  <meta name="theme-color" content="#000000">
+
+  <link rel="icon" href="../Images/Logos/favicon.ico" />
+  <link rel="icon" type="image/png" href="../Images/Logos/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="../Images/Logos/favicon.svg" />
+  <link rel="shortcut icon" href="../Images/Logos/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/Images/Logos/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+
+  <!-- "Caveat" is the handwriting choice in the Font list -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&display=swap" />
+
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="planning.css" />
+  <script src="../poolpro-theme.js?v=20261216"></script>
+</head>
+<body class="planning-page">
+  <div class="header">
+    <div class="header-content">
+      <div class="header-left">
+        <div class="header-title-block">
+          <h1>PoolPro</h1>
+          <p>Capital City Aquatics &amp; Upstate Pool Management</p>
+        </div>
+        <img id="logo" src="../Images/Logos/logo.png" alt="PoolPro logo" />
+        <div class="menu-container">
+          <button class="menu-btn" onclick="toggleMenu(this)">
+            <span>≡</span>
+            <span>Menu</span>
+          </button>
+          <div class="dropdown-menu" id="dropdownMenu">
+            <a href="../chem/chem.html" class="dropdown-item" data-nav="chem">Pool Chemistry Log</a>
+            <a href="../Training/training.html" class="dropdown-item" data-nav="training-signup">Training Signup</a>
+            <a href="../duties/duties.html" class="dropdown-item" data-nav="duties">Opening and Closing Reports</a>
+            <a href="../operational/operational.html" class="dropdown-item" data-nav="operational-status">Facility Maintenance Log</a>
+            <a href="../inventory/inventory.html" class="dropdown-item" data-nav="inventory">Inventory</a>
+            <a href="../todo/todo.html" class="dropdown-item" data-nav="todo-list">To Do Lists</a>
+            <a href="../resources/resources.html" class="dropdown-item" data-nav="resources">Resources</a>
+            <a href="../des/des.html" class="dropdown-item" data-nav="des-pre-inspection">DES Pre-Inspection</a>
+            <a href="../chem/chem.html#supervisorDashboard" class="dropdown-item supervisor-only" data-nav="dashboard" onclick="goToDashboard(); return false;">Operations Dashboard</a>
+            <a href="../Training/training.html" class="dropdown-item supervisor-only" data-nav="training-setup" onclick="goToTrainingSetup(); return false;">Trainings</a>
+            <a href="../employees/employees.html" class="dropdown-item supervisor-only" data-nav="employees">Performance Dashboard</a>
+            <a href="../testing/testing.html" class="dropdown-item supervisor-only" data-nav="testing">Auditing</a>
+            <a href="../Editor/newRules.html" class="dropdown-item supervisor-only" data-nav="site-editor" onclick="goToEditor(); return false;">Site Editor</a>
+            <a href="#" class="dropdown-item supervisor-only" data-nav="settings" onclick="openSettings(); return false;">Settings</a>
+            <a href="#" class="dropdown-item logout" data-nav="logout" onclick="logout(); return false;">Logout</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Planning Journal menu bar: fixed to the bottom of the page header -->
+  <div class="pj-bar" id="pjBar" hidden>
+    <div class="pj-bar-left">
+      <h2 class="pj-page-title">Planning Journal</h2>
+      <button type="button" class="pj-btn" id="pjAddWorksheetBtn">Add Worksheet</button>
+      <select id="pjWorksheetSelect" class="pj-worksheet-select" aria-label="Select existing worksheet">
+        <option value="">Select Existing Worksheet</option>
+      </select>
+    </div>
+
+    <!-- Text formatting: only shown while a box's text is being edited -->
+    <div class="pj-bar-middle alerts-editor-toolbar" id="pjFormatBar" aria-label="Text formatting" hidden>
+      <button type="button" data-pj-cmd="bold" aria-label="Bold" title="Bold"><strong>B</strong></button>
+      <button type="button" data-pj-cmd="italic" aria-label="Italic" title="Italic"><em>I</em></button>
+      <button type="button" data-pj-cmd="underline" aria-label="Underline" title="Underline"><u>U</u></button>
+      <button type="button" data-pj-cmd="insertOrderedList" aria-label="Ordered list" title="Numbered list">1.</button>
+      <button type="button" data-pj-cmd="insertUnorderedList" aria-label="Unordered list" title="Bulleted list">•</button>
+      <button type="button" data-pj-cmd="indent" aria-label="Indent" title="Indent">→</button>
+      <button type="button" data-pj-cmd="outdent" aria-label="Unindent" title="Unindent">←</button>
+      <select class="alerts-toolbar-font-size pj-format-select" id="pjFontSize" aria-label="Font size" title="Font size">
+        <option value="">Size</option>
+        <option value="8">8</option>
+        <option value="10">10</option>
+        <option value="12">12</option>
+        <option value="14">14</option>
+        <option value="16">16</option>
+        <option value="18">18</option>
+        <option value="20">20</option>
+        <option value="24">24</option>
+        <option value="28">28</option>
+        <option value="32">32</option>
+        <option value="36">36</option>
+        <option value="48">48</option>
+        <option value="72">72</option>
+      </select>
+      <select class="alerts-toolbar-font-size pj-format-select" id="pjFontName" aria-label="Font" title="Font">
+        <option value="">Font</option>
+        <option value="Arial, Helvetica, sans-serif">Arial</option>
+        <option value="Georgia, serif">Georgia</option>
+        <option value="'Times New Roman', Times, serif">Times New Roman</option>
+        <option value="Verdana, Geneva, sans-serif">Verdana</option>
+        <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+        <option value="Tahoma, Geneva, sans-serif">Tahoma</option>
+        <option value="Garamond, 'EB Garamond', serif">Garamond</option>
+        <option value="'Courier New', Courier, monospace">Courier New</option>
+        <option value="'Franklin Gothic Medium', Arial, sans-serif">Franklin Gothic</option>
+        <option value="Caveat, 'Bradley Hand', 'Segoe Print', cursive">Handwriting (Caveat)</option>
+      </select>
+      <select class="alerts-toolbar-font-size pj-format-select" id="pjHighlight" aria-label="Highlight" title="Text highlighter">
+        <option value="">Highlight</option>
+        <option value="#fff176">Yellow</option>
+        <option value="#a5f3a1">Green</option>
+        <option value="#9fd8ff">Blue</option>
+        <option value="#ffb3d9">Pink</option>
+        <option value="#ffcc80">Orange</option>
+        <option value="none">No highlight</option>
+      </select>
+      <select class="alerts-toolbar-font-size pj-format-select" id="pjDirection" aria-label="Text direction" title="Text direction">
+        <option value="">Direction</option>
+        <option value="ltr">Left to right</option>
+        <option value="rtl">Right to left</option>
+      </select>
+      <select class="alerts-toolbar-font-size pj-format-select" id="pjAlign" aria-label="Alignment" title="Alignment">
+        <option value="">Align</option>
+        <option value="justifyLeft">Left</option>
+        <option value="justifyCenter">Center</option>
+        <option value="justifyRight">Right</option>
+        <option value="justifyFull">Justify</option>
+      </select>
+    </div>
+
+    <div class="pj-bar-right">
+      <div class="sanitation-controls pj-edit-toggle" id="pjEditControls">
+        <div class="sanitation-controls-thumb"></div>
+        <button type="button" class="editAndSave active" id="pjEditBtn">Edit</button>
+        <button type="button" class="editAndSave" id="pjSaveBtn" disabled>Save</button>
+      </div>
+      <button type="button" class="pj-btn pj-undo-btn" id="pjUndoBtn" title="Undo" disabled>Undo</button>
+      <button type="button" class="pj-btn pj-delete-btn" id="pjDeleteBtn" title="Delete">Delete</button>
+    </div>
+  </div>
+
+  <main class="pj-main" id="pjMain">
+    <p class="pj-status" id="pjStatus" role="status">Loading…</p>
+    <div class="pj-board-wrap" id="pjBoardWrap" hidden>
+      <div class="pj-board" id="pjBoard">
+        <svg class="pj-lines" id="pjLines" aria-hidden="true"></svg>
+        <div class="pj-cell-hint" id="pjCellHint" hidden><span>+</span></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="footer">
+    <em>Developed by Sam Harmon | 2026<br>v1.0</em>
+  </div>
+
+  <div class="modal-overlay" id="settingsOverlay"></div>
+
+  <script type="module" src="../script.js"></script>
+  <script type="module" src="planning.js"></script>
+  <script src="../poolpro-select.js?v=20261215" defer></script>
+</body>
+</html>

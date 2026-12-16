@@ -13,6 +13,19 @@ service cloud.firestore {
             in get(/databases/$(database)/documents/settings/rolesPermissions).data.roles.supervisor);
     }
 
+    // The Admin: only the site developer's verified account (not an assignable role)
+    function isAdminAccount() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'samaharmon@icloud.com';
+    }
+
+    // Planning Journal worksheets (Admin Tools): private to the admin account
+    match /planningJournal/{worksheetId} {
+      allow read, write: if isAdminAccount();
+    }
+
     // Chemistry submissions
     match /poolSubmissions/{docId} {
       allow read, write: if true;
@@ -41,11 +54,14 @@ service cloud.firestore {
       allow read: if true;
       // rolesPermissions, alertsReminders (the supervisor-only Alerts and Reminders page) and
       // siteTheme (Settings > Site Appearance colors) are written by supervisors only
-      allow create, update: if !(docId in ['rolesPermissions', 'alertsReminders', 'siteTheme'])
-        || isSupervisorAccount()
-        || (docId == 'rolesPermissions'
-          && resource != null
-          && request.resource.data.roles.supervisor == resource.data.roles.supervisor);
+      // Admin is not an assignable role: it belongs only to samaharmon@icloud.com (checked by email),
+      // so no one may save an "admin" role list in rolesPermissions.
+      allow create, update: if (docId != 'rolesPermissions' || !('admin' in request.resource.data.get('roles', {})))
+        && (!(docId in ['rolesPermissions', 'alertsReminders', 'siteTheme'])
+          || isSupervisorAccount()
+          || (docId == 'rolesPermissions'
+            && resource != null
+            && request.resource.data.roles.supervisor == resource.data.roles.supervisor));
       allow delete: if !(docId in ['rolesPermissions', 'alertsReminders', 'siteTheme']) || isSupervisorAccount();
     }
 

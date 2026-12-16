@@ -468,7 +468,7 @@ window.addEventListener('resize', closeDashboardValuePopover);
 function getPagePrefix() {
   const parts = window.location.pathname.split('/').filter(Boolean);
   parts.pop();
-  const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'des-logbooks', 'DES-Logbooks', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts'];
+  const subDirs = ['chem', 'Chem', 'training', 'Training', 'editor', 'Editor', 'main', 'Main', 'duties', 'Duties', 'des-logbooks', 'DES-Logbooks', 'managerial', 'Managerial', 'employees', 'Employees', 'testing', 'Testing', 'resources', 'Resources', 'operational', 'Operational', 'des', 'DES', 'inventory', 'Inventory', 'todo', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts', 'planning', 'Planning'];
   const last = parts[parts.length - 1] || '';
   return subDirs.includes(last) ? '../' : '';
 }
@@ -569,6 +569,28 @@ function injectAlertsRemindersMenuLinks() {
     link.className = `dropdown-item supervisor-only${onPage ? ' active-page' : ''}`;
     link.dataset.nav = 'alerts-reminders';
     link.textContent = 'Alerts and Reminders';
+    if (anchor) anchor.insertAdjacentElement('beforebegin', link);
+    else menu.appendChild(link);
+  });
+}
+
+// "Planning Journal" (Admin Tools, shown only to the admin account)
+function isPlanningJournalPage() {
+  return /\/planning\/planning\.html$/i.test(window.location.pathname);
+}
+
+function injectPlanningJournalMenuLinks() {
+  const prefix = getPagePrefix();
+  const onPage = isPlanningJournalPage();
+  document.querySelectorAll('.dropdown-menu').forEach((menu) => {
+    if (menu.querySelector('[data-nav="planning-journal"]')) return;
+    const anchor = menu.querySelector('.supervisor-only[data-nav="settings"]') || menu.querySelector('.logout');
+    const link = document.createElement('a');
+    link.href = onPage ? 'planning.html' : `${prefix}planning/planning.html`;
+    link.className = `dropdown-item admin-only${onPage ? ' active-page' : ''}`;
+    link.dataset.nav = 'planning-journal';
+    link.textContent = 'Planning Journal';
+    link.style.display = 'none';
     if (anchor) anchor.insertAdjacentElement('beforebegin', link);
     else menu.appendChild(link);
   });
@@ -938,6 +960,7 @@ function ensureAccountManagementSection() {
   section.id = 'accountManagementSection';
   section.innerHTML = `
     <h3>Account Management</h3>
+    <p class="account-role-line" id="accountRoleLine" hidden>Your role: <strong id="accountRoleText"></strong></p>
     <p class="section-subtitle" id="accountManagementDescription">
       Change the email address or password for the currently signed-in PoolPro account, or permanently delete it.
     </p>
@@ -971,12 +994,23 @@ function updateSettingsModalForRole() {
     document.getElementById('accountManagementSection')?.classList.remove('collapsed');
   }
 
+  updateAccountRoleLine();
+
   const description = document.getElementById('accountManagementDescription');
   if (description) {
     description.textContent = limitedUser
       ? 'Permanently delete your PoolPro account. This removes your login record and employee profile, then signs you out.'
       : 'Permanently delete the currently signed-in PoolPro account, then sign out.';
   }
+}
+
+function updateAccountRoleLine() {
+  const line = document.getElementById('accountRoleLine');
+  const text = document.getElementById('accountRoleText');
+  if (!line || !text) return;
+  const roleText = hasActivePoolProSession() || auth.currentUser ? getCurrentUserRoleText() : '';
+  text.textContent = roleText;
+  line.hidden = !roleText;
 }
 
 async function reauthenticateAccountForDeletion(email, password) {
@@ -3120,6 +3154,7 @@ function getResolvedEmployeeRoleKeys(employee = {}) {
 }
 
 function formatEmployeeRoles(employee = {}) {
+  if (isAdminIdentity(normalizeEmployeeRecord(employee))) return ADMIN_ROLE_LABEL;
   return getResolvedEmployeeRoleKeys(employee)
     .map(getRoleLabel)
     .filter(Boolean)
@@ -3271,6 +3306,37 @@ function hasRoleMembershipForKeys(keys, roleKey) {
 
 function isDeveloperUser() {
   return getCurrentIdentityKeys().includes(SITE_DEVELOPER_EMAIL);
+}
+
+// The Admin role belongs only to the site developer's account (SITE_DEVELOPER_EMAIL). It is not
+// one of the assignable roles, so no one else can be given it. The admin's sign-up/login details
+// are left out of the Settings tables for everyone else.
+const ADMIN_ROLE_LABEL = 'Admin';
+
+function isAdminIdentity(record) {
+  if (!record) return false;
+  if (typeof record === 'string') return normalizeIdentityKey(record) === SITE_DEVELOPER_EMAIL;
+  return [record.email, record.id, record.memberKey]
+    .map(normalizeIdentityKey)
+    .includes(SITE_DEVELOPER_EMAIL);
+}
+
+// Whether an employee/account row may be listed for the person viewing Settings
+function isVisibleToCurrentViewer(record) {
+  return !isAdminIdentity(record) || isDeveloperUser();
+}
+
+// The signed-in person's role names, for Account Management ("Your role: ...")
+function getCurrentUserRoleText() {
+  if (isDeveloperUser()) return ADMIN_ROLE_LABEL;
+  const keys = getCurrentIdentityKeys();
+  const roleKeys = ROLE_DEFINITIONS.filter(({ key }) => hasRoleMembershipForKeys(keys, key)).map(({ key }) => key);
+  if (!roleKeys.length) {
+    const employee = (employeesData || []).map(normalizeEmployeeRecord)
+      .find((emp) => [emp.email, emp.id, emp.username].map(normalizeIdentityKey).some((k) => k && keys.includes(k)));
+    if (employee) roleKeys.push(...getResolvedEmployeeRoleKeys(employee));
+  }
+  return [...new Set(roleKeys)].map(getRoleLabel).filter(Boolean).join(', ');
 }
 
 function getCurrentAccessProfile() {
@@ -3581,6 +3647,25 @@ function setSupervisorToolsFolded(folded) {
   document.querySelectorAll('.dropdown-menu.supervisor-layout').forEach(applySupervisorToolsFold);
 }
 
+// Admin Tools (admin account only) folds the same way as Supervisor Tools
+const ADMIN_TOOLS_FOLD_KEY = 'poolproAdminToolsFolded';
+function isAdminToolsFolded() {
+  const signature = getSupervisorLoginSignature();
+  return !!signature && localStorage.getItem(ADMIN_TOOLS_FOLD_KEY) === signature;
+}
+
+function applyAdminToolsFold(menu) {
+  const folded = isAdminToolsFolded();
+  menu.classList.toggle('admin-tools-collapsed', folded);
+  menu.querySelector('.admin-tools-toggle')?.setAttribute('aria-expanded', String(!folded));
+}
+
+function setAdminToolsFolded(folded) {
+  if (folded) localStorage.setItem(ADMIN_TOOLS_FOLD_KEY, getSupervisorLoginSignature());
+  else localStorage.removeItem(ADMIN_TOOLS_FOLD_KEY);
+  document.querySelectorAll('.dropdown-menu.supervisor-layout').forEach(applyAdminToolsFold);
+}
+
 const SUPERVISOR_MENU_COPIES = ['operational-status', 'resources', 'todo-list'];
 // Supervisor Tools order (copies are matched by their data-nav-copy value)
 const SUPERVISOR_TOOLS_ORDER = ['dashboard', 'employees', 'operational-status', 'testing', 'training-setup', 'todo-list', 'alerts-reminders', 'resources', 'site-editor', 'settings'];
@@ -3601,14 +3686,18 @@ function arrangeSupervisorMenuLayout(menu, sup) {
 
   if (!sup) {
     menu.querySelectorAll('.supervisor-copy, .dropdown-group-toggle').forEach((el) => el.remove());
-    original.forEach((el) => { el.classList.remove('employee-tool', 'supervisor-tool', 'menu-settings-gradient'); menu.appendChild(el); });
-    menu.classList.remove('supervisor-layout', 'employee-tools-collapsed', 'supervisor-tools-collapsed');
+    original.forEach((el) => { el.classList.remove('employee-tool', 'supervisor-tool', 'admin-tool', 'admin-group-end', 'menu-settings-gradient'); menu.appendChild(el); });
+    menu.classList.remove('supervisor-layout', 'employee-tools-collapsed', 'supervisor-tools-collapsed', 'admin-tools-collapsed');
     return;
   }
 
   const logout = original.filter((el) => el.matches('.logout'));
   const supervisorItems = original.filter((el) => el.matches('.supervisor-only'));
-  const employeeItems = original.filter((el) => !el.matches('.supervisor-only, .logout'));
+  // Admin Tools: only the admin account sees this group
+  const admin = isDeveloperUser();
+  const adminItems = admin ? original.filter((el) => el.matches('.admin-only')) : [];
+  original.filter((el) => el.matches('.admin-only')).forEach((el) => { if (!admin) menu.appendChild(el); });
+  const employeeItems = original.filter((el) => !el.matches('.supervisor-only, .admin-only, .logout'));
 
   // Copies of Facility Maintenance Log, Resources and To Do List for the Supervisor Tools section
   const copies = SUPERVISOR_MENU_COPIES.map((nav) => {
@@ -3626,7 +3715,7 @@ function arrangeSupervisorMenuLayout(menu, sup) {
     return copy;
   }).filter(Boolean);
 
-  let toggle = menu.querySelector('.dropdown-group-toggle:not(.supervisor-tools-toggle)');
+  let toggle = menu.querySelector('.employee-tools-toggle');
   if (!toggle) {
     toggle = document.createElement('button');
     toggle.type = 'button';
@@ -3655,10 +3744,26 @@ function arrangeSupervisorMenuLayout(menu, sup) {
     supervisorToggle.className = 'dropdown-group-toggle supervisor-tools-toggle';
     supervisorToggle.innerHTML = '<span class="dropdown-group-label">Supervisor Tools</span><span class="dropdown-group-arrow" aria-hidden="true">▾</span>';
   }
-  [toggle, ...employeeItems, supervisorToggle, ...supervisorTools, ...settingsLinks, ...logout].forEach((el) => menu.appendChild(el));
+  let adminToggle = menu.querySelector('.admin-tools-toggle');
+  if (adminItems.length && !adminToggle) {
+    adminToggle = document.createElement('button');
+    adminToggle.type = 'button';
+    adminToggle.className = 'dropdown-group-toggle admin-tools-toggle';
+    adminToggle.innerHTML = '<span class="dropdown-group-label">Admin Tools</span><span class="dropdown-group-arrow" aria-hidden="true">▾</span>';
+  } else if (!adminItems.length && adminToggle) {
+    adminToggle.remove();
+    adminToggle = null;
+  }
+  const adminGroup = adminToggle ? [adminToggle, ...adminItems] : [];
+  [toggle, ...employeeItems, supervisorToggle, ...supervisorTools, ...adminGroup, ...settingsLinks, ...logout].forEach((el) => menu.appendChild(el));
   employeeItems.forEach((el) => el.classList.add('employee-tool'));
   supervisorTools.forEach((el) => el.classList.add('supervisor-tool'));
+  adminItems.forEach((el, i) => {
+    el.classList.add('admin-tool');
+    el.classList.toggle('admin-group-end', i === adminItems.length - 1);
+  });
   applySupervisorToolsFold(menu);
+  applyAdminToolsFold(menu);
   menu.classList.add('supervisor-layout');
   if (!menu.classList.contains('show')) menu.classList.add('employee-tools-collapsed');
   toggle.setAttribute('aria-expanded', String(!menu.classList.contains('employee-tools-collapsed')));
@@ -3676,6 +3781,11 @@ document.addEventListener('click', (event) => {
     requestAnimationFrame(() => updateDropdownMenuBounds(menu));
     return;
   }
+  if (toggle.classList.contains('admin-tools-toggle')) {
+    setAdminToolsFolded(!menu.classList.contains('admin-tools-collapsed'));
+    requestAnimationFrame(() => updateDropdownMenuBounds(menu));
+    return;
+  }
   const collapsed = menu.classList.toggle('employee-tools-collapsed');
   toggle.setAttribute('aria-expanded', String(!collapsed));
   requestAnimationFrame(() => updateDropdownMenuBounds(menu));
@@ -3690,6 +3800,7 @@ document.addEventListener('click', (event) => {
   menu.classList.add('employee-tools-collapsed');
   menu.querySelector('.employee-tools-toggle')?.setAttribute('aria-expanded', 'false');
   applySupervisorToolsFold(menu);
+  applyAdminToolsFold(menu);
 }, true);
 
 // Show/hide supervisor-only dropdown items based on login state.
@@ -3719,6 +3830,10 @@ window.setupDropdownVisibility = function () {
   });
   document.querySelectorAll('[data-nav="alerts-reminders"]').forEach((el) => {
     el.style.display = sup ? '' : 'none';
+  });
+  // Admin-only links (Planning Journal): the admin account, signed in as a supervisor
+  document.querySelectorAll('.admin-only').forEach((el) => {
+    el.style.display = sup && isDeveloperUser() ? '' : 'none';
   });
   enforceAlertsRemindersPageAccess();
   document.querySelectorAll('.lifeguard-only').forEach((item) => {
@@ -3811,7 +3926,7 @@ function scheduleKeepFootersBelowFold() {
 function footerLogoPrefix() {
   const parts = window.location.pathname.split('/').filter(Boolean);
   const lastDir = parts.length > 1 ? parts[parts.length - 2] : '';
-  const subDirs = ['chem', 'training', 'editor', 'employees', 'testing', 'main', 'duties', 'des-logbooks', 'managerial', 'resources', 'operational', 'des', 'inventory', 'todo', 'Chem', 'Training', 'Editor', 'Main', 'Duties', 'DES-Logbooks', 'Managerial', 'Employees', 'Testing', 'Resources', 'Operational', 'DES', 'Inventory', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts'];
+  const subDirs = ['chem', 'training', 'editor', 'employees', 'testing', 'main', 'duties', 'des-logbooks', 'managerial', 'resources', 'operational', 'des', 'inventory', 'todo', 'Chem', 'Training', 'Editor', 'Main', 'Duties', 'DES-Logbooks', 'Managerial', 'Employees', 'Testing', 'Resources', 'Operational', 'DES', 'Inventory', 'Todo', 'ToDo', 'settings', 'Settings', 'alerts', 'Alerts', 'planning', 'Planning'];
   return subDirs.includes(lastDir) ? '../' : '';
 }
 
@@ -10253,6 +10368,7 @@ async function loadEmployees() {
     window.poolProEmployees = normalizedEmployees;
     window.poolProEmployeesData = normalizedEmployees;
     window.poolProEmployeesLoaded = true;
+    updateAccountRoleLine();
     if (resolvePoolProEmployeesReady) {
       resolvePoolProEmployeesReady(normalizedEmployees);
       resolvePoolProEmployeesReady = null;
@@ -10838,7 +10954,7 @@ function renderEmployeesTable() {
   let filteredEmployees = employeesData.map((emp, index) => ({
     emp: mergeEmployeeAndAccountData(emp),
     index,
-  }));
+  })).filter(({ emp }) => isVisibleToCurrentViewer(normalizeEmployeeRecord(emp)));
   if (employeePoolFilter !== 'all') {
     filteredEmployees = filteredEmployees.filter(({ emp }) => emp.homePool === employeePoolFilter);
   } else if (employeeMarketFilter !== 'all') {
@@ -10923,6 +11039,7 @@ function getUnverifiedAccountRows() {
   return lifeguardAccountsData
     .map((account) => normalizeLifeguardAccountRecord(account, account.username || ''))
     .filter(isUnverifiedAccountAttempt)
+    .filter((account) => isVisibleToCurrentViewer(account))
     .sort((a, b) => {
       const bTime = timestampToMillis(b.createdAt);
       const aTime = timestampToMillis(a.createdAt);
@@ -12013,6 +12130,7 @@ function getRoleMemberRows() {
     members.forEach((memberKey) => {
       const employee = findEmployeeByRoleKey(memberKey);
       const normalized = normalizeEmployeeRecord(employee || { email: memberKey });
+      if (!isVisibleToCurrentViewer(memberKey) || !isVisibleToCurrentViewer(normalized)) return;
       rows.push({
         roleKey,
         roleLabel,
@@ -12392,6 +12510,7 @@ function renderRolePermissionsTable() {
 }
 
 function renderRolesPermissionsSettings() {
+  updateAccountRoleLine();
   const section = document.getElementById('rolesPermissionsSettings');
   if (!section) return;
   const canManageRoles = isSupervisor() || isDeveloperUser();
@@ -15305,6 +15424,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   injectInventoryMenuLinks();
   injectTodoMenuLinks();
   injectAlertsRemindersMenuLinks();
+  injectPlanningJournalMenuLinks();
   injectDesPreInspectionMenuLinks();
   injectLifeguardSettingsMenuLinks();
   window.setupDropdownVisibility();

@@ -548,7 +548,10 @@ function openModal(context, options) {
   userRow.innerHTML = '';
   [
     context.displayName && `Name: ${context.displayName}`,
-    context.role && `Role: ${context.role[0].toUpperCase()}${context.role.slice(1)}`,
+    // The site developer's account is the Admin (only that account can hold it)
+    String(context.email || '').trim().toLowerCase() === 'samaharmon@icloud.com'
+      ? 'Role: Admin'
+      : context.role && `Role: ${context.role[0].toUpperCase()}${context.role.slice(1)}`,
     context.email && `Email: ${context.email}`,
     context.username && context.username !== context.email && `Username: ${context.username}`,
   ].filter(Boolean).forEach((label) => {

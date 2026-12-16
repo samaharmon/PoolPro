@@ -1,0 +1,480 @@
+/* Planning Journal (Admin Tools) */
+.planning-page [hidden] {
+  display: none !important;
+}
+
+.planning-page .header {
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------- menu bar
+   Fixed to the bottom of the page header; follows the compact header when scrolling */
+.pj-bar {
+  position: sticky;
+  top: var(--floating-header-offset, 0px);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 8px clamp(12px, 2vw, 24px);
+  background: #3a3a3a;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.35);
+  transition: top 0.36s ease;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+}
+
+.pj-bar-left,
+.pj-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.pj-bar-right {
+  margin-left: auto;
+}
+
+.pj-page-title {
+  margin: 0 8px 0 0;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pj-btn {
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.pj-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pj-undo-btn {
+  background: #7a7a7a;
+}
+
+.pj-undo-btn:not(:disabled):hover {
+  background: #8c8c8c;
+}
+
+.pj-delete-btn {
+  background: #c62828;
+}
+
+.pj-delete-btn:not(:disabled):hover {
+  background: #d93636;
+}
+
+.pj-worksheet-select {
+  height: 36px;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 0 34px 0 10px;
+  font-size: 14px;
+}
+
+/* Formatting buttons (same look as the Trainings page Notes toolbar) */
+.pj-bar-middle.alerts-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+.pj-bar-middle select.pj-format-select {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: 0 0 auto;
+}
+
+.pj-bar-middle select#pjFontSize { width: 72px !important; }
+.pj-bar-middle select#pjFontName { width: 128px !important; }
+.pj-bar-middle select#pjHighlight { width: 108px !important; }
+.pj-bar-middle select#pjDirection { width: 108px !important; }
+.pj-bar-middle select#pjAlign { width: 84px !important; }
+
+.pj-edit-toggle {
+  height: 36px;
+}
+
+/* ---------------------------------------------------------------- board */
+.pj-main {
+  flex: 1 0 auto;
+  padding: 0;
+}
+
+.pj-status {
+  margin: 12px clamp(12px, 2vw, 24px) 0;
+  color: #ddd;
+  font-size: 15px;
+}
+
+.pj-status.error {
+  color: #ff8080;
+}
+
+.pj-board-wrap {
+  margin: 12px clamp(8px, 1.5vw, 20px) 24px;
+  height: calc(100vh - var(--floating-header-offset, 0px) - 140px);
+  min-height: 480px;
+  overflow: auto;
+  border: 1px solid #555;
+  background-color: #262626;
+  /* Graph-paper grid */
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-attachment: local;
+}
+
+.pj-board {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+body.pj-editing .pj-board {
+  cursor: cell;
+}
+
+.pj-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pj-lines path {
+  fill: none;
+  stroke: #9a9a9a;
+  stroke-width: 2;
+}
+
+.pj-cell-hint {
+  position: absolute;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 26px;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- boxes */
+.pj-box {
+  position: absolute;
+  z-index: 1;
+  width: 280px;
+  box-sizing: border-box;
+  background: #d0d0d0;
+  color: #111;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  font-family: Arial, Helvetica, sans-serif;
+  cursor: default;
+}
+
+.pj-box.pj-top {
+  background: #3f3f3f;
+  color: #fff;
+  border-color: #6a6a6a;
+}
+
+.pj-box.pj-section {
+  background: #d0d0d0;
+}
+
+.pj-box.pj-sub-a {
+  background: #e4e4e4;
+}
+
+.pj-box.pj-sub-b {
+  background: #f3f3f3;
+}
+
+.pj-box.pj-selected,
+.pj-comment.pj-selected {
+  outline: 3px solid var(--poolpro-accent-start, #69140e);
+  outline-offset: 2px;
+}
+
+.pj-box.pj-missing-title {
+  outline: 3px solid #ff5252;
+  outline-offset: 2px;
+}
+
+.pj-box-head,
+.pj-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 50px;
+  box-sizing: border-box;
+  padding: 6px 8px;
+}
+
+.pj-fold {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pj-fold span {
+  display: inline-block;
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
+}
+
+.is-open > .pj-box-head .pj-fold span,
+.is-open > .pj-comment-head .pj-fold span {
+  transform: none;
+}
+
+.pj-marker {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.pj-marker.pj-kind-badge {
+  padding: 2px 6px;
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pj-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pj-title::placeholder {
+  color: inherit;
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+body.pj-editing .pj-title {
+  border-bottom-color: currentColor;
+}
+
+.pj-title:read-only {
+  cursor: default;
+}
+
+.pj-title:focus {
+  outline: none;
+  background: rgba(127, 127, 127, 0.15);
+}
+
+.pj-box-body {
+  display: none;
+  padding: 0 10px 10px;
+}
+
+.is-open > .pj-box-body {
+  display: block;
+}
+
+.pj-text {
+  min-height: 60px;
+  padding: 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  background: rgba(255, 255, 255, 0.55);
+  color: #111;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.pj-top .pj-text {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.pj-text[contenteditable="false"] {
+  cursor: default;
+}
+
+.pj-text:focus {
+  outline: 2px solid var(--poolpro-accent-start, #69140e);
+}
+
+.pj-text:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.5;
+}
+
+.pj-text[contenteditable="false"]:empty::before {
+  content: 'No details yet.';
+}
+
+.pj-text ul,
+.pj-text ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+
+/* ---------------------------------------------------------------- sticky-note comments */
+.pj-comment {
+  position: absolute;
+  z-index: 3;
+  width: 210px;
+  box-sizing: border-box;
+  background: #fff59d;
+  color: #222;
+  box-shadow: 2px 6px 12px rgba(0, 0, 0, 0.45);
+  font-family: Arial, Helvetica, sans-serif;
+  transform: rotate(-1deg);
+}
+
+.pj-comment.is-dragging {
+  z-index: 5;
+  transform: rotate(-2deg) scale(1.03);
+  box-shadow: 4px 12px 20px rgba(0, 0, 0, 0.55);
+}
+
+.pj-comment-head {
+  min-height: 40px;
+  padding: 4px 6px;
+}
+
+body.pj-editing .pj-comment-head {
+  cursor: grab;
+}
+
+.pj-comment.is-dragging .pj-comment-head {
+  cursor: grabbing;
+}
+
+.pj-comment .pj-title {
+  font-size: 14px;
+  height: 26px;
+}
+
+.pj-drag {
+  flex: 0 0 auto;
+  opacity: 0.5;
+  font-size: 16px;
+  display: none;
+}
+
+body.pj-editing .pj-drag {
+  display: inline;
+}
+
+.pj-comment .pj-text {
+  min-height: 48px;
+  background: rgba(255, 255, 255, 0.35);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+.pj-comment-yellow { background: #fff59d; }
+.pj-comment-pink { background: #f8bbd0; }
+.pj-comment-blue { background: #b3e5fc; }
+.pj-comment-green { background: #c5e1a5; }
+.pj-comment-orange { background: #ffcc80; }
+.pj-comment-purple { background: #d1c4e9; }
+
+/* Colour dot in the "add" list */
+.pj-add-panel .pj-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  transform: none;
+}
+
+.pj-access-required {
+  max-width: 640px;
+  margin: 40px auto;
+}
+
+@media (max-width: 900px) {
+  .pj-bar-left,
+  .pj-bar-right {
+    flex-wrap: wrap;
+  }
+
+  .pj-bar-right {
+    margin-left: 0;
+  }
+
+  .pj-worksheet-select {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 180px;
+  }
+}
+
+/* Titles sit on the box colour (the site's normal text-box look is turned off here) */
+.planning-page .pj-board input.pj-title {
+  background: transparent !important;
+  color: inherit !important;
+  border: none !important;
+  border-bottom: 1px solid transparent !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  width: auto !important;
+  height: 30px !important;
+  padding: 0 6px !important;
+  font-size: 15px !important;
+}
+
+.planning-page.pj-editing .pj-board input.pj-title {
+  border-bottom-color: currentColor !important;
+}
+
+.planning-page .pj-board input.pj-title:focus {
+  background: rgba(127, 127, 127, 0.18) !important;
+}
+
+.planning-page .pj-comment input.pj-title {
+  font-size: 14px !important;
+  height: 26px !important;
+}

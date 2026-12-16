@@ -10947,3 +10947,37 @@ body.dark-mode .alerts-panel-group .alerts-reminder-fieldset {
     justify-content: center;
   }
 }
+
+/* Account Management: the signed-in person's role */
+.account-role-line {
+  margin: 4px 0 10px;
+  font-size: 15px;
+}
+
+.account-role-line strong {
+  font-weight: 700;
+}
+
+/* Admin Tools (admin account only): folds like Supervisor Tools */
+.dropdown-menu.admin-tools-collapsed .admin-tool {
+  display: none !important;
+}
+
+.dropdown-menu .admin-tools-toggle .dropdown-group-arrow {
+  transform: rotate(180deg);
+}
+
+.dropdown-menu.admin-tools-collapsed .admin-tools-toggle .dropdown-group-arrow {
+  transform: none;
+}
+
+/* Admin Tools links: framed like the Supervisor Tools links */
+.dropdown-item.admin-tool {
+  border-left: 3px solid var(--supervisor-tools-grey, #555);
+  border-right: 3px solid var(--supervisor-tools-grey, #555);
+  position: relative;
+}
+
+.dropdown-item.admin-tool.admin-group-end {
+  border-bottom: 3px solid var(--supervisor-tools-grey, #555);
+}
