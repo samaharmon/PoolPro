@@ -166,30 +166,8 @@ document.getElementById('empLogoutBtn')?.addEventListener('click', async (e) => 
   window.location.href = '../Main/home.html';
 });
 
-// ============================================================
-// Menu toggle (matches other pages)
-// ============================================================
-
-window.toggleMenu = function (btn) {
-  const menu = document.getElementById('dropdownMenu');
-  if (!menu) return;
-  const isOpen = menu.classList.contains('show');
-  menu.classList.toggle('show', !isOpen);
-  document.querySelectorAll('.menu-btn').forEach(b => b.classList.toggle('open', !isOpen));
-  if (!isOpen) {
-    window.poolProShowMenuContentOverlay?.(btn);
-  } else {
-    window.poolProHideMenuContentOverlay?.();
-  }
-};
-
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.menu-container')) {
-    document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
-    document.querySelectorAll('.menu-btn').forEach(b => b.classList.remove('open'));
-    window.poolProHideMenuContentOverlay?.();
-  }
-});
+// The Menu button uses the shared window.toggleMenu from script.js, which opens the menu
+// under whichever Menu button was clicked (including the compact header's when scrolled).
 
 // ============================================================
 // Initialization
@@ -2229,12 +2207,8 @@ function fillRequirementAuditBody(audit, body, scores, { animateScenarios = fals
     fillRequirementAuditBody(audit, body, scores);
   });
 
-  const top = document.createElement('div');
-  top.className = 'emp-req-top';
-  top.append(tabs, controlsRow);
-  layout.appendChild(top);
-
-  // Caption: which section / scenario is showing
+  // Tabs, then the Edit/Save toggle right below the lowest tab (above the table's top-left corner),
+  // with a caption naming the section / scenario that is showing
   const section = audit.sections[state.section];
   const scenarios = Array.isArray(section?.scenarios) ? section.scenarios : [];
   const caption = document.createElement('p');
@@ -2242,7 +2216,8 @@ function fillRequirementAuditBody(audit, body, scores, { animateScenarios = fals
   caption.textContent = scenarios.length
     ? `${getAuditSectionLabel(section, state.section)} — ${getAuditScenarioLabel(scenarios[state.scenario], state.scenario)}`
     : getAuditSectionLabel(section, state.section);
-  layout.appendChild(caption);
+  controlsRow.appendChild(caption);
+  layout.append(tabs, controlsRow);
 
   const table = document.createElement('table');
   table.className = 'emp-table emp-overall-table emp-req-table';
@@ -2250,9 +2225,9 @@ function fillRequirementAuditBody(audit, body, scores, { animateScenarios = fals
   table.innerHTML = `
     <thead>
       <tr>
-        <th style="width: 14%;">Requirement #</th>
+        <th class="emp-req-text-th">Requirements</th>
         <th class="emp-question-type-th">Requirement Topic(s)</th>
-        <th style="width: 26%;">Overall Score</th>
+        <th class="emp-req-score-th">Overall Score</th>
       </tr>
     </thead>
   `;
@@ -2261,8 +2236,8 @@ function fillRequirementAuditBody(audit, body, scores, { animateScenarios = fals
   rows.forEach((row) => {
     const tr = document.createElement('tr');
     const numTd = document.createElement('td');
-    numTd.textContent = row.number;
-    numTd.title = row.text;
+    numTd.className = 'emp-req-text-cell';
+    numTd.textContent = row.text || `Requirement ${row.number}`;
     const topicTd = document.createElement('td');
     topicTd.className = 'emp-question-type-cell';
     topicTd.appendChild(buildTopicPicker(audit.id, row.key, editable));
@@ -2275,7 +2250,11 @@ function fillRequirementAuditBody(audit, body, scores, { animateScenarios = fals
     tbody.innerHTML = '<tr><td colspan="3" style="text-align:left;">This section has no requirements.</td></tr>';
   }
   table.appendChild(tbody);
-  layout.appendChild(table);
+  // On narrow screens the Requirements column fits the screen; the other two scroll into view
+  const tableWrap = document.createElement('div');
+  tableWrap.className = 'emp-req-table-wrap';
+  tableWrap.appendChild(table);
+  layout.appendChild(tableWrap);
   body.appendChild(layout);
 }
 

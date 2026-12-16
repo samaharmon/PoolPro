@@ -1153,17 +1153,17 @@ body.dark-mode .emp-result-select.is-fail:disabled {
   overflow: visible;
 }
 
-.emp-req-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+.emp-req-tabs {
   margin-top: 6px;
 }
 
-.emp-req-top .emp-req-controls-row {
-  margin: 0;
+/* Edit/Save sits right below the lowest tab, above the table's top-left corner */
+.emp-req-controls-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 14px 0 0;
 }
 
 .emp-req-tabs {
@@ -1244,14 +1244,61 @@ body.dark-mode .emp-result-select.is-fail:disabled {
 }
 
 .emp-req-caption {
-  margin: 14px 0 0;
+  margin: 0;
   color: #ff8080;
   font-weight: bold;
   font-size: 14px;
 }
 
-.emp-req-table td:first-child {
-  text-align: center;
+.emp-req-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+/* Requirements takes most of the width; topics and score stay compact */
+.emp-req-table {
+  table-layout: fixed;
+}
+
+.emp-req-table th.emp-req-text-th {
+  width: 60%;
+}
+
+.emp-req-table th.emp-question-type-th {
+  width: 24%;
+}
+
+.emp-req-table th.emp-req-score-th {
+  width: 16%;
+}
+
+.emp-req-table td.emp-req-text-cell {
+  text-align: left;
+  font-weight: normal;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Narrow screens: the Requirements column is as wide as the screen so its text can be
+   read without scrolling; Topic(s) and Overall Score are reached by scrolling sideways */
+@media (max-width: 760px) {
+  .emp-req-table {
+    width: auto;
+    min-width: 0;
+  }
+
+  .emp-req-table th.emp-req-text-th {
+    width: calc(100vw - 72px);
+  }
+
+  .emp-req-table th.emp-question-type-th {
+    width: 190px;
+  }
+
+  .emp-req-table th.emp-req-score-th {
+    width: 140px;
+  }
 }
 
 /* ---- Requirement Topic(s) dropdown ---- */
@@ -1266,14 +1313,16 @@ body.dark-mode .emp-result-select.is-fail:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid #555;
-  border-bottom: 2px solid #69140e;
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 3px solid #ddd;
   border-radius: 0;
-  background: #3a3a3a;
+  background: #595959;
   color: #fff;
-  font-family: inherit;
-  font-size: 13px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
   text-align: left;
   cursor: pointer;
 }
@@ -1295,7 +1344,12 @@ body.dark-mode .emp-result-select.is-fail:disabled {
 
 .emp-topic-picker-caret {
   flex: 0 0 auto;
-  color: #f0c9b6;
+  color: #fff;
+  transition: transform 160ms ease;
+}
+
+.emp-topic-picker.is-open .emp-topic-picker-caret {
+  transform: rotate(180deg);
 }
 
 .emp-topic-picker-btn:disabled .emp-topic-picker-caret {
@@ -1379,9 +1433,9 @@ body.dark-mode .emp-result-select.is-fail:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 8px 14px;
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: bold;
   white-space: nowrap;
   cursor: pointer;
@@ -1420,4 +1474,26 @@ body.dark-mode .emp-result-select.is-fail:disabled {
 
 #setTablesContainer .emp-table-section {
   overflow-x: auto;
+}
+
+/* Performance by Requirement: Requirements gets most of the width (beats the auto-sizing rule above) */
+.table-scroll-wrap > table.emp-overall-table.emp-req-table,
+table.emp-overall-table.emp-req-table {
+  table-layout: fixed !important;
+  width: 100% !important;
+}
+
+table.emp-overall-table.emp-req-table th.emp-req-text-th { width: 60% !important; }
+table.emp-overall-table.emp-req-table th.emp-question-type-th { width: 24% !important; }
+table.emp-overall-table.emp-req-table th.emp-req-score-th { width: 16% !important; }
+
+@media (max-width: 760px) {
+  .table-scroll-wrap > table.emp-overall-table.emp-req-table,
+  table.emp-overall-table.emp-req-table {
+    width: calc(100vw - 72px + 330px) !important;
+  }
+
+  table.emp-overall-table.emp-req-table th.emp-req-text-th { width: calc(100vw - 72px) !important; }
+  table.emp-overall-table.emp-req-table th.emp-question-type-th { width: 190px !important; }
+  table.emp-overall-table.emp-req-table th.emp-req-score-th { width: 140px !important; }
 }
