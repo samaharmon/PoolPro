@@ -9239,6 +9239,11 @@ body.settings-page #settingsModal {
   z-index: auto;
 }
 
+/* Keep the sections hidden until they are folded into their dropdowns (prevents a flash of open content) */
+body.settings-page #settingsModal:not(.visible) .settings-modal-content {
+  visibility: hidden;
+}
+
 body.settings-page #settingsModal .settings-modal-content {
   flex: 1 0 auto;
   display: block !important;

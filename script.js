@@ -2291,7 +2291,7 @@ window.supervisorSignIn = async function (emailRaw, password) {
 window.goToEditor = function () {
   closeDropdownMenus();
   if (!hasPermission('rulesEditor')) {
-    alert('You do not have permission to view the Rules Editor.');
+    alert('Only supervisors can open the Site Editor.');
     return;
   }
   // Build a path that works from any subdirectory (chem/, training/, editor/, root)
@@ -2944,7 +2944,7 @@ const PERMISSION_DEFINITIONS = [
   { key: 'trainingSetup', label: 'Training Setup' },
   { key: 'performanceTracking', label: 'Performance Dashboard' },
   { key: 'auditingForms', label: 'Audits' },
-  { key: 'rulesEditor', label: 'Rules Editor' },
+  { key: 'rulesEditor', label: 'Site Editor' },
   { key: 'settings', label: 'Settings' },
 ];
 const ROLE_DEFAULT_PERMISSIONS = {
@@ -3199,6 +3199,13 @@ function normalizeRolesPermissionsData(data = {}) {
   };
 }
 
+// Permissions only a supervisor may ever hold (the Site Editor). Other roles can't be given them.
+const SUPERVISOR_ONLY_PERMISSIONS = new Set(['rulesEditor']);
+
+function isPermissionLockedForRole(roleKey, permissionKey) {
+  return SUPERVISOR_ONLY_PERMISSIONS.has(permissionKey) && roleKey !== 'supervisor';
+}
+
 function normalizePermissionMap(source = {}, roleKey = '') {
   const defaults = ROLE_DEFAULT_PERMISSIONS[roleKey] || {};
   const legacyKeys = new Set(['poolChemistryDashboard', 'managerialReport', 'desPreInspection']);
@@ -3210,7 +3217,9 @@ function normalizePermissionMap(source = {}, roleKey = '') {
   }
   return Object.fromEntries(PERMISSION_DEFINITIONS.map(({ key }) => [
     key,
-    Object.prototype.hasOwnProperty.call(source || {}, key) ? !!source[key] : !!defaults[key],
+    isPermissionLockedForRole(roleKey, key)
+      ? false
+      : (Object.prototype.hasOwnProperty.call(source || {}, key) ? !!source[key] : !!defaults[key]),
   ]));
 }
 
@@ -3270,7 +3279,11 @@ function getPermissionsForAccessMode(accessMode, keys = getCurrentIdentityKeys()
   if (!allowedMode) return Object.fromEntries(PERMISSION_DEFINITIONS.map(({ key }) => [key, false]));
   const roleKey = getRoleKeyForAccessMode(allowedMode);
   const base = normalizePermissionMap(rolesPermissionsData.permissions?.[roleKey], roleKey);
-  return applyIndividualPermissionOverrides(base, new Set((keys || []).map(normalizeIdentityKey).filter(Boolean)));
+  const merged = applyIndividualPermissionOverrides(base, new Set((keys || []).map(normalizeIdentityKey).filter(Boolean)));
+  SUPERVISOR_ONLY_PERMISSIONS.forEach((permissionKey) => {
+    if (isPermissionLockedForRole(roleKey, permissionKey)) merged[permissionKey] = false;
+  });
+  return merged;
 }
 
 function getEffectiveRolePermissionsForKeys(keys) {
@@ -3398,6 +3411,8 @@ async function saveRolesPermissions() {
 }
 
 function hasPermission(permissionKey) {
+  // The Site Editor needs a current supervisor sign-in, whatever the saved permissions say
+  if (SUPERVISOR_ONLY_PERMISSIONS.has(permissionKey) && !isSupervisor()) return false;
   const accessMode = getRequestedAccessMode();
   const live = getCurrentAccessProfile();
   if (Object.prototype.hasOwnProperty.call(live.permissions || {}, permissionKey)) {
@@ -3443,6 +3458,7 @@ const NAV_PERMISSION_MAP = {
   'training-setup': 'trainingSetup',
   employees: 'performanceTracking',
   testing: 'auditingForms',
+  'site-editor': 'rulesEditor',
   settings: 'settings',
   'lifeguard-settings': 'settings',
 };
@@ -12039,6 +12055,11 @@ function openRolePermissionModal(roleKey, memberKey) {
     checkbox.type = 'checkbox';
     checkbox.className = 'market-filter-checkbox';
     checkbox.checked = override === undefined ? roleDefault : override;
+    if (isPermissionLockedForRole(roleKey, key)) {
+      checkbox.checked = false;
+      checkbox.disabled = true;
+      row.title = 'Supervisors only';
+    }
     checkbox.addEventListener('change', () => {
       if (checkbox.checked === roleDefault) {
         delete draftOverrides[key];
@@ -12392,8 +12413,10 @@ function renderRoleMembersTable() {
         status.textContent = `${label}: ${on ? 'On' : 'Off'}`;
         if (editing) status.setAttribute('aria-pressed', on ? 'true' : 'false');
       };
-      paint(value);
-      if (editing) {
+      const locked = isPermissionLockedForRole(row.roleKey, key);
+      paint(value && !locked);
+      if (locked) status.title = 'Supervisors only';
+      if (editing && !locked) {
         status.type = 'button';
         pillPainters.push(() => paint(getRoleEditValue(editEntry, key)));
         status.addEventListener('click', () => {
@@ -12497,6 +12520,11 @@ function renderRolePermissionsTable() {
       checkbox.type = 'checkbox';
       checkbox.className = 'market-filter-checkbox';
       checkbox.checked = !!rolesPermissionsData.permissions[roleKey]?.[permissionKey];
+      if (isPermissionLockedForRole(roleKey, permissionKey)) {
+        checkbox.checked = false;
+        checkbox.disabled = true;
+        checkbox.title = 'Supervisors only';
+      }
       checkbox.addEventListener('change', async () => {
         if (!rolesPermissionsData.permissions[roleKey]) rolesPermissionsData.permissions[roleKey] = {};
         rolesPermissionsData.permissions[roleKey][permissionKey] = checkbox.checked;
@@ -15413,6 +15441,8 @@ function checkDashboardAnchor(options = {}) {
 document.addEventListener('DOMContentLoaded', async () => {
   notePageSessionState();
   restoreLifeguardSessionFromLocalStorage();
+  // Site Editor: lock non-supervisors out right away (no wait for the permissions download)
+  if (getCurrentPagePermissionKey() === 'rulesEditor') enforceCurrentPageAccess();
   checkDashboardAnchor({ loadData: false });
   await loadRolesPermissions();
   mountUnifiedFooter();

@@ -62,6 +62,14 @@ const nodes = new Map(); // object/comment id -> element
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+// Explain a database "permission denied" plainly (the Planning Journal rules must be deployed)
+function failureText(message, err) {
+  if (err && (err.code === 'permission-denied' || /permission/i.test(err.message || ''))) {
+    return `${message} (The database refused access: the Planning Journal security rules have not been deployed yet.)`;
+  }
+  return message;
+}
+
 function setStatus(text, isError = false) {
   els.status.textContent = text || '';
   els.status.hidden = !text;
@@ -830,7 +838,7 @@ async function saveWorksheet() {
     setStatus('');
   } catch (err) {
     console.error('[PoolPro] Could not save the worksheet:', err);
-    setStatus('Could not save the worksheet. Please try again.', true);
+    setStatus(failureText('Could not save the worksheet. Please try again.', err), true);
   } finally {
     els.saveBtn.textContent = 'Save';
     updateButtons();
@@ -893,7 +901,7 @@ async function deleteSelectedOrWorksheet() {
     openWorksheet(worksheets[0]?.id || '');
   } catch (err) {
     console.error('[PoolPro] Could not delete the worksheet:', err);
-    setStatus('Could not delete the worksheet. Please try again.', true);
+    setStatus(failureText('Could not delete the worksheet. Please try again.', err), true);
   }
 }
 
@@ -977,7 +985,7 @@ els.addWorksheet.addEventListener('click', async () => {
     enterEditing();
   } catch (err) {
     console.error('[PoolPro] Could not add the worksheet:', err);
-    setStatus('Could not add the worksheet. Please try again.', true);
+    setStatus(failureText('Could not add the worksheet. Please try again.', err), true);
   }
 });
 
@@ -994,7 +1002,7 @@ async function start() {
     worksheets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch (err) {
     console.error('[PoolPro] Could not load the Planning Journal:', err);
-    setStatus('Could not load the Planning Journal. Please refresh the page.', true);
+    setStatus(failureText('Could not load the Planning Journal. Please refresh the page.', err), true);
     return;
   }
   let last = '';
