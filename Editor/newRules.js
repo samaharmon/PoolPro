@@ -4180,8 +4180,12 @@ function buildAuditRowFormattingToolbar(editorEl) {
     btn.disabled = true;
     btn.addEventListener('mousedown', e => e.preventDefault());
     btn.addEventListener('click', () => {
+      const current = window.getSelection();
+      const cursorInside = !!(current && current.rangeCount && editorEl.contains(current.getRangeAt(0).commonAncestorContainer));
       editorEl.focus();
-      restoreSelection();
+      // Re-selecting the saved text would cancel formats that are already switched on (so Bold then
+      // Italic lost Bold); only restore it when the cursor has left the box
+      if (!cursorInside) restoreSelection();
       document.execCommand(cmd, false);
       saveSelection();
       updateState();
@@ -5141,8 +5145,12 @@ function injectFormattingToolbars() {
         event.preventDefault();
       });
       btn.addEventListener('click', () => {
+        const current = window.getSelection();
+        const cursorInside = !!(current && current.rangeCount && field.contains(current.getRangeAt(0).commonAncestorContainer));
         field.focus();
-        restoreSelection(field);
+        // Re-selecting the saved text would cancel formats that are already switched on (so Bold then
+        // Italic lost Bold); only restore it when the cursor has left the box
+        if (!cursorInside) restoreSelection(field);
         document.execCommand(cmd, false);
         autoResizeRuleTextarea(field);
         saveSelection(field);

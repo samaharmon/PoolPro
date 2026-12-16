@@ -9328,7 +9328,8 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
 #deleteCurrentAccountBtn,
 #clearAllData,
 #employeeDeleteAllBtn,
-#employeeDeleteBtn {
+#employeeDeleteBtn,
+#alertReminderClearBtn {
   background: #c0392b !important;
   color: #fff;
 }
@@ -9336,7 +9337,8 @@ input[type="checkbox"]:not(:checked):not(.edit-save-toggle-input):not(#darkModeT
 #deleteCurrentAccountBtn:hover,
 #clearAllData:hover,
 #employeeDeleteAllBtn:hover,
-#employeeDeleteBtn:hover {
+#employeeDeleteBtn:hover,
+#alertReminderClearBtn:hover {
   background: #a93226 !important;
 }
 
@@ -10516,7 +10518,13 @@ body.dark-mode .form-container.pp-panel-stack {
 }
 
 .pp-panel.is-collapsed > .pp-panel-heading .pp-panel-arrow,
-.pp-subpanel.is-collapsed > .pp-panel-heading .pp-panel-arrow {
+.pp-subpanel.is-collapsed > .pp-panel-heading .pp-panel-arrow,
+.pp-section.is-collapsed > .pp-panel-heading .pp-panel-arrow,
+.pp-card.is-collapsed > .pp-panel-heading .pp-panel-arrow,
+.pp-panel.is-collapsing > .pp-panel-heading .pp-panel-arrow,
+.pp-subpanel.is-collapsing > .pp-panel-heading .pp-panel-arrow,
+.pp-section.is-collapsing > .pp-panel-heading .pp-panel-arrow,
+.pp-card.is-collapsing > .pp-panel-heading .pp-panel-arrow {
   transform: rotate(-45deg);
   margin: 0 6px 0 0;
 }
@@ -10527,7 +10535,9 @@ body.dark-mode .form-container.pp-panel-stack {
 }
 
 .pp-panel.is-collapsed > .pp-panel-body,
-.pp-subpanel.is-collapsed > .pp-panel-body {
+.pp-subpanel.is-collapsed > .pp-panel-body,
+.pp-section.is-collapsed > .pp-panel-body,
+.pp-card.is-collapsed > .pp-panel-body {
   display: none;
 }
 
@@ -10611,4 +10621,84 @@ body.dark-mode .form-container.pp-panel-stack {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ---- Fade in / out for custom dropdowns and folding sections (same 0.3s as the dropdown menu) ---- */
+@keyframes poolproDropdownFadeIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes poolproDropdownFadeOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-8px); }
+}
+
+.pp-fade-in {
+  animation: poolproDropdownFadeIn 0.3s ease both;
+}
+
+.pp-fade-out {
+  animation: poolproDropdownFadeOut 0.3s ease both;
+  pointer-events: none;
+}
+
+/* Alerts and Reminders: fieldset borders match the To Do List's Task Generator */
+.alerts-panel-group .alerts-reminder-fieldset,
+body.dark-mode .alerts-panel-group .alerts-reminder-fieldset {
+  border: 1px solid rgba(255, 122, 126, 0.45);
+  background: transparent;
+  padding: 20px;
+}
+
+.alerts-panel-group .alerts-reminder-fieldset legend {
+  padding: 0 10px;
+  color: #ff7a7e;
+  font-weight: 900;
+  font-size: 1.1rem;
+}
+
+/* Message Termination: "Only consider these submissions" as wide as the other selectors */
+.alerts-panel-group #alertReminderCancelPeriod {
+  width: 100%;
+  max-width: none;
+}
+
+/* A combined container: several titled sections (each folds) sharing one box */
+.pp-panel-combined > .pp-section + .pp-section,
+.pp-panel-combined > .todo-sticky-pickers + .pp-section {
+  border-top: 1px solid rgba(105, 20, 14, 0.7);
+}
+
+.pp-panel-combined > .todo-sticky-pickers + .pp-section {
+  border-top: 0;
+}
+
+.pp-section {
+  min-width: 0;
+}
+
+/* A&R listings: each card folds with its own arrow */
+.alerts-reminder-card.pp-card {
+  padding: 0;
+  gap: 0;
+}
+
+.alerts-reminder-card > .pp-panel-heading .pp-panel-toggle {
+  padding: 14px 18px;
+  font-size: 1.05rem;
+}
+
+.alerts-reminder-card > .pp-panel-heading .todo-card-title {
+  font-size: inherit;
+}
+
+.alerts-reminder-card > .pp-panel-body {
+  display: grid;
+  gap: 14px;
+  padding: 0 18px 18px;
+}
+
+.alerts-reminder-card.is-collapsed > .pp-panel-body {
+  display: none;
 }

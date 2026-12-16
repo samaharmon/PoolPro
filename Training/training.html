@@ -232,6 +232,7 @@
         <button type="button" id="saveTrainingSessionBtn" class="submit-btn">
           Save Training Session
         </button>
+        <p class="form-message training-save-message" id="trainingSaveMessage" role="status"></p>
 
       </div><!-- end settings-section -->
     </section><!-- end form card -->
@@ -314,17 +315,29 @@
         </button>
       </div>
 
+      <div class="attendance-columns-row">
+        <div class="attendance-columns-picker" id="attendanceColumnsPicker">
+          <span class="attendance-columns-label" id="attendanceColumnsLabel">Columns Displayed</span>
+          <button type="button" class="attendance-columns-btn" id="attendanceColumnsBtn" aria-haspopup="true" aria-expanded="false" aria-labelledby="attendanceColumnsLabel attendanceColumnsSummary">
+            <span class="attendance-columns-summary" id="attendanceColumnsSummary">All columns</span>
+            <span class="attendance-columns-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="attendance-columns-panel" id="attendanceColumnsPanel" role="group" aria-labelledby="attendanceColumnsLabel" hidden></div>
+        </div>
+      </div>
+
       <div class="attendance-table-wrapper">
-        <table class="attendance-table">
+        <table class="attendance-table attendance-table--fit">
           <thead>
-            <tr>
-              <th aria-label="Remove participant"></th>
-              <th>Attendance</th>
-              <th>Legal First Name</th>
-              <th>Preferred First Name</th>
-              <th>Last Name</th>
-              <th>Home Pool</th>
-              <th>Phone Number</th>
+            <tr id="attendanceTableHeadRow">
+              <th class="att-col-delete" aria-label="Remove participant"></th>
+              <th class="att-col-attended">Attendance</th>
+              <th class="att-col-data">Legal First Name</th>
+              <th class="att-col-data">Preferred First Name</th>
+              <th class="att-col-data">Last Name</th>
+              <th class="att-col-data">Home Pool</th>
+              <th class="att-col-data">Email Address</th>
+              <th class="att-col-data">Phone Number</th>
             </tr>
           </thead>
           <tbody id="attendanceTableBody">
@@ -370,6 +383,6 @@
   <script src="../script.js" type="module"></script>
   <!-- xlsx-js-style: SheetJS build that can write cell styles (fonts, fills, borders) for the attendance download -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-  <script src="training.js?v=20261215a" type="module"></script>
+  <script src="training.js?v=20261215b" type="module"></script>
 </body>
 </html>

@@ -166,8 +166,7 @@ function bindEvents() {
   [els.marketPicker, els.facilityPicker].forEach((picker) => {
     if (!picker) return;
     picker.querySelector('.todo-multi-select-btn')?.addEventListener('click', () => {
-      const panel = picker.querySelector('.todo-multi-select-panel');
-      setPickerOpen(picker, !!panel?.hidden);
+      setPickerOpen(picker, !picker.classList.contains('is-open'));
     });
     picker.querySelector('.todo-multi-select-panel')?.addEventListener('change', (event) => {
       const input = event.target.closest('input[type="checkbox"]');
@@ -182,12 +181,12 @@ function bindEvents() {
   });
   document.addEventListener('click', (event) => {
     [els.marketPicker, els.facilityPicker].forEach((picker) => {
-      if (picker && !picker.contains(event.target)) setPickerOpen(picker, false);
+      if (picker && picker.classList.contains('is-open') && !picker.contains(event.target)) setPickerOpen(picker, false);
     });
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    [els.marketPicker, els.facilityPicker].forEach((picker) => picker && setPickerOpen(picker, false));
+    [els.marketPicker, els.facilityPicker].forEach((picker) => picker?.classList.contains('is-open') && setPickerOpen(picker, false));
   });
 
   els.form?.addEventListener('submit', handleTaskFormSubmit);
@@ -333,7 +332,7 @@ function pruneSelection() {
 
 function handleSelectionChanged() {
   // A new market/facility choice starts every list back on page 1
-  state.pages = { ...state.pages, active: 1, future: 1, history: 1 };
+  state.pages = { ...state.pages, active: 1, future: 1, favorites: 1, history: 1 };
   pruneSelection();
   rememberSelection();
   renderPickers();
@@ -345,7 +344,9 @@ function setPickerOpen(picker, open) {
   const panel = picker.querySelector('.todo-multi-select-panel');
   const button = picker.querySelector('.todo-multi-select-btn');
   if (!panel || !button) return;
-  panel.hidden = !open;
+  // Fades at the dropdown menu's speed (0.3s)
+  if (typeof window.poolproFadeToggle === 'function') window.poolproFadeToggle(panel, open);
+  else panel.hidden = !open;
   picker.classList.toggle('is-open', open);
   button.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
@@ -571,7 +572,8 @@ function renderTaskTables() {
 
 function renderTaskTable(host, tasks, favoritesOnly) {
   if (!host) return;
-  if (!favoritesOnly && !getSelectedFacilityNames().length) {
+  // The Market / Facility pickers apply to Favorite Tasks and Task History too
+  if (!getSelectedFacilityNames().length) {
     host.innerHTML = '<p class="todo-table-empty">Select a market or facility.</p>';
     return;
   }
@@ -1256,8 +1258,10 @@ function getTasksForSelectedPool() {
 
 function getGlobalFavoriteTasks() {
   const byKey = new Map();
+  const selectedKeys = new Set(getSelectedFacilityNames().map(normalizeFacilityName));
   state.tasks
     .filter((task) => task.favorite)
+    .filter((task) => selectedKeys.has(task.facilityKey))
     .forEach((task) => {
       const key = getTaskFavoriteKey(task);
       const list = byKey.get(key) || [];

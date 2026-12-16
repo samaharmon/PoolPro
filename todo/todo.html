@@ -60,44 +60,6 @@
     <h2 class="page-content-title">To Do List</h2>
 
     <div class="form-container todo-page pp-panel-stack">
-      <section class="section pp-panel todo-pool-section todo-list-section" id="todoExistingPanel">
-        <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Existing Tasks</span> <span id="todoTaskCount" class="todo-muted pp-panel-count"></span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
-        <div class="pp-panel-body">
-          <div class="todo-pool-pickers">
-            <div class="form-group todo-multi-select" id="todoMarketPicker">
-              <span class="todo-multi-select-label" id="todoMarketLabel">Market</span>
-              <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="todoMarketLabel todoMarketSummary">
-                <span class="todo-multi-select-summary" id="todoMarketSummary">Loading markets...</span>
-                <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
-              </button>
-              <div class="todo-multi-select-panel" role="group" aria-labelledby="todoMarketLabel" hidden></div>
-            </div>
-            <div class="form-group todo-multi-select" id="todoFacilityPicker">
-              <span class="todo-multi-select-label" id="todoFacilityLabel">Facility</span>
-              <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="todoFacilityLabel todoFacilitySummary">
-                <span class="todo-multi-select-summary" id="todoFacilitySummary">Loading pools...</span>
-                <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
-              </button>
-              <div class="todo-multi-select-panel" role="group" aria-labelledby="todoFacilityLabel" hidden></div>
-            </div>
-          </div>
-          <div class="pp-subpanel" id="todoActivePanel">
-            <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Active Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
-            <div class="pp-panel-body">
-              <div id="todoList" class="todo-list"></div>
-              <div id="todoListPager" class="pp-pagination-host"></div>
-            </div>
-          </div>
-          <div class="pp-subpanel is-collapsed todo-manager-only-section" id="todoFuturePanel" hidden>
-            <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Future Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
-            <div class="pp-panel-body">
-              <div id="todoFutureList" class="todo-list"></div>
-              <div id="todoFutureListPager" class="pp-pagination-host"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section class="section pp-panel is-collapsed todo-generator-section todo-manager-only-section" id="todoGeneratorPanel" hidden>
         <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Task Generator</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
         <div class="pp-panel-body">
@@ -227,17 +189,60 @@
         </div>
       </section>
 
-      <section class="section pp-panel is-collapsed todo-history-section todo-manager-only-section" hidden>
-        <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Favorite Tasks</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
-        <div class="pp-panel-body">
-          <div id="todoFavoritesTable" class="todo-table-host"></div>
+      <section class="section pp-panel pp-panel-combined todo-pool-section todo-list-section" id="todoExistingPanel">
+        <div class="todo-sticky-pickers">
+          <div class="todo-pool-pickers">
+            <div class="form-group todo-multi-select" id="todoMarketPicker">
+              <span class="todo-multi-select-label" id="todoMarketLabel">Market</span>
+              <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="todoMarketLabel todoMarketSummary">
+                <span class="todo-multi-select-summary" id="todoMarketSummary">Loading markets...</span>
+                <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="todo-multi-select-panel" role="group" aria-labelledby="todoMarketLabel" hidden></div>
+            </div>
+            <div class="form-group todo-multi-select" id="todoFacilityPicker">
+              <span class="todo-multi-select-label" id="todoFacilityLabel">Facility</span>
+              <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="todoFacilityLabel todoFacilitySummary">
+                <span class="todo-multi-select-summary" id="todoFacilitySummary">Loading pools...</span>
+                <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="todo-multi-select-panel" role="group" aria-labelledby="todoFacilityLabel" hidden></div>
+            </div>
+          </div>
         </div>
-      </section>
 
-      <section class="section pp-panel is-collapsed todo-history-section todo-manager-only-section" hidden>
-        <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Task History</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
-        <div class="pp-panel-body">
-          <div id="todoHistoryTable" class="todo-table-host"></div>
+        <div class="pp-section" id="todoExistingSection">
+          <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Existing Tasks</span> <span id="todoTaskCount" class="todo-muted pp-panel-count"></span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
+          <div class="pp-panel-body">
+          <div class="pp-subpanel" id="todoActivePanel">
+            <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Active Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
+            <div class="pp-panel-body">
+              <div id="todoList" class="todo-list"></div>
+              <div id="todoListPager" class="pp-pagination-host"></div>
+            </div>
+          </div>
+          <div class="pp-subpanel is-collapsed todo-manager-only-section" id="todoFuturePanel" hidden>
+            <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Future Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
+            <div class="pp-panel-body">
+              <div id="todoFutureList" class="todo-list"></div>
+              <div id="todoFutureListPager" class="pp-pagination-host"></div>
+            </div>
+          </div>
+          </div>
+        </div>
+
+        <div class="pp-section is-collapsed todo-history-section todo-manager-only-section" hidden>
+          <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Favorite Tasks</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
+          <div class="pp-panel-body">
+            <div id="todoFavoritesTable" class="todo-table-host"></div>
+          </div>
+        </div>
+
+        <div class="pp-section is-collapsed todo-history-section todo-manager-only-section" hidden>
+          <h2 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Task History</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h2>
+          <div class="pp-panel-body">
+            <div id="todoHistoryTable" class="todo-table-host"></div>
+          </div>
         </div>
       </section>
     </div>

@@ -2471,21 +2471,70 @@ window.poolproFilterPoolsByMarket = filterPoolsBySelectedMarkets;
 // ---- Collapsible page sections (To Do List, Alerts and Reminders) ----
 // Markup: .pp-panel or .pp-subpanel > .pp-panel-heading > button.pp-panel-toggle, then .pp-panel-body.
 // The "is-collapsed" class folds the section; the arrow beside the title shows the state.
-function setPoolProPanelOpen(panel, open) {
+const POOLPRO_PANEL_SELECTOR = '.pp-panel, .pp-subpanel, .pp-section, .pp-card';
+
+// Opens or folds a section; the contents fade at the dropdown menu's speed (0.3s)
+function setPoolProPanelOpen(panel, open, { animate = true } = {}) {
   if (!panel) return;
-  panel.classList.toggle('is-collapsed', !open);
   const toggle = panel.querySelector(':scope > .pp-panel-heading > .pp-panel-toggle, :scope > .pp-panel-toggle');
+  const body = panel.querySelector(':scope > .pp-panel-body');
   toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  clearTimeout(panel._poolproPanelTimer);
+  if (open) {
+    const wasClosed = panel.classList.contains('is-collapsed') || panel.classList.contains('is-collapsing');
+    panel.classList.remove('is-collapsed', 'is-collapsing');
+    if (body && animate && wasClosed) {
+      body.classList.remove('pp-fade-out');
+      body.classList.add('pp-fade-in');
+      body.addEventListener('animationend', () => body.classList.remove('pp-fade-in'), { once: true });
+    }
+    return;
+  }
+  if (panel.classList.contains('is-collapsed')) return;
+  if (!body || !animate) {
+    panel.classList.add('is-collapsed');
+    return;
+  }
+  body.classList.remove('pp-fade-in');
+  body.classList.add('pp-fade-out');
+  panel.classList.add('is-collapsing');
+  panel._poolproPanelTimer = setTimeout(() => {
+    panel.classList.remove('is-collapsing');
+    panel.classList.add('is-collapsed');
+    body.classList.remove('pp-fade-out');
+  }, 300);
 }
 window.poolproSetPanelOpen = setPoolProPanelOpen;
+
+// ---- Fade in / out for custom dropdowns, at the dropdown menu's speed (0.3s) ----
+const POOLPRO_FADE_MS = 300;
+function poolproFadeToggle(element, show) {
+  if (!element) return;
+  clearTimeout(element._poolproFadeTimer);
+  if (show) {
+    element.hidden = false;
+    element.classList.remove('pp-fade-out');
+    element.classList.add('pp-fade-in');
+    element.addEventListener('animationend', () => element.classList.remove('pp-fade-in'), { once: true });
+    return;
+  }
+  if (element.hidden) return;
+  element.classList.remove('pp-fade-in');
+  element.classList.add('pp-fade-out');
+  element._poolproFadeTimer = setTimeout(() => {
+    element.hidden = true;
+    element.classList.remove('pp-fade-out');
+  }, POOLPRO_FADE_MS);
+}
+window.poolproFadeToggle = poolproFadeToggle;
 
 document.addEventListener('click', (event) => {
   const toggle = event.target.closest?.('.pp-panel-toggle');
   if (!toggle) return;
-  const panel = toggle.closest('.pp-panel, .pp-subpanel');
+  const panel = toggle.closest(POOLPRO_PANEL_SELECTOR);
   if (!panel) return;
   event.preventDefault();
-  setPoolProPanelOpen(panel, panel.classList.contains('is-collapsed'));
+  setPoolProPanelOpen(panel, panel.classList.contains('is-collapsed') || panel.classList.contains('is-collapsing'));
 });
 
 // ---- Table paging: at most 10 listings per page, with back / page select / forward centered below ----
@@ -4203,43 +4252,6 @@ function ensureAlertsRemindersSettingsSection() {
   }
 
   section.innerHTML = `
-    <div class="pp-panel alerts-panel" id="alertsExistingPanel">
-      <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Existing Alerts and Reminders</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
-      <div class="pp-panel-body">
-        <div class="todo-pool-pickers alerts-pool-pickers">
-          <div class="form-group todo-multi-select" id="alertsMarketPicker">
-            <span class="todo-multi-select-label" id="alertsMarketLabel">Market</span>
-            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="alertsMarketLabel alertsMarketSummary">
-              <span class="todo-multi-select-summary" id="alertsMarketSummary">Loading markets...</span>
-              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
-            </button>
-            <div class="todo-multi-select-panel" role="group" aria-labelledby="alertsMarketLabel" hidden></div>
-          </div>
-          <div class="form-group todo-multi-select" id="alertsFacilityPicker">
-            <span class="todo-multi-select-label" id="alertsFacilityLabel">Facility</span>
-            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="alertsFacilityLabel alertsFacilitySummary">
-              <span class="todo-multi-select-summary" id="alertsFacilitySummary">Loading pools...</span>
-              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
-            </button>
-            <div class="todo-multi-select-panel" role="group" aria-labelledby="alertsFacilityLabel" hidden></div>
-          </div>
-        </div>
-        <div class="pp-subpanel" id="alertsActivePanel">
-          <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Active Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
-          <div class="pp-panel-body">
-            <div id="activeAlertsRemindersList" class="todo-list alerts-reminders-list"></div>
-            <div id="activeAlertsRemindersPager" class="pp-pagination-host"></div>
-          </div>
-        </div>
-        <div class="pp-subpanel is-collapsed" id="alertsFuturePanel">
-          <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Future Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
-          <div class="pp-panel-body">
-            <div id="futureAlertsRemindersList" class="todo-list alerts-reminders-list"></div>
-            <div id="futureAlertsRemindersPager" class="pp-pagination-host"></div>
-          </div>
-        </div>
-      </div>
-    </div>
     <div class="pp-panel is-collapsed alerts-panel" id="alertsGeneratorPanel">
       <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Alert and Reminder Generator</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
       <div class="pp-panel-body">
@@ -4306,7 +4318,7 @@ function ensureAlertsRemindersSettingsSection() {
             ${getAlertReminderCancelFormOptionsMarkup()}
           </select>
         </div>
-        <div class="settings-field">
+        <div class="settings-field settings-field-full">
           <label for="alertReminderCancelPeriod" class="alerts-label-with-help">Only consider these submissions: <span class="alerts-type-help" tabindex="0" role="img" aria-label="About this setting">?<span class="alerts-type-callout" role="tooltip">The message will only terminate if the selected completion requirement (e.g., submitting a Pool Chemistry Log) is completed within the period of time selected here. The message will display each time the user logs in, unless the requirements have already been completed for the current repetition of the message.</span></span></label>
           <select id="alertReminderCancelPeriod" class="training-filter-select">
             ${getAlertReminderCancelPeriodOptionsMarkup()}
@@ -4340,6 +4352,43 @@ function ensureAlertsRemindersSettingsSection() {
       </div>
       <p class="form-message" id="alertsReminderMessage"></p>
     </div>
+      </div>
+    </div>
+    <div class="pp-panel alerts-panel" id="alertsExistingPanel">
+      <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Existing Alerts and Reminders</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+      <div class="pp-panel-body">
+        <div class="todo-pool-pickers alerts-pool-pickers">
+          <div class="form-group todo-multi-select" id="alertsMarketPicker">
+            <span class="todo-multi-select-label" id="alertsMarketLabel">Market</span>
+            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="alertsMarketLabel alertsMarketSummary">
+              <span class="todo-multi-select-summary" id="alertsMarketSummary">Loading markets...</span>
+              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="todo-multi-select-panel" role="group" aria-labelledby="alertsMarketLabel" hidden></div>
+          </div>
+          <div class="form-group todo-multi-select" id="alertsFacilityPicker">
+            <span class="todo-multi-select-label" id="alertsFacilityLabel">Facility</span>
+            <button type="button" class="todo-multi-select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="alertsFacilityLabel alertsFacilitySummary">
+              <span class="todo-multi-select-summary" id="alertsFacilitySummary">Loading pools...</span>
+              <span class="todo-multi-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="todo-multi-select-panel" role="group" aria-labelledby="alertsFacilityLabel" hidden></div>
+          </div>
+        </div>
+        <div class="pp-subpanel" id="alertsActivePanel">
+          <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="true"><span class="pp-panel-title">Active Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+          <div class="pp-panel-body">
+            <div id="activeAlertsRemindersList" class="todo-list alerts-reminders-list"></div>
+            <div id="activeAlertsRemindersPager" class="pp-pagination-host"></div>
+          </div>
+        </div>
+        <div class="pp-subpanel is-collapsed" id="alertsFuturePanel">
+          <h4 class="pp-panel-heading"><button type="button" class="pp-panel-toggle" aria-expanded="false"><span class="pp-panel-title">Future Deployments</span><span class="pp-panel-arrow" aria-hidden="true"></span></button></h4>
+          <div class="pp-panel-body">
+            <div id="futureAlertsRemindersList" class="todo-list alerts-reminders-list"></div>
+            <div id="futureAlertsRemindersPager" class="pp-pagination-host"></div>
+          </div>
+        </div>
       </div>
     </div>
     <div class="pp-panel is-collapsed alerts-panel" id="alertsFavoritesPanel">
@@ -4902,6 +4951,7 @@ function getAlertsListState() {
     }
     window.__poolproAlertsListState = {
       pages: { active: 1, future: 1, favorites: 1, history: 1 },
+      openCards: new Set(),
       markets: Array.isArray(saved.markets) ? saved.markets : [],
       pools: Array.isArray(saved.pools) ? saved.pools : [],
     };
@@ -5028,7 +5078,7 @@ function setAlertsPickerOpen(picker, open) {
   const panel = picker?.querySelector('.todo-multi-select-panel');
   const button = picker?.querySelector('.todo-multi-select-btn');
   if (!panel || !button) return;
-  panel.hidden = !open;
+  poolproFadeToggle(panel, open);
   picker.classList.toggle('is-open', open);
   button.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
@@ -5093,8 +5143,7 @@ function setupAlertsPickers(marketPicker, facilityPicker) {
     picker.dataset.bound = 'true';
     picker.querySelector('.todo-multi-select-btn')?.addEventListener('click', (event) => {
       event.preventDefault();
-      const panel = picker.querySelector('.todo-multi-select-panel');
-      setAlertsPickerOpen(picker, !!panel?.hidden);
+      setAlertsPickerOpen(picker, !picker.classList.contains('is-open'));
     });
     picker.querySelector('.todo-multi-select-panel')?.addEventListener('change', (event) => {
       const input = event.target.closest('input[type="checkbox"]');
@@ -5116,12 +5165,15 @@ function setupAlertsPickers(marketPicker, facilityPicker) {
     document.addEventListener('click', (event) => {
       ['alertsMarketPicker', 'alertsFacilityPicker'].forEach((id) => {
         const picker = document.getElementById(id);
-        if (picker && !picker.contains(event.target)) setAlertsPickerOpen(picker, false);
+        if (picker?.classList.contains('is-open') && !picker.contains(event.target)) setAlertsPickerOpen(picker, false);
       });
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
-      ['alertsMarketPicker', 'alertsFacilityPicker'].forEach((id) => setAlertsPickerOpen(document.getElementById(id), false));
+      ['alertsMarketPicker', 'alertsFacilityPicker'].forEach((id) => {
+        const picker = document.getElementById(id);
+        if (picker?.classList.contains('is-open')) setAlertsPickerOpen(picker, false);
+      });
     });
   }
 }
@@ -5147,32 +5199,41 @@ function renderAlertsPager(host, key, totalPages) {
 
 const ALERT_PREVIEW_EYE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 
+// Each listing folds; all start folded and stay as the user left them while the page is open
+function isAlertReminderCardOpen(id) {
+  return !!getAlertsListState().openCards?.has(id);
+}
+
 function renderAlertReminderCard(reminder, { future = false } = {}) {
   const typeLabel = reminder.type === 'reminder' ? 'Reminder' : 'Alert';
   const editing = alertsReminderEditing.source === 'active' && alertsReminderEditing.id === reminder.id;
   const details = getAlertReminderDetailText(reminder);
   const roles = getAlertReminderRoleLabels(reminder.roles).join(', ');
+  const open = isAlertReminderCardOpen(reminder.id);
   return `
-    <article class="todo-card alerts-reminder-card alerts-reminder-card--${reminder.type}${future ? ' is-future' : ''}" data-alert-reminder-id="${escapeHtml(reminder.id)}" data-alert-reminder-source="active">
-      <div class="todo-card-top">
-        <span class="todo-chip alerts-reminder-type-chip alerts-reminder-type-chip--${reminder.type}">${typeLabel}</span>
-        <div class="todo-card-main">
-          <h3 class="todo-card-title">${escapeHtml(getAlertReminderTitle(reminder))}</h3>
+    <article class="todo-card pp-card alerts-reminder-card alerts-reminder-card--${reminder.type}${future ? ' is-future' : ''}${open ? '' : ' is-collapsed'}" data-alert-reminder-id="${escapeHtml(reminder.id)}" data-alert-reminder-source="active">
+      <h3 class="pp-panel-heading alerts-reminder-card-heading">
+        <button type="button" class="pp-panel-toggle alerts-reminder-card-toggle" aria-expanded="${open ? 'true' : 'false'}" data-alert-card-toggle="${escapeHtml(reminder.id)}">
+          <span class="todo-chip alerts-reminder-type-chip alerts-reminder-type-chip--${reminder.type}">${typeLabel}</span>
+          <span class="pp-panel-title todo-card-title">${escapeHtml(getAlertReminderTitle(reminder))}</span>
+          <span class="pp-panel-arrow" aria-hidden="true"></span>
+        </button>
+      </h3>
+      <div class="pp-panel-body alerts-reminder-card-body">
+        <div class="todo-card-meta">
+          <span class="todo-chip">${future ? 'Starts' : 'Started'} ${escapeHtml(formatAlertReminderDateTime(getAlertReminderStartAt(reminder)))}</span>
+          <span class="todo-chip">Ends ${escapeHtml(formatAlertReminderDateTime(getAlertReminderEndAt(reminder)))}</span>
+          <span class="todo-chip">${escapeHtml(getAlertReminderRepeatLabel(reminder.repeat))}</span>
+          ${roles ? `<span class="todo-chip">${escapeHtml(roles)}</span>` : ''}
         </div>
-      </div>
-      <div class="todo-card-meta">
-        <span class="todo-chip">${future ? 'Starts' : 'Started'} ${escapeHtml(formatAlertReminderDateTime(getAlertReminderStartAt(reminder)))}</span>
-        <span class="todo-chip">Ends ${escapeHtml(formatAlertReminderDateTime(getAlertReminderEndAt(reminder)))}</span>
-        <span class="todo-chip">${escapeHtml(getAlertReminderRepeatLabel(reminder.repeat))}</span>
-        ${roles ? `<span class="todo-chip">${escapeHtml(roles)}</span>` : ''}
-      </div>
-      ${details ? `<p class="alerts-reminder-card-details">${escapeHtml(details)}</p>` : ''}
-      <div class="todo-card-manage">
-        <div class="todo-action-toggle" role="group" aria-label="Message actions">
-          <button type="button" class="${editing ? 'is-editing' : ''}" data-alert-edit="${escapeHtml(reminder.id)}">Edit</button>
-          <button type="button" data-todo-delete data-alert-delete="${escapeHtml(reminder.id)}">Delete</button>
+        ${details ? `<p class="alerts-reminder-card-details">${escapeHtml(details)}</p>` : ''}
+        <div class="todo-card-manage">
+          <div class="todo-action-toggle" role="group" aria-label="Message actions">
+            <button type="button" class="${editing ? 'is-editing' : ''}" data-alert-edit="${escapeHtml(reminder.id)}">Edit</button>
+            <button type="button" data-todo-delete data-alert-delete="${escapeHtml(reminder.id)}">Delete</button>
+          </div>
+          <button type="button" class="todo-force-complete-btn alerts-reminder-preview-btn" data-alert-preview="${escapeHtml(reminder.id)}" data-alert-source="active" title="Preview what employees will see">${ALERT_PREVIEW_EYE_ICON}<span>Preview</span></button>
         </div>
-        <button type="button" class="todo-force-complete-btn alerts-reminder-preview-btn" data-alert-preview="${escapeHtml(reminder.id)}" data-alert-source="active" title="Preview what employees will see">${ALERT_PREVIEW_EYE_ICON}<span>Preview</span></button>
       </div>
     </article>`;
 }
@@ -5337,6 +5398,18 @@ function setupAlertsRemindersUI() {
       return;
     }
 
+    const cardToggle = event.target.closest('[data-alert-card-toggle]');
+    if (cardToggle) {
+      // The shared section toggle folds it; remember the choice for re-renders
+      const id = cardToggle.dataset.alertCardToggle;
+      setTimeout(() => {
+        const openCards = getAlertsListState().openCards;
+        if (cardToggle.getAttribute('aria-expanded') === 'true') openCards.add(id);
+        else openCards.delete(id);
+      }, 0);
+      return;
+    }
+
     const favoriteBtn = event.target.closest('[data-alert-favorite]');
     if (favoriteBtn) {
       event.preventDefault();
@@ -5458,7 +5531,7 @@ function refreshRichTextToolbar(toolbar, editor) {
   const selection = window.getSelection();
   const inEditor = !!(selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer));
   toolbar.querySelectorAll('button').forEach((button) => {
-    const cmd = button.dataset.alertCmd || button.dataset.todoCmd || '';
+    const cmd = button.dataset.alertCmd || button.dataset.todoCmd || button.dataset.trainingFormat || '';
     if (!RICH_TEXT_STATE_COMMANDS.includes(cmd)) return;
     const active = inEditor && !!formats[cmd];
     button.classList.toggle('is-active', active);
@@ -14828,8 +14901,10 @@ window.syncTrainingSessionsToFirestore = async function (sessions) {
   if (!Array.isArray(sessions)) return;
   try {
     await setDoc(doc(db, 'settings', 'trainingSchedule'), { sessions }, { merge: false });
+    return true;
   } catch (err) {
     console.error('[ChemLog] Error syncing training sessions to Firestore:', err);
+    return false;
   }
 };
 

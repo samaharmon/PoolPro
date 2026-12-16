@@ -6050,3 +6050,190 @@ select:not([multiple]):not([size]) {
 .training-add-calendar-btn:hover {
   background: linear-gradient(135deg, #521008, #161c25) !important;
 }
+
+/* My Trainings: no empty bordered strip under the table */
+.my-trainings-table-shell .table-scroll-wrap {
+  padding-bottom: 0;
+  background-size: 28px 100%;
+}
+
+.my-trainings-table-shell .my-trainings-table {
+  margin-bottom: 0 !important;
+}
+
+/* My Trainings hover buttons: about half the normal height */
+.my-trainings-row-actions .submit-btn {
+  padding: 5px 14px !important;
+  font-size: 14px !important;
+  line-height: 1.2;
+  min-height: 0;
+  gap: 6px;
+}
+
+.my-trainings-row-actions .training-calendar-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Add to Calendar chooser: one dropdown, then the button(s) for that calendar */
+.training-calendar-select-label {
+  display: block;
+  margin: 14px 0 6px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.training-calendar-select {
+  width: 100% !important;
+}
+
+#trainingCalendarModal .training-calendar-buttons {
+  justify-content: flex-start;
+  margin-top: 16px;
+  gap: 10px;
+}
+
+/* Same size and style as the Pool Chemistry Log's Submit button */
+#trainingCalendarModal .training-calendar-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 15px 30px !important;
+  font-size: 18px !important;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-weight: bold;
+  color: #fff !important;
+  border: 0 !important;
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834)) !important;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+#trainingCalendarModal .training-calendar-option:hover {
+  background: linear-gradient(135deg, #521008, #161c25) !important;
+}
+
+/* ---- Fade in / out for custom dropdowns (same 0.3s as the dropdown menu) ---- */
+@keyframes poolproDropdownFadeIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes poolproDropdownFadeOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-8px); }
+}
+
+.pp-fade-in {
+  animation: poolproDropdownFadeIn 0.3s ease both;
+}
+
+.pp-fade-out {
+  animation: poolproDropdownFadeOut 0.3s ease both;
+  pointer-events: none;
+}
+
+/* ---- Attendance modal: "Columns Displayed" checklist ---- */
+.attendance-columns-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.attendance-columns-picker {
+  position: relative;
+  width: min(320px, 100%);
+}
+
+.attendance-columns-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #fff;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.attendance-columns-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  border-bottom: 4px solid #ddd;
+  border-radius: 0;
+  background: #595959;
+  color: #fff;
+  padding: 10px 14px;
+  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
+  font-size: 15px;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 10px rgba(0, 0, 0, 0.2);
+}
+
+.attendance-columns-caret {
+  transition: transform 0.3s ease;
+}
+
+.attendance-columns-picker.is-open .attendance-columns-caret {
+  transform: rotate(180deg);
+}
+
+.attendance-columns-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: max(100%, 240px);
+  z-index: 50;
+  margin-top: 4px;
+  padding: 6px 0;
+  background: #2d2d2d;
+  border: 1px solid #69140e;
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.45);
+}
+
+.attendance-columns-panel[hidden] {
+  display: none;
+}
+
+.attendance-columns-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  color: #fff;
+  font-weight: bold;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.attendance-columns-option:hover {
+  background: rgba(105, 20, 14, 0.45);
+}
+
+/* Columns stretch to fill the window when there are few of them; when the table is
+   wider than the window, every column shrinks to fit its text and the table scrolls */
+.attendance-modal .attendance-table.attendance-table--fit {
+  width: max-content !important;
+  min-width: 100% !important;
+  table-layout: auto !important;
+}
+
+.attendance-modal .attendance-table--fit th.att-col-data,
+.attendance-modal .attendance-table--fit td.att-col-data {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  white-space: nowrap;
+  text-align: left !important;
+}
+
+.attendance-modal .attendance-table--fit th.att-col-delete,
+.attendance-modal .attendance-table--fit td.att-col-delete,
+.attendance-modal .attendance-table--fit th.att-col-attended,
+.attendance-modal .attendance-table--fit td.att-col-attended {
+  width: 1% !important;
+  white-space: nowrap;
+  text-align: center !important;
+}

@@ -1265,3 +1265,33 @@ table thead td {
 .todo-page .pp-panel-body > .todo-pool-pickers {
   margin-bottom: 4px;
 }
+
+/* Market / Facility pickers stay at the top of the screen while scrolling through
+   Existing Tasks, Favorite Tasks and Task History */
+.todo-page .todo-sticky-pickers {
+  position: sticky;
+  top: var(--floating-header-offset, 0px);
+  z-index: 30;
+  background: #2c2c2c;
+  padding: 20px 28px 18px;
+  border-bottom: 1px solid rgba(105, 20, 14, 0.7);
+  box-shadow: 0 8px 12px -10px rgba(0, 0, 0, 0.8);
+}
+
+.todo-page .pp-panel-combined > .pp-section.todo-history-section {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.todo-page .pp-panel-combined > .pp-section + .pp-section {
+  border-top: 1px solid rgba(105, 20, 14, 0.7);
+}
+
+@media (max-width: 600px) {
+  .todo-page .todo-sticky-pickers { padding: 14px 16px; }
+}
+
+.todo-multi-select-panel.pp-fade-out {
+  animation: poolproDropdownFadeOut 0.3s ease both;
+}

@@ -142,7 +142,8 @@ function loadSessions() {
   }
 }
 
-function saveSessions() {
+// Returns true once the schedule is saved to Firestore (false if that save failed)
+async function saveSessions() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(trainingSessions));
   } catch (err) {
@@ -150,8 +151,9 @@ function saveSessions() {
   }
   // Sync to Firestore so the lifeguard view (loadPublicTrainingSessions) stays current
   if (window.syncTrainingSessionsToFirestore) {
-    window.syncTrainingSessionsToFirestore(trainingSessions);
+    return window.syncTrainingSessionsToFirestore(trainingSessions);
   }
+  return true;
 }
 
 // ---------- Date / time helpers ----------
@@ -323,6 +325,12 @@ function restoreTrainingNotesSelection(editor) {
 }
 
 function updateTrainingNotesToolbarState(editor) {
+  // Same rule as Alerts and Reminders (shared with script.js) when it's available
+  const sharedToolbar = editor?.previousElementSibling;
+  if (typeof window.poolproRefreshRichTextToolbar === 'function' && sharedToolbar?.querySelector('[data-training-format]')) {
+    window.poolproRefreshRichTextToolbar(sharedToolbar, editor);
+    return;
+  }
   const toolbar = editor?.previousElementSibling;
   if (!toolbar?.classList?.contains('training-notes-toolbar')) return;
   toolbar.querySelectorAll('[data-training-format]').forEach((btn) => {
@@ -346,8 +354,11 @@ function initTrainingNotesEditor(editor) {
     btn.addEventListener('click', () => {
       const cmd = btn.dataset.trainingFormat;
       if (!cmd) return;
+      const cursorInside = trainingNotesSelectionInside(editor);
       editor.focus();
-      restoreTrainingNotesSelection(editor);
+      // Re-selecting the saved text would cancel formats that are already switched on (so Bold then
+      // Italic lost Bold); only restore it when the cursor has left the box
+      if (!cursorInside) restoreTrainingNotesSelection(editor);
       document.execCommand(cmd, false);
       saveTrainingNotesSelection(editor);
       updateTrainingNotesToolbarState(editor);
@@ -791,7 +802,8 @@ function handleSaveSession(el) {
   const address = el.addressInput?.value?.trim() || '';
   const capacityRaw = el.capacityInput?.value?.trim() || '';
   const notes = getTrainingNotesHtml(el.notesInput);
-  const messageEl = el.adminMessage;
+  // Messages show right under the Save button so they're seen
+  const messageEl = document.getElementById('trainingSaveMessage') || el.adminMessage;
 
   if (!messageEl) return;
   messageEl.textContent = '';
@@ -848,6 +860,7 @@ function handleSaveSession(el) {
 
   const id = el.sessionIdInput?.value;
   let targetSession = null;
+  let isNewSession = false;
 
   if (id) {
     targetSession = trainingSessions.find((s) => s.id === id);
@@ -880,6 +893,7 @@ function handleSaveSession(el) {
     targetSession.capacity = capacity;
     targetSession.notes = notes;
   } else {
+    isNewSession = true;
     targetSession = {
       id: generateId(),
       trainingType,
@@ -903,7 +917,7 @@ function handleSaveSession(el) {
     }
   }
 
-  saveSessions();
+  const savePromise = saveSessions();
   selectedAdminSessionId = '';
   selectedAdminSessionMonth = '';
   renderAdminTables(el);
@@ -913,11 +927,21 @@ function handleSaveSession(el) {
 
   updateCapacityInfo(targetSession, el);
 
-  messageEl.textContent = 'Training session saved.';
-  messageEl.classList.add('success');
+  messageEl.textContent = 'Saving...';
 
   clearTrainingSessionForm(el);
   syncTrainingSessionActionButtons(el);
+
+  savePromise.then((saved) => {
+    messageEl.classList.remove('success', 'error');
+    if (saved === false) {
+      messageEl.textContent = 'The training could not be saved. Check your connection and try again.';
+      messageEl.classList.add('error');
+      return;
+    }
+    messageEl.textContent = isNewSession ? 'Training saved.' : 'Training session saved.';
+    messageEl.classList.add('success');
+  });
 }
 
 function handleEditSessionClick(sessionId, el) {
@@ -1643,6 +1667,113 @@ function backfillRosterAttendee(attendee, resolved) {
   return changed;
 }
 
+// ---------- Attendance modal: "Columns Displayed" ----------
+const ATTENDANCE_COLUMNS = [
+  { key: 'legalFirstName', label: 'Legal First Name' },
+  { key: 'firstName', label: 'Preferred First Name' },
+  { key: 'lastName', label: 'Last Name' },
+  { key: 'homePool', label: 'Home Pool' },
+  { key: 'email', label: 'Email Address' },
+  { key: 'phone', label: 'Phone Number' },
+];
+// Every column is shown by default each time the page loads
+let attendanceVisibleColumns = ATTENDANCE_COLUMNS.map((column) => column.key);
+let attendanceColumnsChangeHandler = null;
+
+function getVisibleAttendanceColumns() {
+  return ATTENDANCE_COLUMNS.filter((column) => attendanceVisibleColumns.includes(column.key));
+}
+
+function getAttendanceCellValue(resolved, key) {
+  switch (key) {
+    case 'firstName': return resolved.firstName || resolved.name || '';
+    case 'homePool': return getTrainingHomePoolLabel(resolved);
+    case 'phone': return formatTrainingPhone(resolved.phone);
+    case 'email': {
+      const email = resolved.email || [resolved.employeeId, resolved.id, resolved.username].find((v) => String(v || '').includes('@')) || '';
+      return String(email).toLowerCase();
+    }
+    default: return resolved[key] || '';
+  }
+}
+
+function renderAttendanceTableHeader() {
+  const headRow = document.getElementById('attendanceTableHeadRow');
+  if (!headRow) return;
+  headRow.innerHTML = '<th class="att-col-delete" aria-label="Remove participant"></th><th class="att-col-attended">Attendance</th>'
+    + getVisibleAttendanceColumns().map((column) => `<th class="att-col-data">${escapeTrainingHtml(column.label)}</th>`).join('');
+}
+
+function setAttendanceColumnsPanelOpen(open) {
+  const picker = document.getElementById('attendanceColumnsPicker');
+  const panel = document.getElementById('attendanceColumnsPanel');
+  const button = document.getElementById('attendanceColumnsBtn');
+  if (!picker || !panel) return;
+  picker.classList.toggle('is-open', open);
+  button?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  poolproFadeElement(panel, open);
+}
+
+// Shows/hides an element with the site's 0.3s fade (the dropdown menu's speed)
+function poolproFadeElement(element, show) {
+  if (typeof window.poolproFadeToggle === 'function') {
+    window.poolproFadeToggle(element, show);
+    return;
+  }
+  element.hidden = !show;
+}
+
+function renderAttendanceColumnsPicker() {
+  const panel = document.getElementById('attendanceColumnsPanel');
+  const summary = document.getElementById('attendanceColumnsSummary');
+  if (panel) {
+    panel.innerHTML = ATTENDANCE_COLUMNS.map((column) => `
+      <label class="attendance-columns-option">
+        <input type="checkbox" class="market-filter-checkbox" value="${column.key}" ${attendanceVisibleColumns.includes(column.key) ? 'checked' : ''}>
+        <span>${escapeTrainingHtml(column.label)}</span>
+      </label>`).join('');
+  }
+  if (summary) {
+    const count = attendanceVisibleColumns.length;
+    summary.textContent = count === ATTENDANCE_COLUMNS.length
+      ? 'All columns'
+      : count === 0
+        ? 'No columns'
+        : count === 1
+          ? getVisibleAttendanceColumns()[0].label
+          : `${count} of ${ATTENDANCE_COLUMNS.length} columns`;
+  }
+}
+
+function setupAttendanceColumnsPicker(onChange) {
+  attendanceColumnsChangeHandler = onChange;
+  renderAttendanceColumnsPicker();
+  renderAttendanceTableHeader();
+  const picker = document.getElementById('attendanceColumnsPicker');
+  if (!picker || picker.dataset.bound === 'true') return;
+  picker.dataset.bound = 'true';
+  document.getElementById('attendanceColumnsBtn')?.addEventListener('click', () => {
+    setAttendanceColumnsPanelOpen(!picker.classList.contains('is-open'));
+  });
+  document.getElementById('attendanceColumnsPanel')?.addEventListener('change', (event) => {
+    const input = event.target.closest('input[type="checkbox"]');
+    if (!input) return;
+    const next = new Set(attendanceVisibleColumns);
+    if (input.checked) next.add(input.value);
+    else next.delete(input.value);
+    attendanceVisibleColumns = ATTENDANCE_COLUMNS.map((column) => column.key).filter((key) => next.has(key));
+    renderAttendanceColumnsPicker();
+    renderAttendanceTableHeader();
+    attendanceColumnsChangeHandler?.();
+  });
+  document.addEventListener('click', (event) => {
+    if (picker.classList.contains('is-open') && !picker.contains(event.target)) setAttendanceColumnsPanelOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && picker.classList.contains('is-open')) setAttendanceColumnsPanelOpen(false);
+  });
+}
+
 function openRosterModal(sessionId) {
   const session = trainingSessions.find(s => s.id === sessionId);
   if (!session) return;
@@ -1660,7 +1791,7 @@ function openRosterModal(sessionId) {
 
     if (!attendees.length) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="7" style="text-align:center;color:#999;">No attendees yet.</td>';
+      tr.innerHTML = `<td colspan="${2 + getVisibleAttendanceColumns().length}" style="text-align:center;color:#999;">No attendees yet.</td>`;
       tbody.appendChild(tr);
       return;
     }
@@ -1672,7 +1803,7 @@ function openRosterModal(sessionId) {
       const tr = document.createElement('tr');
 
       const deleteTd = document.createElement('td');
-      deleteTd.className = 'attendance-delete-cell';
+      deleteTd.className = 'attendance-delete-cell att-col-delete';
       const deleteBtn = document.createElement('button');
       deleteBtn.type = 'button';
       deleteBtn.className = 'attendance-row-delete-btn';
@@ -1688,6 +1819,7 @@ function openRosterModal(sessionId) {
 
       // Attendance checkbox (2nd column)
       const cbTd = document.createElement('td');
+      cbTd.className = 'att-col-attended';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.className = 'market-filter-checkbox';
@@ -1699,16 +1831,11 @@ function openRosterModal(sessionId) {
       cbTd.appendChild(cb);
       tr.appendChild(cbTd);
 
-      // Text cells: Legal First Name, Preferred First Name, Last Name, Home Pool, Phone Number
-      const cellValues = [
-        resolvedAttendee.legalFirstName || '',                      // Legal First Name
-        resolvedAttendee.firstName || resolvedAttendee.name || '',  // Preferred First Name
-        resolvedAttendee.lastName || '',                            // Last Name
-        getTrainingHomePoolLabel(resolvedAttendee),                 // Home Pool
-        formatTrainingPhone(resolvedAttendee.phone)                 // Phone Number
-      ];
+      // Text cells: only the columns picked under "Columns Displayed"
+      const cellValues = getVisibleAttendanceColumns().map((column) => getAttendanceCellValue(resolvedAttendee, column.key));
       cellValues.forEach((val, cellIdx) => {
         const td = document.createElement('td');
+        td.className = 'att-col-data';
         td.textContent = val;
         // A lifeguard asked (from My Trainings) to change this signup
         if (cellIdx === 0 && a.changeRequest && a.changeRequest.requestedAt) {
@@ -1726,6 +1853,7 @@ function openRosterModal(sessionId) {
     if (rosterChanged) saveSessions();
   }
 
+  setupAttendanceColumnsPicker(renderRosterRows);
   renderRosterRows();
 
   const searchInputOrig = document.getElementById('attendanceSearchInput');
@@ -2116,12 +2244,15 @@ async function submitTrainingSignupForSession(sessionId, el) {
 
     const employeeKeys = getTrainingEmployeeKeys(resolvedEmployee);
     employeeKeys.add(employeeId);
+    // One signup per training type at a time: a training that has already ended doesn't count,
+    // so the same type can be taken again once the earlier session is over.
     const isSignedUpFor = (sessionList) => sessionList
       .filter(s => s && s.trainingType === session.trainingType)
+      .filter(s => s.id === sessionId || !hasTrainingSessionEnded(s))
       .some(s => Array.isArray(s.attendees) && s.attendees.some((att) => attendeeMatchesKeys(att, employeeKeys)));
 
     if (isSignedUpFor(trainingSessions)) {
-      showTrainingSignupModalError('You are already signed up for a session of this training type.');
+      showTrainingSignupModalError('You are already signed up for an upcoming session of this training type.');
       return false;
     }
 
@@ -2147,7 +2278,7 @@ async function submitTrainingSignupForSession(sessionId, el) {
           const target = latest.find((s) => s && s.id === sessionId);
           if (!target) return { ok: false, error: 'This training is no longer on the schedule.' };
           if (isTrainingSessionFull(target)) return { ok: false, error: 'Sorry, that session is already full. Please pick another option.' };
-          if (isSignedUpFor(latest)) return { ok: false, error: 'You are already signed up for a session of this training type.' };
+          if (isSignedUpFor(latest)) return { ok: false, error: 'You are already signed up for an upcoming session of this training type.' };
           if (!Array.isArray(target.attendees)) target.attendees = [];
           target.attendees.push(attendee);
           return { ok: true };
@@ -2567,6 +2698,14 @@ function trainingNotesToPlainText(value) {
 }
 
 // One calendar event per training day.
+// True once the last day of a training is over (a training with no date never counts as ended)
+function hasTrainingSessionEnded(session, now = new Date()) {
+  const events = getTrainingCalendarEvents(session).filter(Boolean);
+  if (!events.length) return false;
+  const lastEnd = events.reduce((latest, event) => (event.end > latest ? event.end : latest), events[0].end);
+  return lastEnd instanceof Date && !Number.isNaN(lastEnd.getTime()) && lastEnd <= now;
+}
+
 function getTrainingCalendarEvents(session) {
   const title = session.trainingType || 'PoolPro Training';
   const location = [session.pool, session.address].filter(Boolean).join(', ');
@@ -2757,28 +2896,36 @@ function openTrainingCalendarChooser(session) {
   const body = modal.querySelector('.training-calendar-body');
   const links = events.map(getTrainingCalendarLinks);
   const multi = events.length > 1;
-  const webRow = (key, name, hint) => {
-    const buttons = links.map((l, i) => `<a class="submit-btn secondary-btn training-calendar-option" href="${escapeTrainingHtml(l[key])}" target="_blank" rel="noopener">${multi ? escapeTrainingHtml(events[i].label || `Day ${i + 1}`) : 'Add'}</a>`).join('');
-    return `<div class="training-calendar-row"><div class="training-calendar-name"><strong>${name}</strong><span>${hint}</span></div><div class="training-calendar-buttons">${buttons}</div></div>`;
-  };
+  // Each choice either downloads a calendar file (Apple, other apps) or opens the calendar's website
+  const options = [
+    { key: 'apple', name: 'Apple Calendar (iPhone, iPad, Mac)', ics: true },
+    { key: 'google', name: 'Google Calendar (Android, Gmail)' },
+    { key: 'outlook', name: 'Outlook.com (Outlook, Hotmail, Live)' },
+    { key: 'office', name: 'Microsoft 365 (work or school Outlook)' },
+    { key: 'yahoo', name: 'Yahoo Calendar' },
+    { key: 'other', name: 'Other calendar app (.ics file)', ics: true },
+  ];
   body.innerHTML = `
     <p class="training-signup-modal-copy">Choose your calendar app. You will be able to review the event before it is saved.${multi ? ' Each training day is added as its own event.' : ''}</p>
-    <div class="training-calendar-row">
-      <div class="training-calendar-name"><strong>Apple Calendar</strong><span>iPhone, iPad, Mac</span></div>
-      <div class="training-calendar-buttons"><button type="button" class="submit-btn secondary-btn training-calendar-option" data-calendar-ics>Add</button></div>
-    </div>
-    ${webRow('google', 'Google Calendar', 'Android, Gmail')}
-    ${webRow('outlook', 'Outlook.com', 'Outlook, Hotmail, Live')}
-    ${webRow('office', 'Microsoft 365', 'Work or school Outlook')}
-    ${webRow('yahoo', 'Yahoo Calendar', 'Yahoo Mail')}
-    <div class="training-calendar-row">
-      <div class="training-calendar-name"><strong>Other calendar app</strong><span>Samsung, Outlook desktop, and others (.ics file)</span></div>
-      <div class="training-calendar-buttons"><button type="button" class="submit-btn secondary-btn training-calendar-option" data-calendar-ics>Download</button></div>
-    </div>
+    <label class="training-calendar-select-label" for="trainingCalendarSelect">Calendar</label>
+    <select id="trainingCalendarSelect" class="training-filter-select training-calendar-select">
+      ${options.map((o) => `<option value="${o.key}">${escapeTrainingHtml(o.name)}</option>`).join('')}
+    </select>
+    <div class="training-calendar-buttons" id="trainingCalendarButtons"></div>
   `;
-  body.querySelectorAll('[data-calendar-ics]').forEach((btn) => {
-    btn.addEventListener('click', () => downloadTrainingIcs(session, events));
-  });
+  const select = body.querySelector('#trainingCalendarSelect');
+  const buttonsHost = body.querySelector('#trainingCalendarButtons');
+  const renderButtons = () => {
+    const option = options.find((o) => o.key === select.value) || options[0];
+    if (option.ics) {
+      buttonsHost.innerHTML = `<button type="button" class="submit-btn training-calendar-option" data-calendar-ics>${option.key === 'other' ? 'Download' : 'Add to Calendar'}</button>`;
+    } else {
+      buttonsHost.innerHTML = links.map((l, i) => `<a class="submit-btn training-calendar-option" href="${escapeTrainingHtml(l[option.key])}" target="_blank" rel="noopener">${multi ? `Add ${escapeTrainingHtml(events[i].label || `Day ${i + 1}`)}` : 'Add to Calendar'}</a>`).join('');
+    }
+    buttonsHost.querySelector('[data-calendar-ics]')?.addEventListener('click', () => downloadTrainingIcs(session, events));
+  };
+  select.addEventListener('change', renderButtons);
+  renderButtons();
   openTrainingModal(modal);
 }
 
