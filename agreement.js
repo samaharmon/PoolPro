@@ -660,7 +660,14 @@ export async function requireUserAgreement(context, options = {}) {
   }
 
   const agreementRef = doc(db, 'userAgreements', normalized.agreementId);
-  const snap = await getDoc(agreementRef);
+  let snap;
+  try {
+    snap = await getDoc(agreementRef);
+  } catch (error) {
+    // Not signed in to the database (the page asks the person to sign in again); check after that
+    if (error?.code === 'permission-denied') return true;
+    throw error;
+  }
   if (snap.exists() && isAgreementAccepted(snap.data())) {
     return true;
   }

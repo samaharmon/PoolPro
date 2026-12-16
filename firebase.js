@@ -3,6 +3,7 @@
 // Shared Firebase initialization + pool helpers for ChemLog (ES modules)
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check.js';
 import {
   getFirestore,
   collection,
@@ -45,6 +46,25 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+
+// ---------- App Check ----------
+// Proves database requests come from the PoolPro website (not a copied API key in someone's script).
+// Paste the reCAPTCHA Enterprise site key from Firebase console > App Check here to turn it on.
+// On localhost a debug token is printed in the browser console; register it in App Check > Manage debug tokens.
+const APP_CHECK_SITE_KEY = '';
+if (APP_CHECK_SITE_KEY) {
+  try {
+    if (['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (err) {
+    console.warn('[Firebase] App Check could not start:', err);
+  }
+}
 const db = getFirestore(app);
 const auth = getAuth(app);
 

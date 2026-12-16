@@ -532,8 +532,9 @@ function getStoredSupervisorEmail() {
   }
 }
 
-function cacheHomeAccessProfile(keys) {
+function cacheHomeAccessProfile(keys, mode = '') {
   const normalizedKeys = (keys || []).map(normalizeIdentityKey).filter(Boolean);
+  if (mode) lastAllowedAccess = { mode, keys: normalizedKeys };
   const permissions = getEffectivePermissionsForKeys(normalizedKeys);
   if (isDeveloperKey(normalizedKeys)) {
     Object.keys(permissions).forEach((permissionKey) => {
@@ -548,9 +549,45 @@ function cacheHomeAccessProfile(keys) {
   } catch (_) { /* ignore */ }
 }
 
+// The last sign-in that passed assertAccessModeAllowed (used to pick the first page after login)
+let lastAllowedAccess = null;
+
+// Page permissions for one login mode: that role's column in Roles and Permissions plus any
+// per-person changes (the same rules every page uses once someone is signed in).
+function getAccessModePermissions(mode, keys) {
+  const roleKey = { manager: 'poolManager', attendant: 'attendant', coach: 'swimCoach', supervisor: 'supervisor' }[mode] || 'lifeguard';
+  const permissions = normalizePermissionMap(homeRolesPermissionsData.permissions?.[roleKey], roleKey);
+  const normalizedKeys = (keys || []).map(normalizeIdentityKey).filter(Boolean);
+  Object.keys(permissions).forEach((permissionKey) => {
+    const overrides = normalizedKeys
+      .map((identityKey) => homeRolesPermissionsData.individualPermissions?.[identityKey])
+      .filter((individual) => Object.prototype.hasOwnProperty.call(individual || {}, permissionKey))
+      .map((individual) => !!individual[permissionKey]);
+    if (overrides.includes(false)) permissions[permissionKey] = false;
+    else if (overrides.includes(true)) permissions[permissionKey] = true;
+  });
+  return permissions;
+}
+
+// Training Signup is the only page this person may open (Settings / Account Management doesn't count)
+function isTrainingSignupOnlyAccess(mode, keys) {
+  if (!homeRolesPermissionsLoaded || mode === 'supervisor' || isDeveloperKey(keys)) return false;
+  const permissions = getAccessModePermissions(mode, keys);
+  return !!permissions.trainingSignup && Object.entries(permissions)
+    .every(([permissionKey, enabled]) => permissionKey === 'trainingSignup' || permissionKey === 'settings' || !enabled);
+}
+
+// Non-supervisors normally start on the Pool Chemistry Log; when Roles and Permissions leaves
+// them only Training Signup, they start there instead.
+function resolveLandingPage(path) {
+  if (path !== DESTINATIONS.chem || !lastAllowedAccess) return path;
+  return isTrainingSignupOnlyAccess(lastAllowedAccess.mode, lastAllowedAccess.keys) ? DESTINATIONS.training : path;
+}
+
 async function assertAccessModeAllowed(mode, keys) {
   const requestedMode = normalizeAccessMode(mode);
   const normalizedKeys = (keys || []).map(normalizeIdentityKey).filter(Boolean);
+  lastAllowedAccess = null;
   await loadHomeRolesPermissions();
   const developer = isDeveloperKey(normalizedKeys);
   const supervisorMember = hasRoleMembership(normalizedKeys, 'supervisor');
@@ -564,7 +601,7 @@ async function assertAccessModeAllowed(mode, keys) {
 
   if (requestedMode === 'lifeguard') {
     if (developer || supervisorMember || managerMember || lifeguardMember || !explicitRole) {
-      cacheHomeAccessProfile(normalizedKeys);
+      cacheHomeAccessProfile(normalizedKeys, requestedMode);
       return;
     }
     throw new Error('This account does not have lifeguard access.');
@@ -572,7 +609,7 @@ async function assertAccessModeAllowed(mode, keys) {
 
   if (requestedMode === 'attendant') {
     if (developer || supervisorMember || managerMember || attendantMember) {
-      cacheHomeAccessProfile(normalizedKeys);
+      cacheHomeAccessProfile(normalizedKeys, requestedMode);
       return;
     }
     throw new Error('This account does not have pool attendant access.');
@@ -580,7 +617,7 @@ async function assertAccessModeAllowed(mode, keys) {
 
   if (requestedMode === 'coach') {
     if (developer || supervisorMember || swimCoachMember) {
-      cacheHomeAccessProfile(normalizedKeys);
+      cacheHomeAccessProfile(normalizedKeys, requestedMode);
       return;
     }
     throw new Error('This account does not have swim coach access.');
@@ -588,14 +625,14 @@ async function assertAccessModeAllowed(mode, keys) {
 
   if (requestedMode === 'supervisor') {
     if (developer || supervisorMember) {
-      cacheHomeAccessProfile(normalizedKeys);
+      cacheHomeAccessProfile(normalizedKeys, requestedMode);
       return;
     }
     throw new Error('This account does not have supervisor access.');
   }
 
   if (developer || supervisorMember || managerMember || hasManagerPermission) {
-    cacheHomeAccessProfile(normalizedKeys);
+    cacheHomeAccessProfile(normalizedKeys, requestedMode);
     return;
   }
   throw new Error('This account does not have manager access.');
@@ -1165,7 +1202,7 @@ function setupMobileModalFocusGuards() {
 }
 
 function getDestinationPath() {
-  if (pendingTarget && DESTINATIONS[pendingTarget]) return DESTINATIONS[pendingTarget];
+  if (pendingTarget && DESTINATIONS[pendingTarget]) return resolveLandingPage(DESTINATIONS[pendingTarget]);
   const storedMode = normalizeAccessMode(
     sessionStorage.getItem(ACCESS_MODE_STORAGE_KEY) ||
     localStorage.getItem(ACCESS_MODE_STORAGE_KEY) ||
@@ -1174,7 +1211,7 @@ function getDestinationPath() {
   if (storedMode === 'supervisor') return DESTINATIONS.supervisor;
   // Swim coaches can only use Training Signup (and Settings)
   if (storedMode === 'coach') return DESTINATIONS.training;
-  return DESTINATIONS.chem;
+  return resolveLandingPage(DESTINATIONS.chem);
 }
 
 function normalizeHomePoolOption(raw) {
@@ -1773,10 +1810,10 @@ async function findLifeguardAccountByEmail(email) {
 
   const col = collection(db, 'lifeguardAccounts');
   const [authSnap, empSnap, pendingSnap] = await Promise.all([
-    getDocs(query(col, where('authEmail', '==', normalizedEmail))),
-    getDocs(query(col, where('employeeEmail', '==', normalizedEmail))),
+    getDocs(query(col, where('authEmail', '==', normalizedEmail), limit(5))),
+    getDocs(query(col, where('employeeEmail', '==', normalizedEmail), limit(5))),
     // A new address from Settings > Change Email Address, before the first sign-in with it
-    getDocs(query(col, where('pendingAuthEmail', '==', normalizedEmail))),
+    getDocs(query(col, where('pendingAuthEmail', '==', normalizedEmail), limit(5))),
   ]);
   const hit = authSnap.docs[0] ?? empSnap.docs[0] ?? pendingSnap.docs[0];
   if (!hit) return null;
@@ -1789,7 +1826,7 @@ async function findLifeguardAccountByEmail(email) {
 async function findPendingEmailChangeAccount(email) {
   const normalizedEmail = normalizeIdentityKey(email);
   if (!normalizedEmail) return null;
-  const snap = await getDocs(query(collection(db, 'lifeguardAccounts'), where('pendingAuthEmail', '==', normalizedEmail)));
+  const snap = await getDocs(query(collection(db, 'lifeguardAccounts'), where('pendingAuthEmail', '==', normalizedEmail), limit(5)));
   const hit = snap.docs[0];
   if (!hit) return null;
   const data = hit.data() || {};
@@ -2006,7 +2043,7 @@ async function finalizeLifeguardAccess({ username, account, target, method, acce
   if (!accepted) return;
 
   await maybeShowLifeguardCleanlinessReminder(normalizedAccessMode, employeeForAccess?.homePool || account?.homePool);
-  window.location.href = target || getDestinationPath();
+  window.location.href = resolveLandingPage(target || getDestinationPath());
   return { requiresProfileCompletion: false };
 }
 

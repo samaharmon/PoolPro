@@ -13,6 +13,28 @@ service cloud.firestore {
             in get(/databases/$(database)/documents/settings/rolesPermissions).data.roles.supervisor);
     }
 
+    // Anyone signed in to a PoolPro account (every login uses Firebase Authentication)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // An email field of a login account, lower-cased ('' when missing)
+    function accountEmail(data, field) {
+      return data.get(field, '') is string ? data.get(field, '').lower() : '';
+    }
+
+    // The signed-in person owns this login account (any of its email addresses is theirs)
+    function ownsAccount(data) {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          accountEmail(data, 'authEmail'),
+          accountEmail(data, 'employeeEmail'),
+          accountEmail(data, 'pendingAuthEmail'),
+          accountEmail(data, 'email')
+        ];
+    }
+
     // The Admin: only the site developer's verified account (not an assignable role)
     function isAdminAccount() {
       return request.auth != null
@@ -28,22 +50,24 @@ service cloud.firestore {
 
     // Chemistry submissions
     match /poolSubmissions/{docId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Legacy
     match /formSubmissions/{docId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // CSV export (optional)
     match /chemistryLogs/{docId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
-    // Pool definitions/rules
+    // Pool definitions/rules: the facility list is public (the sign-up form lists facilities);
+    // only supervisors change them (Site Editor)
     match /pools/{poolId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isSupervisorAccount();
     }
 
     // App settings (includes settings/trainingSchedule, settings/employeePerformance, settings/setQuestionTypes)
@@ -51,142 +75,154 @@ service cloud.firestore {
     // Others may still update the document (account sign-up adds the new user to the lifeguard,
     // attendant, or pool manager list) as long as the supervisor list stays exactly the same.
     match /settings/{docId} {
-      allow read: if true;
+      // The employee list (names, emails, phones) and performance records need a sign-in;
+      // other settings (roles, theme, security, schedules) and the sign-in lockout counters
+      // (settings/loginAttempt__*) are used before sign-in.
+      allow read: if !(docId in ['employees', 'employeePerformance']) || isSignedIn();
       // rolesPermissions, alertsReminders (the supervisor-only Alerts and Reminders page) and
       // siteTheme (Settings > Site Appearance colors) are written by supervisors only
       // Admin is not an assignable role: it belongs only to samaharmon@icloud.com (checked by email),
       // so no one may save an "admin" role list in rolesPermissions.
-      allow create, update: if (docId != 'rolesPermissions' || !('admin' in request.resource.data.get('roles', {})))
+      allow create, update: if docId.matches('loginAttempt__.*') || (isSignedIn()
+        && (docId != 'rolesPermissions' || !('admin' in request.resource.data.get('roles', {})))
         && (!(docId in ['rolesPermissions', 'alertsReminders', 'siteTheme'])
           || isSupervisorAccount()
           || (docId == 'rolesPermissions'
             && resource != null
-            && request.resource.data.roles.supervisor == resource.data.roles.supervisor));
-      allow delete: if !(docId in ['rolesPermissions', 'alertsReminders', 'siteTheme']) || isSupervisorAccount();
+            && request.resource.data.roles.supervisor == resource.data.roles.supervisor)));
+      allow delete: if docId.matches('loginAttempt__.*')
+        || (isSignedIn() && !(docId in ['rolesPermissions', 'alertsReminders', 'siteTheme', 'employees']))
+        || isSupervisorAccount();
     }
 
     // Training signups
     match /trainingSignups/{signupId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Cleanliness report submissions
     match /dutySubmissions/{submissionId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Cleanliness report photos stored in Firestore chunks when browser Storage uploads are blocked
     match /dutySubmissionMedia/{submissionId}/photos/{photoId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /dutySubmissionMedia/{submissionId}/photos/{photoId}/chunks/{chunkId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Gate attendant DES logbook submissions and Firestore-backed photos
     match /desLogbookSubmissions/{submissionId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /desLogbookSubmissionMedia/{submissionId}/photos/{photoId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /desLogbookSubmissionMedia/{submissionId}/photos/{photoId}/chunks/{chunkId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Pool chemistry auto-controller photos stored in Firestore chunks
     match /chemSubmissionMedia/{submissionId}/photos/{photoId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /chemSubmissionMedia/{submissionId}/photos/{photoId}/chunks/{chunkId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Chemical inventory log submissions
     match /managerialReports/{submissionId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // DES pre-inspection submissions and Firestore-backed photos
     match /desPreInspections/{submissionId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /desPreInspectionMedia/{submissionId}/photos/{photoId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /desPreInspectionMedia/{submissionId}/photos/{photoId}/chunks/{chunkId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Fill line, hose, and bleach feeder operational status updates
     match /operationalStatusLogs/{logId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Weekly inventory and urgent supply needs submissions
     match /inventorySubmissions/{submissionId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Facility to-do list tasks and Firestore-backed proof photos
     match /facilityTasks/{taskId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /taskProofMedia/{taskId}/photos/{photoId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /taskProofMedia/{taskId}/photos/{photoId}/chunks/{chunkId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Lifeguard employees who can log in via home screen
     match /employees/{employeeId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
-    // Lifeguard login accounts created from the home screen
+    // Login accounts (lifeguards, attendants, coaches, managers).
+    // Signing in looks up one account before the person is signed in: by username (a single
+    // document) or by email (a query of at most 5 results). Only supervisors may list them all.
     match /lifeguardAccounts/{username} {
-      allow read, write: if true;
+      allow get: if true;
+      allow list: if isSupervisorAccount() || request.query.limit <= 5;
+      // Sign-up creates the account after the Firebase login exists, for that same email
+      allow create: if ownsAccount(request.resource.data) || isSupervisorAccount();
+      allow update, delete: if ownsAccount(resource.data) || isSupervisorAccount();
     }
 
-    // Uploaded resources metadata: everyone can view; only supervisors can add, change, or delete
+    // Uploaded resources metadata: signed-in users can view; only supervisors can add, change, or delete
     match /resourcesDocuments/{documentId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if isSupervisorAccount();
     }
 
     // Resource files stored as Firestore fallback chunks when Firebase Storage CORS blocks browser uploads
     match /resourcesDocuments/{documentId}/fileChunks/{chunkId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if isSupervisorAccount();
     }
 
     // Typed E-Sign PDF acknowledgments for uploaded resources
     match /resourcesDocuments/{documentId}/eSignatures/{signatureId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Signed user agreement acknowledgments
     match /userAgreements/{agreementId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Auditing form submissions
     match /testingResults/{resultId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Audit definitions (created/edited in Site Editor Audits tab)
     match /audits/{auditId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Deny everything else

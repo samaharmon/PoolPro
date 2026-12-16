@@ -1047,7 +1047,7 @@ async function findLinkedLifeguardAccountsByEmail(email) {
   // Only the accounts tied to this email, instead of reading every account.
   const accounts = collection(db, 'lifeguardAccounts');
   const snaps = await Promise.all(['authEmail', 'employeeEmail', 'email', 'id']
-    .map((field) => getDocs(query(accounts, where(field, '==', normalizedEmail)))));
+    .map((field) => getDocs(query(accounts, where(field, '==', normalizedEmail), limit(5)))));
   const matches = [];
   const seen = new Set();
   snaps.forEach((snap) => snap.forEach((docSnap) => {
@@ -1438,7 +1438,7 @@ async function prepareRecordsForEmailChange(context, oldEmail, newEmail) {
   if (username) {
     await setDoc(doc(db, 'lifeguardAccounts', username), { pendingAuthEmail: newEmail }, { merge: true });
   } else {
-    const matches = await getDocs(query(collection(db, 'lifeguardAccounts'), where('authEmail', '==', oldEmail)));
+    const matches = await getDocs(query(collection(db, 'lifeguardAccounts'), where('authEmail', '==', oldEmail), limit(5)));
     await Promise.all(matches.docs.map((docSnap) => setDoc(docSnap.ref, { pendingAuthEmail: newEmail }, { merge: true })));
   }
 }
@@ -1608,6 +1608,7 @@ window.goToDashboard = function () {
 // ============================================================
 
 window.logout = async function () {
+  poolproLoggingOut = true;
   closeDropdownMenus();
   try {
     await signOut(auth);
@@ -1911,6 +1912,22 @@ function getCurrentSessionIdentity() {
   };
 }
 
+let poolproLoggingOut = false;
+
+// The database only answers signed-in accounts. If a PoolPro session is still open on this page
+// but its Firebase sign-in is gone (for example, the password was changed elsewhere), ask the same
+// person to sign in again instead of letting saves fail.
+function expireSessionWithoutDatabaseSignIn() {
+  if (isPoolProHomePage() || poolproLoggingOut || accountDeletionInProgress) return;
+  if (!hasFreshSupervisorToken() && !isLifeguardSession()) return;
+  const identity = getCurrentSessionIdentity();
+  clearSupervisorLoginState();
+  clearStoredLifeguardSession();
+  recordExpiredSessionMarker({ ...identity, reason: 'signed-out' });
+  if (pageLoadedWithSession === null) pageLoadedWithSession = true;
+  showSessionLoginModal();
+}
+
 // Inactivity timeout: sign out but stay on the page, then ask the same person to sign back in.
 async function expireSessionForInactivity() {
   const identity = getCurrentSessionIdentity();
@@ -2084,13 +2101,14 @@ async function handleCurrentPageLoginSubmit(event) {
       newIdentityKeys = await signInSupervisorFromSessionModal(login, password);
       persistRequestedAccessMode('supervisor');
     } else {
-      if (!employeesData.length) await loadEmployees();
       const account = await findLifeguardAccountForLogin(login);
       if (account) {
         const authEmail = account.authEmail || account.employeeEmail || '';
         if (!authEmail) throw new Error('This account is missing an email address. Please contact your supervisor.');
         await signInWithEmailAndPassword(auth, authEmail, password);
         await auth.currentUser?.reload?.();
+        // The employee list is only readable once signed in
+        if (!employeesData.length) await loadEmployees();
         if (!auth.currentUser?.emailVerified && !accountHasEmailVerification(account)) {
           await signOut(auth).catch(() => {});
           throw new Error('Verify your email before opening PoolPro.');
@@ -10446,7 +10464,8 @@ async function fetchLifeguardAccountsForKeys(rawKeys = [], { force = false } = {
   for (let i = 0; i < emails.length; i += 10) {
     const chunk = emails.slice(i, i + 10);
     ['authEmail', 'employeeEmail', 'email'].forEach((field) => {
-      reads.push(getDocs(query(accounts, where(field, 'in', chunk))));
+      // Small lookups (one person) stay within the limit the database allows for non-supervisors
+      reads.push(getDocs(query(accounts, where(field, 'in', chunk), limit(chunk.length === 1 ? 5 : 50))));
     });
   }
   usernames.forEach((username) => reads.push(getDoc(doc(db, 'lifeguardAccounts', username))));
@@ -15487,9 +15506,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (role === 'lifeguard') {
         await user.reload().catch(() => {});
         if (!auth.currentUser?.emailVerified) {
-          signOut(auth).catch(() => {});
-          window.setupDropdownVisibility();
-          return;
+          // Accounts a supervisor verified by hand stay signed in (the database needs the sign-in)
+          const account = await findLifeguardAccountForLogin(user.email).catch(() => null);
+          if (!account || !accountHasEmailVerification(account)) {
+            signOut(auth).catch(() => {});
+            window.setupDropdownVisibility();
+            return;
+          }
         }
         localStorage.removeItem('loginToken');
         localStorage.removeItem('ChemLogSupervisor');
@@ -15517,6 +15540,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       // Signed out: clear supervisor flags (but don't redirect — may be lifeguard session)
       if (detectExpiredSupervisorToken()) showSessionLoginModal();
+      else expireSessionWithoutDatabaseSignIn();
       if (!hasFreshSupervisorToken()) clearSupervisorLoginState();
     }
     window.setupDropdownVisibility();
