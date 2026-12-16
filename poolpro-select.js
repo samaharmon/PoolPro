@@ -1,6 +1,7 @@
-// poolpro-select.js — site-wide dropdown styling and behavior.
-// Every single-choice <select> looks like the To Do / Alerts Market and Facility pickers, and opens
-// a custom list that fades in and out (0.3s) instead of the browser's own list.
+// poolpro-select.js — site-wide dropdown lists.
+// Every single-choice <select> keeps its own page styling, but opens a custom list styled like the
+// To Do / Alerts Market and Facility picker lists, fading in and out (0.3s), instead of the browser's
+// own list. The list's text matches the size of the select it belongs to.
 // The real <select> stays in the page and holds the value, so forms, saves and filters keep working:
 // choosing an item sets select.value and fires the usual "input" and "change" events.
 // To keep a select native, give it the data-native-select attribute.
@@ -12,62 +13,6 @@
   const CHEVRON = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
 
   const css = `
-    /* Closed look (same as the To Do picker button). Page rules aimed at a specific select
-       (for example Pass/Fail fills) still win because they are more specific. */
-    html body select.pp-select {
-      background-color: #595959 !important;
-      color: #fff !important;
-      border: 0 !important;
-      border-bottom: 4px solid #ddd !important;
-      border-radius: 0 !important;
-      box-shadow: 0 8px 10px rgba(0, 0, 0, 0.2) !important;
-      font-family: 'Franklin Gothic Medium', Arial, sans-serif !important;
-      font-size: 1rem !important;
-      font-weight: 800 !important;
-      min-height: 0;
-      cursor: pointer;
-    }
-    html body select.pp-select:not([multiple]):not([size]):not(.operational-closure-select) {
-      -webkit-appearance: none !important;
-      appearance: none !important;
-      background-image: ${CHEVRON} !important;
-      background-repeat: no-repeat !important;
-      background-position: right 14px center !important;
-      background-size: 12px 7px !important;
-      padding: 12px 40px 12px 14px !important;
-    }
-    html body select.pp-select:disabled {
-      cursor: not-allowed;
-      opacity: 0.75;
-    }
-    /* Focus ring only when moving around with the keyboard, like the To Do picker buttons */
-    html body select.pp-select:focus,
-    html body select.pp-select:focus-visible {
-      outline: none !important;
-    }
-    html.pp-keyboard-nav body select.pp-select:focus {
-      outline: 2px solid #fff !important;
-      outline-offset: 2px;
-    }
-    /* Filter dropdowns grow to fit their longest choice on wider screens (the bold text no
-       longer fits the old fixed 150px); phones keep their own sizing */
-    @media (min-width: 769px) {
-      html body select.pp-select.training-filter-select {
-        width: auto !important;
-        min-width: 150px;
-      }
-    }
-    /* Inside tables the same look, a little more compact */
-    html body td select.pp-select:not([multiple]):not([size]):not(.operational-closure-select) {
-      padding: 7px 34px 7px 10px !important;
-      font-size: 14px !important;
-      background-position: right 10px center !important;
-    }
-    html body td select.pp-select {
-      border-bottom-width: 3px !important;
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2) !important;
-    }
-
     /* Open list (same as the To Do picker list) */
     .pp-select-panel {
       position: fixed;
@@ -80,7 +25,6 @@
       box-shadow: 0 12px 20px rgba(0, 0, 0, 0.45);
       padding: 6px 0;
       font-family: 'Franklin Gothic Medium', Arial, sans-serif;
-      font-size: 15px;
       text-align: left;
     }
     .pp-select-panel[hidden] { display: none; }
@@ -91,7 +35,7 @@
     .pp-select-group {
       padding: 8px 14px 4px;
       color: #c7c7c7;
-      font-size: 0.8rem;
+      font-size: 0.8em;
       font-weight: 800;
       text-transform: uppercase;
     }
@@ -271,6 +215,8 @@
     openSelect = select;
     const list = getPanel();
     renderOptions(select);
+    // Same text size as the select box the list belongs to
+    list.style.fontSize = window.getComputedStyle(select).fontSize;
     list.classList.remove('pp-select-fade-out');
     list.hidden = false;
     void list.offsetWidth;
@@ -425,14 +371,6 @@
     position();
   }, { capture: true, passive: true });
   window.addEventListener('resize', () => position(), { passive: true });
-
-  // Keyboard vs pointer, for the focus ring
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Tab' || event.key.startsWith('Arrow')) document.documentElement.classList.add('pp-keyboard-nav');
-  }, true);
-  ['mousedown', 'touchstart'].forEach((type) => document.addEventListener(type, () => {
-    document.documentElement.classList.remove('pp-keyboard-nav');
-  }, { capture: true, passive: true }));
 
   function start() {
     injectStyles();

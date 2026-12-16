@@ -1313,16 +1313,14 @@ body.dark-mode .emp-result-select.is-fail:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 10px;
-  border: 0;
-  border-bottom: 3px solid #ddd;
+  padding: 6px 10px;
+  border: 1px solid #555;
+  border-bottom: 2px solid #69140e;
   border-radius: 0;
-  background: #595959;
+  background: #3a3a3a;
   color: #fff;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-  font-family: 'Franklin Gothic Medium', Arial, sans-serif;
-  font-size: 14px;
-  font-weight: 800;
+  font-family: inherit;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -1344,7 +1342,7 @@ body.dark-mode .emp-result-select.is-fail:disabled {
 
 .emp-topic-picker-caret {
   flex: 0 0 auto;
-  color: #fff;
+  color: #f0c9b6;
   transition: transform 160ms ease;
 }
 
@@ -1435,7 +1433,7 @@ body.dark-mode .emp-result-select.is-fail:disabled {
   gap: 8px;
   padding: 8px 14px;
   color: #fff;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: bold;
   white-space: nowrap;
   cursor: pointer;
