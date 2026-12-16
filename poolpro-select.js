@@ -21,7 +21,7 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       background: #2d2d2d;
-      border: 1px solid #69140e;
+      border: 1px solid var(--poolpro-accent-start, #69140e);
       box-shadow: 0 12px 20px rgba(0, 0, 0, 0.45);
       padding: 6px 0;
       font-family: 'Franklin Gothic Medium', Arial, sans-serif;
@@ -58,11 +58,11 @@
     .pp-select-group ~ .pp-select-option.in-group { padding-left: 24px; }
     .pp-select-option:hover,
     .pp-select-option.is-active {
-      background: rgba(105, 20, 14, 0.45);
+      background: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 45%, transparent);
     }
     .pp-select-option.is-selected {
       border-left-color: #ff8080;
-      background: rgba(105, 20, 14, 0.7);
+      background: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 70%, transparent);
     }
     .pp-select-option:disabled {
       color: #8a8a8a;

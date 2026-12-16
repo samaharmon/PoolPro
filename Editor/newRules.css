@@ -35,7 +35,7 @@
   min-height: 72px;
   font-size: 1.15rem;
   padding: 18px 32px;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
   color: #fff;
   border: 2px solid #fff;
@@ -103,7 +103,7 @@
   gap: 10px;
   padding: 10px 14px;
   border: 1px solid #555;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background: #1a1a1a;
   color: #fff;
@@ -197,7 +197,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   background: #303030;
   color: #fff;
   font-size: 18px;
@@ -326,7 +326,7 @@
   margin: 0;
   padding: 12px 14px;
   border: 1px solid #666;
-  background: #202834;
+  background: var(--poolpro-accent-end, #202834);
   color: #fff;
   font-weight: 700;
   text-align: center;
@@ -390,7 +390,7 @@
     width: 18px; /* Ensure consistent width */
     height: 18px; /* Ensure consistent height */
     cursor: pointer;
-    border: 1px solid #69140e; /* 1px border of header red color */
+    border: 1px solid var(--poolpro-accent-start, #69140e); /* 1px border of header red color */
     background-color: white; /* Default white background */
     border-radius: 0; /* Ensure perfect squares */
     display: inline-block; /* Prevent layout issues */
@@ -471,7 +471,7 @@
 .supply-info-card h4 {
   margin: 0;
   padding: 10px 12px;
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
 }
 
@@ -498,7 +498,7 @@
 
 .cleanliness-shift-card .editor-accordion-toggle {
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   background: #303030;
 }
 
@@ -542,7 +542,7 @@
 .cleanliness-new-question-instructions {
   width: 100%;
   padding: 10px;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-left: none;
   border-right: none;
   border-top: none;
@@ -569,7 +569,7 @@
 }
 
 .cleanliness-requirement-active {
-  border: 4px solid #69140e;
+  border: 4px solid var(--poolpro-accent-start, #69140e);
   background: #343434;
 }
 
@@ -584,7 +584,7 @@
   flex-wrap: wrap;
   max-width: min(420px, calc(100% - 24px));
   padding: 10px;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   background: #202020;
   box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36);
 }
@@ -604,7 +604,7 @@
 }
 
 .cleanliness-requirement-action-btn.delete {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 .cleanliness-delete-copy {
@@ -976,7 +976,7 @@
 #poolMetadataSection input[type="text"] {
     width: 100%;
     padding: 10px;
-    border-bottom: 2px solid #69140e;
+    border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
     border-left: none;
     border-right: none;
     border-top: none;
@@ -1024,7 +1024,7 @@
 }
 
 .mode-toggle.active {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #fff;
 }
 
@@ -1119,7 +1119,7 @@ body.dark-mode .pool-rule-block {
 .rule-table-accordion .rule-table-accordion-toggle {
   min-height: 38px;
   border: 0;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   background: #242424;
   font-size: 16px;
 }
@@ -1150,7 +1150,7 @@ body.dark-mode .pool-rule-block {
   background-color: #444;
   color: #fff;
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   padding: 4px 8px;
   min-width: 160px;
   outline: none;
@@ -1213,7 +1213,7 @@ body.dark-mode .pool-rule-block {
 .ph-rule-tabs {
   display: flex;
   align-items: stretch;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
 }
 
 .sanitation-tab {
@@ -1230,8 +1230,8 @@ body.dark-mode .pool-rule-block {
 }
 
 .sanitation-tab.active {
-  background-color: #69140e;
-  border-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
+  border-color: var(--poolpro-accent-start, #69140e);
   color: #fff;
 }
 
@@ -1262,7 +1262,7 @@ body.dark-mode .pool-rule-block {
 .pool-rule-block.editing {
     opacity: 1;
     filter: none;
-    box-shadow: 0 0 0 2px #69140e;
+    box-shadow: 0 0 0 2px var(--poolpro-accent-start, #69140e);
 }
 
 /* Inputs themselves when disabled */
@@ -1330,8 +1330,8 @@ body.dark-mode .pool-rule-block {
 }
 
 .formatting-toolbar .format-btn:not(:disabled):hover {
-    background-color: #69140e;
-    border-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
+    border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .pool-rule-block {
@@ -1638,7 +1638,7 @@ body.dark-mode .pool-rule-block .concernLevel {
 
 table thead,
 table thead tr {
-  background: var(--poolpro-accent-gradient, linear-gradient(90deg, #69140e, #202834)) !important;
+  background: var(--poolpro-accent-gradient, linear-gradient(90deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834))) !important;
   opacity: 1 !important;
 }
 
@@ -1691,7 +1691,7 @@ table thead td {
   min-height: 72px;
   font-size: 1.15rem;
   padding: 18px 32px;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
   color: #fff;
   border: 2px solid #fff;
@@ -1716,7 +1716,7 @@ table thead td {
   min-height: 60px;
   font-size: 1.1rem;
   padding: 14px 28px;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
   color: #fff;
   border: 2px solid #fff;
@@ -1726,7 +1726,7 @@ table thead td {
 }
 
 .audit-publish-btn {
-  background: linear-gradient(135deg, #1a5c2a, #202834);
+  background: linear-gradient(135deg, #1a5c2a, var(--poolpro-accent-end, #202834));
 }
 
 #auditCurrentTitle {
@@ -2179,8 +2179,8 @@ body.dark-mode .audit-scenarios-descriptor {
 
 .formatting-toolbar.audit-notes-toolbar .format-btn:not(:disabled):hover,
 .formatting-toolbar.audit-notes-toolbar .format-btn.active {
-  background-color: #69140e;
-  border-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 #auditEditorNotes,
@@ -2191,7 +2191,7 @@ body.dark-mode #auditEditorInstructions {
   min-height: 84px;
   padding: 8px;
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background-color: #c8c8c8;
   color: #333;

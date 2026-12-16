@@ -17,11 +17,11 @@
 .duties-section-title {
   font-size: 22px;
   font-family: 'Franklin Gothic Medium', Arial, sans-serif;
-  color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
   font-weight: bold;
   margin-bottom: 16px;
   padding-bottom: 6px;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
 }
 
 /* Section and group instructional text */
@@ -67,7 +67,7 @@ body.dark-mode .duties-group-desc {
 .duties-shift-toggle {
   display: inline-flex;
   align-items: stretch;
-  border: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
   background: #444;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16);
 }
@@ -75,7 +75,7 @@ body.dark-mode .duties-group-desc {
 .duties-shift-option {
   min-width: 170px;
   border: 0;
-  border-right: 1px solid #69140e;
+  border-right: 1px solid var(--poolpro-accent-start, #69140e);
   background: #555;
   color: #fff;
   padding: 12px 18px;
@@ -90,7 +90,7 @@ body.dark-mode .duties-group-desc {
 }
 
 .duties-shift-option.active {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
 }
 
@@ -129,8 +129,8 @@ body.dark-mode .duties-group-desc {
 
 .duties-manager-section {
   background-color: #fff5f5;
-  border: 2px solid #69140e;
-  border-bottom: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   padding: 20px 24px;
   margin-top: 36px;
@@ -141,7 +141,7 @@ body.dark-mode .duties-group-desc {
 }
 
 .duties-manager-section.duties-section:last-of-type {
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
 }
 
 body.dark-mode .duties-manager-section.duties-section:last-of-type {
@@ -149,8 +149,8 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 }
 
 .duties-manager-title {
-  color: #69140e;
-  border-color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
+  border-color: var(--poolpro-accent-start, #69140e);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -160,9 +160,9 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 .duties-manager-toggle {
   width: 100%;
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   background: transparent;
-  color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -233,7 +233,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 
 .duties-manager-badge {
   display: inline-block;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #fff;
   font-size: 11px;
   font-weight: bold;
@@ -264,7 +264,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 
 .duties-req-badge {
   font-size: 11px;
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   padding: 2px 7px;
   font-style: normal;
@@ -316,7 +316,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 }
 
 .duties-upload-area:hover {
-  border-color: #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
   background-color: #bbb;
 }
 
@@ -348,8 +348,8 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
 
 .duties-add-photo-btn {
   background: transparent;
-  border: 1px dashed #69140e;
-  color: #69140e;
+  border: 1px dashed var(--poolpro-accent-start, #69140e);
+  color: var(--poolpro-accent-start, #69140e);
   font-family: 'Franklin Gothic Medium', Arial, sans-serif;
   font-size: 13px;
   font-weight: bold;
@@ -401,7 +401,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
   width: 100%;
   background: #c8c8c8;
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   padding: 8px;
   font-family: inherit;
   font-size: 14px;
@@ -442,7 +442,7 @@ body.dark-mode .duties-manager-section.duties-section:last-of-type {
   width: 120px;
   background: #c8c8c8;
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   padding: 6px 8px;
   font-size: 14px;
   font-family: inherit;
@@ -518,7 +518,7 @@ body.dark-mode .duties-shift-option {
 }
 
 body.dark-mode .duties-shift-option.active {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 
@@ -531,7 +531,7 @@ body.dark-mode .duties-shift-option.active {
   .duties-shift-option {
     width: 100%;
     border-right: 0;
-    border-bottom: 1px solid #69140e;
+    border-bottom: 1px solid var(--poolpro-accent-start, #69140e);
   }
 
   .duties-shift-option:last-child {
@@ -599,7 +599,7 @@ body.dark-mode .duties-shift-option.active {
 .duties-upload-progress-bar {
   width: 0%;
   height: 100%;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   transition: width 0.2s ease;
 }
 

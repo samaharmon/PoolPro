@@ -4082,7 +4082,7 @@ function ensureSiteAppearanceSettingsSection() {
           <input type="range" id="siteThemeBrightness" class="theme-brightness" min="0" max="100" step="1" />
           <label class="theme-control-label" for="siteThemeHex">Hex code</label>
           <input type="text" id="siteThemeHex" class="theme-hex" maxlength="7" spellcheck="false" autocomplete="off" />
-          <button type="button" class="theme-default-btn editAndSave" id="siteThemeDefaultBtn">Use default colors</button>
+          <button type="button" class="theme-default-btn editAndSave" id="siteThemeDefaultBtn" title="Go back to the original red and blue colors">Revert to Original Colors</button>
         </div>
       </div>
       <div class="theme-actions">
@@ -4166,6 +4166,8 @@ function setupSiteAppearanceEditor(section) {
     const full = siteThemeRgbToHex(siteThemeHsvToRgb(hsv.h, hsv.s, 1));
     brightness.style.background = `linear-gradient(to right, #000, ${full})`;
     if (document.activeElement !== hexInput) hexInput.value = draft[side].toUpperCase();
+    // Nothing to revert when the original colors are already chosen
+    defaultBtn.disabled = draft.start === SITE_THEME_DEFAULT.start && draft.end === SITE_THEME_DEFAULT.end;
     // The Save button only shows when the colors differ from the saved ones
     const dirty = isDirty();
     if (saveBtn.hidden === dirty) poolproFadeToggle(saveBtn, dirty);
@@ -4223,10 +4225,13 @@ function setupSiteAppearanceEditor(section) {
   });
   hexInput.addEventListener('blur', () => { hexInput.value = draft[side].toUpperCase(); });
 
-  section.querySelector('#siteThemeDefaultBtn').addEventListener('click', () => {
+  // Revert to the original red and blue: shown in the preview, then Save applies it site-wide
+  const defaultBtn = section.querySelector('#siteThemeDefaultBtn');
+  defaultBtn.addEventListener('click', () => {
     draft = { ...SITE_THEME_DEFAULT };
     hsv = siteThemeRgbToHsv(siteThemeHexToRgb(draft[side]));
-    status.textContent = '';
+    status.classList.remove('error');
+    status.textContent = isDirty() ? 'Original colors shown. Click Save to use them across the site.' : '';
     render();
   });
 
@@ -7527,7 +7532,7 @@ function setupChemForm() {
               particleCount: 120,
               spread: 70,
               origin: { y: 0.6 },
-              colors: ['#69140e', '#ffffff', '#c8a47e', '#ff6b6b', '#ffd700'],
+              colors: [(window.poolproTheme?.get().start || '#69140e'), '#ffffff', '#c8a47e', '#ff6b6b', '#ffd700'],
             });
           }
           const banner = document.createElement('div');
@@ -7549,7 +7554,7 @@ function setupChemForm() {
               particleCount: 120,
               spread: 70,
               origin: { y: 0.6 },
-              colors: ['#69140e', '#ffffff', '#c8a47e', '#ff6b6b', '#ffd700'],
+              colors: [(window.poolproTheme?.get().start || '#69140e'), '#ffffff', '#c8a47e', '#ff6b6b', '#ffd700'],
             });
           }
         }
@@ -17003,7 +17008,7 @@ function renderMetricsLineChart(container, {
   `).join('');
 
   const circles = points.map((point) => `
-    <circle cx="${point.x}" cy="${point.y}" r="5.5" fill="#69140e" stroke="#f0c9b6" stroke-width="1.4">
+    <circle cx="${point.x}" cy="${point.y}" r="5.5" style="fill: var(--poolpro-accent-start, #69140e)" stroke="#f0c9b6" stroke-width="1.4">
       <title>${escapeHtml(`${point.label}: ${valueFormatter(point.value)}`)}</title>
     </circle>
     <text x="${point.x}" y="${point.y - 10}" text-anchor="middle" class="emp-graph-point-label">${escapeHtml(valueFormatter(point.value))}</text>

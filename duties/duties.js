@@ -1574,7 +1574,7 @@ window.submitDutiesForm = async function () {
     hideDutiesUploadProgress(800);
     if (!managerialPage) {
       if (typeof confetti === 'function') {
-        confetti({ particleCount: 120, spread: 80, origin: { y: 0.55 }, colors: ['#69140e', '#f0c9b6', '#fff', '#2a6e2a'] });
+        confetti({ particleCount: 120, spread: 80, origin: { y: 0.55 }, colors: [(window.poolproTheme?.get().start || '#69140e'), '#f0c9b6', '#fff', '#2a6e2a'] });
       }
       const banner = document.createElement('div');
       banner.className = 'chem-success-banner';

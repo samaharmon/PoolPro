@@ -546,7 +546,7 @@ body.dark-mode .dropdown-item {
 }
 
 body.dark-mode .dropdown-item.logout {
-    background-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
 }
 
 body.dark-mode .dropdown-item.logout:hover {
@@ -696,7 +696,7 @@ body.dark-mode .dropdown-item.logout:hover {
 
 .section h3 {
     font-size: 22px;
-    color: #69140e;
+    color: var(--poolpro-accent-start, #69140e);
     margin-bottom: 8px;
     font-weight: bold;
     font-family: 'Franklin Gothic Medium', Arial, sans-serif;
@@ -765,7 +765,7 @@ input[type="time"],
 select,
 input[type="password"] {
   border: none;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background-color: #c8c8c8;
   color: #333;
@@ -795,7 +795,7 @@ input[type="password"] {
     color: black;
     width: 80px;
     height: 38px;
-    border: 2px solid #69140e;
+    border: 2px solid var(--poolpro-accent-start, #69140e);
     border-radius:0px;
     justify-content: center;
     font-size: 12px;
@@ -859,7 +859,7 @@ button:active,
 }
 
 .editAndSave {
-    background-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
     color: white;
     border: none;
     border-radius: 0;
@@ -1044,7 +1044,7 @@ button:active,
     max-height: none;
     overflow-y: visible;
     padding: 0 20px 20px;
-    border: 4px solid #69140e; /* Add red border */
+    border: 4px solid var(--poolpro-accent-start, #69140e); /* Add red border */
     border-radius: 0px;
     background-color: white;
 }
@@ -1097,7 +1097,7 @@ button:active,
 }
 
 #loginModal .modal-header h2 {
-    color: #69140e;
+    color: var(--poolpro-accent-start, #69140e);
     font-size: 24px;
     font-family: 'Franklin Gothic Medium', Arial, sans-serif;
     margin: 0;
@@ -1149,7 +1149,7 @@ button:active,
 /* Make sure the login button styling is preserved */
 #loginModal .login-btn {
     width: 100%;
-    background-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
     color: white;
     border: none;
     border-radius: 0;
@@ -1169,7 +1169,7 @@ button:active,
 #loginModal input[type="password"] {
     width: 100%;
     padding: 10px;
-    border-bottom: 2px solid #69140e;
+    border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
     border-left: none;
     border-right: none;
     border-top: none;
@@ -1189,7 +1189,7 @@ button:active,
 }
 
 .modal-header h2 {
-    color: #69140e;
+    color: var(--poolpro-accent-start, #69140e);
     font-size: 24px;
     font-family: 'Franklin Gothic Medium', Arial, sans-serif;
 }
@@ -1212,7 +1212,7 @@ button:active,
 
 .login-btn {
     width: 100%;
-    background-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
     color: white;
     border: none;
     border-radius: 0;
@@ -1470,7 +1470,7 @@ html.dashboard-hash-pending #supervisorDashboard {
     transform: translateX(-50%) translateY(-50%);
     z-index: 10000;
     padding: 20px 30px 20px 30px;
-    border: 4px solid #69140e;
+    border: 4px solid var(--poolpro-accent-start, #69140e);
     border-radius: 0;
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
     max-width: 550px;
@@ -1532,7 +1532,7 @@ html.dashboard-hash-pending #supervisorDashboard {
     display: block;
     margin-top: 6px;
     margin-left: 28px;
-    background-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
     color: white;
     border: none;
     border-radius: 0;
@@ -1549,7 +1549,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 
 /* Supervisor notification section */
 .supervisor-notify-section {
-    border-top: 2px solid #69140e;
+    border-top: 2px solid var(--poolpro-accent-start, #69140e);
     margin-top: 16px;
     padding-top: 14px;
 }
@@ -1563,7 +1563,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 .supervisor-notify-inner select {
     flex: 1;
     min-height: 90px;
-    border: 1px solid #69140e;
+    border: 1px solid var(--poolpro-accent-start, #69140e);
     border-radius: 0;
     font-family: 'Franklin Gothic Medium', Arial, sans-serif;
     font-size: 14px;
@@ -1572,7 +1572,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 }
 
 .notify-action-btn {
-    background-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
     color: white;
     border: none;
     border-radius: 0;
@@ -1619,7 +1619,7 @@ html.dashboard-hash-pending #supervisorDashboard {
     width: 18px; /* Ensure consistent width */
     height: 18px; /* Ensure consistent height */
     cursor: pointer;
-    border: 1px solid #69140e; /* 1px border of header red color */
+    border: 1px solid var(--poolpro-accent-start, #69140e); /* 1px border of header red color */
     background-color: white; /* Default white background */
     border-radius: 0; /* Ensure perfect squares */
     display: inline-block; /* Prevent layout issues */
@@ -1632,7 +1632,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 }
 
 .feedback-modal .checkbox-item input[type="checkbox"]:checked {
-    background-color: #69140e; /* Header red color when checked */
+    background-color: var(--poolpro-accent-start, #69140e); /* Header red color when checked */
     border-color: black; /* Header red border when checked */
 }
 
@@ -1654,7 +1654,7 @@ html.dashboard-hash-pending #supervisorDashboard {
     position: absolute; /* Place button in the lower margin */
     bottom: 20px; /* Add space below the button */
     right: 20px; /* Add space to the left of the button */
-    background-color: #69140e; /* Match header red color */
+    background-color: var(--poolpro-accent-start, #69140e); /* Match header red color */
     color: white;
     border: none;
     border-radius: 0px; /* Set border-radius to 0 */
@@ -1674,7 +1674,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 
 /* Send message button styling */
 .supervisor-contact-modal .send-message-btn {
-    background-color: #69140e; /* Match header red color */
+    background-color: var(--poolpro-accent-start, #69140e); /* Match header red color */
     color: white;
     border: none;
     border-radius: 0; /* Same as notify supervisor button */
@@ -1867,7 +1867,7 @@ html.dashboard-hash-pending #supervisorDashboard {
     width: 18px; /* Ensure consistent width */
     height: 18px; /* Ensure consistent height */
     cursor: pointer;
-    border: 1px solid #69140e; /* 1px border of header red color */
+    border: 1px solid var(--poolpro-accent-start, #69140e); /* 1px border of header red color */
     background-color: white; /* Default white background */
     border-radius: 0; /* Ensure perfect squares */
     display: inline-block; /* Prevent layout issues */
@@ -1876,7 +1876,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 }
 
 .market-filter-checkbox:checked {
-    background-color: #69140e; /* Header red color when checked */
+    background-color: var(--poolpro-accent-start, #69140e); /* Header red color when checked */
     border-color: black; /* Header red border when checked */
 }
 
@@ -1914,7 +1914,7 @@ html.dashboard-hash-pending #supervisorDashboard {
     width: 18px;
     height: 18px;
     cursor: pointer;
-    border: 1px solid #69140e;
+    border: 1px solid var(--poolpro-accent-start, #69140e);
     background-color: white;
     border-radius: 0;
     display: inline-block;
@@ -1929,8 +1929,8 @@ html.dashboard-hash-pending #supervisorDashboard {
 }
 
 .sanitation-checkbox:checked {
-    background-color: #69140e;
-    border-color: #69140e;
+    background-color: var(--poolpro-accent-start, #69140e);
+    border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .sanitation-checkbox:checked::after {
@@ -1980,7 +1980,7 @@ html.dashboard-hash-pending #supervisorDashboard {
 
 .pagination span {
     padding: 8px 16px;
-    background: #69140e;
+    background: var(--poolpro-accent-start, #69140e);
     color: white;
     border-radius: 0;
     font-weight: bold;
@@ -2096,7 +2096,7 @@ body.dark-mode .feedback-modal .close-btn {
 }
 
 .select-recipient {
-    color: #69140e !important;
+    color: var(--poolpro-accent-start, #69140e) !important;
 }
 
 body.dark-mode .select-recipient {
@@ -2147,7 +2147,7 @@ body.dark-mode p {
   width: 150px;              /* width similar to Bleach / Granular */
   height: 40px;              /* same “tall” look as pool sliders */
   background-color: #333;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   overflow: hidden;
   display: flex;
@@ -2174,7 +2174,7 @@ body.dark-mode p {
   left: 0;
   width: 50%;
   height: 100%;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   transition: transform 0.22s ease;
   z-index: 0;
 }
@@ -2249,7 +2249,7 @@ body.dark-mode .highlight-yellow {
 #scheduleTrainingsSection select {
     width: 100%;
     padding: 10px;
-    border-bottom: 2px solid #69140e;
+    border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
     border-left: none;
     border-right: none;
     border-top: none;
@@ -2263,7 +2263,7 @@ body.dark-mode .highlight-yellow {
 /* Notes textarea styled like the pH / Cl “response” inputs */
 #trainingNotesInput {
     padding: 10px;
-    border-bottom: 2px solid #69140e;
+    border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
     border-left: none;
     border-right: none;
     border-top: none;
@@ -2356,7 +2356,7 @@ body.dark-mode #trainingNotesInput {
   width: 120px;
   height: 32px;
   background-color: #333;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   display: flex;
   align-items: center;
   justify-content: stretch;
@@ -2382,7 +2382,7 @@ body.dark-mode #trainingNotesInput {
   left: 2px;
   width: calc(50% - 4px);
   height: 28px;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   transform: translateX(0);
   transition: transform 0.25s ease-in-out; /* 👈 smooth horizontal motion */
   z-index: 0;
@@ -2695,7 +2695,7 @@ body.dark-mode #trainingNotesInput {
   display: flex;
   gap: 0;
   margin-bottom: 0;
-  border-top: 2px solid #69140e;
+  border-top: 2px solid var(--poolpro-accent-start, #69140e);
   width: fit-content;
 }
 
@@ -2726,9 +2726,9 @@ body.dark-mode #trainingNotesInput {
 .emp-page-tab:hover { background: #ddd; }
 
 .emp-page-tab.active {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
-  border-color: #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 body.dark-mode .emp-page-tab {
@@ -2738,9 +2738,9 @@ body.dark-mode .emp-page-tab {
 }
 
 body.dark-mode .emp-page-tab.active {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
-  border-color: #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 body.dark-mode .emp-page-tabs {
@@ -2789,7 +2789,7 @@ body.dark-mode .emp-page-tabs {
   position: relative;
   display: inline-flex;
   align-items: stretch;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   overflow: hidden;
   background-color: #333;
@@ -2821,7 +2821,7 @@ body.dark-mode .emp-page-tabs {
   left: 0;
   height: 100%;
   width: 50%; /* real width set from JS based on number of pools */
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   z-index: 0;
   transition: transform 0.25s ease-in-out, width 0.25s ease-in-out;
 }
@@ -2942,7 +2942,7 @@ textarea,
   top: 3px;
   bottom: 3px;
   border-radius: 0;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   z-index: 0;
   transition: transform 0.22s ease, width 0.22s ease;
 }
@@ -2961,7 +2961,7 @@ textarea,
   width: 150px;
   height: 40px;
   border-radius: 0;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   background-color: #333;
   display: flex;
   align-items: stretch;
@@ -2978,7 +2978,7 @@ textarea,
   left: 0;
   width: 50%;
   height: 100%;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   z-index: 0;
   transition: transform 0.22s ease;
 }
@@ -3019,7 +3019,7 @@ textarea,
 #sanitationControls {
   position: relative;
   display: inline-flex;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   overflow: hidden;
   background-color: #333;
@@ -3030,7 +3030,7 @@ textarea,
 #securityControls {
   position: relative;
   display: inline-flex;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   overflow: hidden;
   background-color: #333;
@@ -3106,7 +3106,7 @@ textarea,
 .sanitation-controls {
   position: relative;
   display: inline-flex;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   overflow: hidden;
   background-color: #333;
   height: 40px;
@@ -3150,7 +3150,7 @@ textarea,
   left: 0;
   width: 50%;
   height: 100%;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   z-index: 0;
   transition: transform 0.22s ease;
 }
@@ -3159,7 +3159,7 @@ textarea,
 .pool-tabs {
   position: relative;
   display: inline-flex;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   overflow: hidden;
   background-color: #333;
@@ -3192,7 +3192,7 @@ textarea,
   left: 0;
   width: calc(100% / var(--pool-tab-count, 2));
   height: 100%;
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   z-index: 0;
   transition: transform 0.25s ease;
 }
@@ -3212,7 +3212,7 @@ textarea,
 }
 
 .employees-table th {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #fff;
 }
 
@@ -3380,7 +3380,7 @@ textarea,
 }
 
 #employeeFileInput::file-selector-button {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #fff;
   border: none;
   font-size: 14px;
@@ -3490,17 +3490,17 @@ textarea,
 }
 
 .employee-row-selected td {
-  border-top: 4px solid #69140e !important;
-  border-bottom: 4px solid #69140e !important;
-  box-shadow: inset 0 0 0 2px #69140e;
+  border-top: 4px solid var(--poolpro-accent-start, #69140e) !important;
+  border-bottom: 4px solid var(--poolpro-accent-start, #69140e) !important;
+  box-shadow: inset 0 0 0 2px var(--poolpro-accent-start, #69140e);
 }
 
 .employee-row-selected td:first-child {
-  border-left: 4px solid #69140e !important;
+  border-left: 4px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 .employee-row-selected td:last-child {
-  border-right: 4px solid #69140e !important;
+  border-right: 4px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 #employeeFilterBar {
@@ -3622,7 +3622,7 @@ textarea,
 }
 
 .roles-search-option:hover {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 .roles-tables-grid {
@@ -3714,7 +3714,7 @@ textarea,
 }
 
 .roles-table-accordion-toggle:hover {
-  background: rgba(105, 20, 14, 0.4);
+  background: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 40%, transparent);
 }
 
 .roles-table-caret {
@@ -3813,7 +3813,7 @@ textarea,
   overflow-y: auto;
   background: #2f2f2f;
   color: #fff;
-  border: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
   padding: 0;
   position: relative;
@@ -3913,7 +3913,7 @@ textarea,
 
 /* Employees: style the "Choose File" control like other buttons */
 #employeeFileInput::file-selector-button {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #ffffff;
   border: none;
   border-radius: 0;
@@ -3953,7 +3953,7 @@ textarea,
 #resourceLinkInput {
   width: min(520px, 100%);
   padding: 10px;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-left: none;
   border-right: none;
   border-top: none;
@@ -3971,7 +3971,7 @@ textarea,
 }
 
 #resourceFileInput::file-selector-button {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #ffffff;
   border: none;
   border-radius: 0;
@@ -4154,8 +4154,8 @@ textarea,
   width: 34px;
   height: 34px;
   border-width: 3px;
-  border-color: rgba(105, 20, 14, 0.28);
-  border-top-color: #69140e;
+  border-color: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 28%, transparent);
+  border-top-color: var(--poolpro-accent-start, #69140e);
 }
 
 /* Resource doc links */
@@ -4213,7 +4213,7 @@ textarea,
   gap: 16px;
   padding: 22px 24px 18px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(135deg, rgba(105, 20, 14, 0.92), rgba(32, 40, 52, 0.92));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 92%, transparent), color-mix(in srgb, var(--poolpro-accent-end, #202834) 92%, transparent));
   background: linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 92%, transparent), color-mix(in srgb, var(--poolpro-accent-end, #202834) 92%, transparent));
 }
 
@@ -4292,7 +4292,7 @@ textarea,
   overflow-y: auto;
   padding: 22px;
   background:
-    radial-gradient(circle at top left, rgba(105, 20, 14, 0.16), transparent 28%),
+    radial-gradient(circle at top left, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 16%, transparent), transparent 28%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0));
 }
 
@@ -4415,7 +4415,7 @@ textarea,
   margin: 2px 0 0;
   width: 22px;
   height: 22px;
-  border: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background: rgba(255, 255, 255, 0.08);
   flex: 0 0 auto;
@@ -4437,7 +4437,7 @@ textarea,
 }
 
 .resource-esign-checkbox input:checked {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   border-color: #ff7d7d;
 }
 
@@ -4543,7 +4543,7 @@ body.resource-esign-open {
   justify-content: space-between;
   gap: 16px;
   padding: 18px 22px;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   border-bottom: 2px solid rgba(255, 255, 255, 0.85);
 }
 
@@ -4637,7 +4637,7 @@ body.resource-pdf-fullscreen-open {
   overflow: hidden;
   background: #2b2b2b;
   color: #fff;
-  border: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.46);
   transform: translateY(12px);
   transition: transform 0.2s ease;
@@ -4653,7 +4653,7 @@ body.resource-pdf-fullscreen-open {
   justify-content: space-between;
   gap: 16px;
   padding: 20px 24px;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   border-bottom: 2px solid rgba(255, 255, 255, 0.8);
 }
 
@@ -5015,7 +5015,7 @@ body.resource-pdf-fullscreen-open {
   padding: 24px;
   background: #2f2f2f;
   color: #fff;
-  border: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.48);
 }
 
@@ -5047,7 +5047,7 @@ body.resource-pdf-fullscreen-open {
 
 .employee-unverified-table tbody tr.employee-unverified-row:hover,
 .employee-unverified-table tbody tr.employee-unverified-row:focus {
-  background: rgba(105, 20, 14, 0.12);
+  background: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 12%, transparent);
   outline: none;
 }
 
@@ -5064,7 +5064,7 @@ body.resource-pdf-fullscreen-open {
 .poolpro-confirm-card.email-override-card {
   background: #2e2e2e;
   color: #fff;
-  border: 4px solid #69140e;
+  border: 4px solid var(--poolpro-accent-start, #69140e);
 }
 
 .poolpro-confirm-card.email-override-card h3 {
@@ -5178,7 +5178,7 @@ body.resource-pdf-fullscreen-open {
 .settings-section-caret {
   font-size: 28px;
   line-height: 1;
-  color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
   transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
@@ -5264,7 +5264,7 @@ td.concern-major {
   font-size: 1.4rem;
   font-weight: bold;
   margin-bottom: 10px;
-  color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
   border-bottom: 2px solid rgba(255, 128, 128, 0.85);
   padding-bottom: 4px;
 }
@@ -5291,9 +5291,9 @@ td.concern-major {
 }
 
 .dashboard-tab-btn.active {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
-  border-color: #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .dashboard-tab-panel {
@@ -5454,7 +5454,7 @@ td.concern-major {
 
 .alerts-reminders-section h4 {
   margin: 16px 0 10px;
-  color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
   font-size: 18px;
 }
 
@@ -5562,8 +5562,8 @@ td.concern-major {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border: 1px solid #69140e;
-  background: #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   cursor: pointer;
   line-height: 1;
@@ -5604,7 +5604,7 @@ td.concern-major {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   background: #333;
   color: #fff;
   font-family: 'Franklin Gothic Medium', Arial, sans-serif;
@@ -5613,7 +5613,7 @@ td.concern-major {
 }
 
 .alerts-editor-toolbar button:hover {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 .alerts-reminder-editor {
@@ -5622,7 +5622,7 @@ td.concern-major {
   overflow-y: auto;
   padding: 16px 20px;
   border: 1px solid #999;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   background: #f7f7f7;
   color: #222;
   line-height: 1.45;
@@ -5652,8 +5652,8 @@ td.concern-major {
 }
 
 .alerts-reminder-editor:focus {
-  border-color: #69140e;
-  box-shadow: inset 0 0 0 1px #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
+  box-shadow: inset 0 0 0 1px var(--poolpro-accent-start, #69140e);
 }
 
 .alerts-reminders-actions {
@@ -5689,7 +5689,7 @@ td.concern-major {
   width: 42px;
   border: 0;
   border-right: 1px solid #bbb;
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   font-size: 26px;
   line-height: 1;
@@ -5715,7 +5715,7 @@ td.concern-major {
 }
 
 .alerts-reminder-load:hover {
-  background: rgba(105, 20, 14, 0.08);
+  background: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 8%, transparent);
 }
 
 .alerts-reminder-list-title {
@@ -5751,7 +5751,7 @@ td.concern-major {
   width: min(420px, 100%);
   background: #2e2e2e;
   color: #fff;
-  border: 4px solid #69140e;
+  border: 4px solid var(--poolpro-accent-start, #69140e);
   padding: 22px;
   transform: translateY(10px);
   transition: transform 0.18s ease;
@@ -6122,14 +6122,14 @@ body > canvas {
 
 /* Urgent supply need rows get a thick red border */
 .supply-urgent-need-row td {
-  border-top: 3px solid #69140e !important;
-  border-bottom: 3px solid #69140e !important;
+  border-top: 3px solid var(--poolpro-accent-start, #69140e) !important;
+  border-bottom: 3px solid var(--poolpro-accent-start, #69140e) !important;
 }
 .supply-urgent-need-row td:first-child {
-  border-left: 3px solid #69140e !important;
+  border-left: 3px solid var(--poolpro-accent-start, #69140e) !important;
 }
 .supply-urgent-need-row td:last-child {
-  border-right: 3px solid #69140e !important;
+  border-right: 3px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 .dashboard-link-button,
@@ -6578,7 +6578,7 @@ body.dark-mode .dashboard-market-heading {
 }
 
 .emp-graph-point {
-  fill: #69140e;
+  fill: var(--poolpro-accent-start, #69140e);
 }
 
 .emp-graph-point--scatter {
@@ -6683,7 +6683,7 @@ body.dark-mode .dashboard-tab-btn {
 
 body.dark-mode .dashboard-tab-btn.active {
   background: var(--poolpro-accent-gradient);
-  border-color: #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 body.dark-mode .dashboard-tab-panel {
@@ -6755,7 +6755,7 @@ body.dark-mode .dashboard-tab-panel {
   justify-content: center;
   min-width: 56px;
   padding: 4px 10px;
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff !important;
   text-decoration: none;
   border: 1px solid rgba(255, 255, 255, 0.25);
@@ -6805,7 +6805,7 @@ body.dark-mode .dash-respondent-tooltip {
   font-size: 12px;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   line-height: 1.6;
   min-width: 190px;
 }
@@ -6825,7 +6825,7 @@ body.dark-mode .dash-respondent-tooltip {
 body.dark-mode .dash-value-popover {
   background: #333;
   color: #fff;
-  border-color: #69140e;
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .dashboard-stale-report-row td {
@@ -6872,7 +6872,7 @@ body.dark-mode .dash-value-popover {
 .operational-status-card {
   background: #2d2d2d;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  border-top: 4px solid #69140e;
+  border-top: 4px solid var(--poolpro-accent-start, #69140e);
   padding: 18px;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
 }
@@ -6951,7 +6951,7 @@ body.dark-mode .dash-value-popover {
 }
 
 .operational-switch-option input:checked + span {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   border-color: #ffb5ae;
 }
@@ -7541,7 +7541,7 @@ body.dark-mode .dash-value-popover {
   width: min(760px, 100%);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
-  border: 4px solid #69140e;
+  border: 4px solid var(--poolpro-accent-start, #69140e);
   background: #2e2e2e;
   color: #fff;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
@@ -7694,14 +7694,14 @@ body.dark-mode .dash-value-popover {
 
 .duty-report-photo--loading {
   background:
-    linear-gradient(135deg, rgba(105, 20, 14, 0.35), rgba(255, 255, 255, 0.08)),
+    linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 35%, transparent), rgba(255, 255, 255, 0.08)),
     #1f1f1f;
   opacity: 0.65;
 }
 
 .duty-report-photo--error {
   background:
-    repeating-linear-gradient(45deg, rgba(105, 20, 14, 0.55), rgba(105, 20, 14, 0.55) 10px, rgba(31, 31, 31, 0.92) 10px, rgba(31, 31, 31, 0.92) 20px);
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 55%, transparent), color-mix(in srgb, var(--poolpro-accent-start, #69140e) 55%, transparent) 10px, rgba(31, 31, 31, 0.92) 10px, rgba(31, 31, 31, 0.92) 20px);
   cursor: default;
 }
 
@@ -7761,7 +7761,7 @@ body.dark-mode .dash-value-popover {
 .duty-report-manager-panel {
   margin-top: 22px;
   padding: 16px;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   background: #242424;
 }
 
@@ -7916,7 +7916,7 @@ body.dark-mode .dash-value-popover {
   max-height: 100% !important;
   overflow: hidden !important;
   padding: 0 !important;
-  border: 4px solid #69140e;
+  border: 4px solid var(--poolpro-accent-start, #69140e);
 }
 
 #settingsModal .modal-header {
@@ -8191,31 +8191,31 @@ body,
 }
 
 .resource-row-selected td {
-  border-top: 4px solid #69140e !important;
-  border-bottom: 4px solid #69140e !important;
-  box-shadow: inset 0 0 0 2px #69140e;
+  border-top: 4px solid var(--poolpro-accent-start, #69140e) !important;
+  border-bottom: 4px solid var(--poolpro-accent-start, #69140e) !important;
+  box-shadow: inset 0 0 0 2px var(--poolpro-accent-start, #69140e);
 }
 
 .resource-row-selected td:first-child {
-  border-left: 4px solid #69140e !important;
+  border-left: 4px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 .resource-row-selected td:last-child {
-  border-right: 4px solid #69140e !important;
+  border-right: 4px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 #employeeTableSection .employee-row-selected td {
-  border-top: 4px solid #69140e !important;
-  border-bottom: 4px solid #69140e !important;
-  box-shadow: inset 0 0 0 2px #69140e !important;
+  border-top: 4px solid var(--poolpro-accent-start, #69140e) !important;
+  border-bottom: 4px solid var(--poolpro-accent-start, #69140e) !important;
+  box-shadow: inset 0 0 0 2px var(--poolpro-accent-start, #69140e) !important;
 }
 
 #employeeTableSection .employee-row-selected td:first-child {
-  border-left: 4px solid #69140e !important;
+  border-left: 4px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 #employeeTableSection .employee-row-selected td:last-child {
-  border-right: 4px solid #69140e !important;
+  border-right: 4px solid var(--poolpro-accent-start, #69140e) !important;
 }
 
 .feedback-warning-callout {
@@ -8277,7 +8277,7 @@ select,
 .settings-field select {
   min-height: 40px;
   border: 1px solid #ddd !important;
-  border-bottom: 2px solid #69140e !important;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e) !important;
   background-color: #555 !important;
   color: #fff !important;
   padding: 8px 10px !important;
@@ -8300,7 +8300,7 @@ select optgroup {
 /* Table headers should read as one continuous band, not tiled per cell. */
 table thead,
 table thead tr {
-  background: var(--poolpro-accent-gradient, linear-gradient(90deg, #69140e, #202834)) !important;
+  background: var(--poolpro-accent-gradient, linear-gradient(90deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834))) !important;
   opacity: 1 !important;
 }
 
@@ -8466,8 +8466,8 @@ table.dashboard-compliance-table td {
 }
 
 .roles-permissions-expand:hover {
-  background: #69140e;
-  border-color: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .roles-permissions-expand span {
@@ -8563,8 +8563,8 @@ table.dashboard-compliance-table td {
 }
 
 .roles-reset-btn:hover:not(:disabled) {
-  background: #69140e !important;
-  border-color: #69140e;
+  background: var(--poolpro-accent-start, #69140e) !important;
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .roles-reset-btn:disabled {
@@ -8611,7 +8611,7 @@ table.dashboard-compliance-table td {
   margin-top: 14px;
   padding: 10px;
   border: 1px solid #555;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background: #3a3a3a;
   color: #fff;
@@ -8651,7 +8651,7 @@ body.poolpro-session-login-open {
   padding: 24px;
   background: #2e2e2e;
   color: #fff;
-  border: 4px solid #69140e;
+  border: 4px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.48);
   font-family: 'Franklin Gothic Medium', Arial, sans-serif;
@@ -9022,7 +9022,7 @@ body.dark-mode .settings-section-caret,
 .resource-editor-toggle-slot .toggle-btn { margin: 18px 0 0; }
 .resource-page-table-section { position: relative; }
 .resource-page-table-section.overlay-disabled tbody td { box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, 0.28); }
-.resource-page-table-section:not(.overlay-disabled) tbody tr.resource-row-clickable:hover td { background-color: rgba(105, 20, 14, 0.18); }
+.resource-page-table-section:not(.overlay-disabled) tbody tr.resource-row-clickable:hover td { background-color: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 18%, transparent); }
 
 /* Resources page filter bar matches the Operations Dashboard Facility filter */
 .resource-page-filter-bar { gap: 10px; }
@@ -9302,7 +9302,7 @@ body.settings-page .settings-saved-toast {
 }
 
 #exportCsvBtn {
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -9465,7 +9465,7 @@ body.dark-mode #settingsModal .settings-section-head {
 }
 
 .alerts-type-choice:has(.alerts-type-option.active) {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 .alerts-type-choice:not(:has(.alerts-type-option.active)):hover {
@@ -9651,7 +9651,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -9743,7 +9743,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 }
 
 .operational-closure-select-wrap.is-selected .operational-closure-select {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   border-color: #ffb5ae;
 }
@@ -9898,7 +9898,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 }
 
 .alerts-editor-toolbar button:hover {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 /* Supervisor menu: "Supervisor Tools" is a fold-up button like "Employee Tools"
@@ -9947,7 +9947,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 }
 
 .operational-switch-group .operational-closure-select-wrap.is-selected .operational-closure-select {
-  background-color: #69140e !important;
+  background-color: var(--poolpro-accent-start, #69140e) !important;
   color: #fff !important;
   border-color: #ffb5ae !important;
 }
@@ -10296,7 +10296,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
 /* Rich text toolbars: Bold / Italic / Underline stay red while that format is on */
 .alerts-editor-toolbar button.is-active,
 .alerts-editor-toolbar button.is-active:hover {
-  background: #69140e !important;
+  background: var(--poolpro-accent-start, #69140e) !important;
 }
 
 /* Alerts and Reminders: font size picker sits with the format buttons */
@@ -10307,7 +10307,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
   min-height: 36px !important;
   margin: 0 !important;
   padding: 0 30px 0 10px !important;
-  border: 1px solid #69140e !important;
+  border: 1px solid var(--poolpro-accent-start, #69140e) !important;
   border-radius: 0 !important;
   background-color: #6b6b6b !important;
   color: #fff !important;
@@ -10405,7 +10405,7 @@ select:not([multiple]):not([size]) {
 .emp-graph-point--all {
   fill: #ff8080;
   fill-opacity: 0.8;
-  stroke: #69140e;
+  stroke: var(--poolpro-accent-start, #69140e);
   stroke-width: 0.8;
 }
 
@@ -10418,7 +10418,7 @@ select:not([multiple]):not([size]) {
 .emp-graph-point--scatter.is-hovered {
   fill: #ffffff;
   fill-opacity: 1;
-  stroke: #69140e;
+  stroke: var(--poolpro-accent-start, #69140e);
   stroke-width: 2;
 }
 
@@ -10428,7 +10428,7 @@ select:not([multiple]):not([size]) {
   pointer-events: none;
   padding: 6px 10px;
   background: #1f1f1f;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   color: #f0f0f0;
   font-family: 'Franklin Gothic Medium', Arial, sans-serif;
   font-size: 12px;
@@ -10459,7 +10459,7 @@ body.dark-mode .form-container.pp-panel-stack {
 
 .pp-panel {
   background: #2c2c2c;
-  border: 1px solid rgba(105, 20, 14, 0.7);
+  border: 1px solid color-mix(in srgb, var(--poolpro-accent-start, #69140e) 70%, transparent);
   box-shadow: 0 8px 10px rgba(0, 0, 0, 0.2);
   margin: 0 !important;
   padding: 0 !important;
@@ -10677,7 +10677,7 @@ body.dark-mode .alerts-panel-group .alerts-reminder-fieldset {
 /* A combined container: several titled sections (each folds) sharing one box */
 .pp-panel-combined > .pp-section + .pp-section,
 .pp-panel-combined > .todo-sticky-pickers + .pp-section {
-  border-top: 1px solid rgba(105, 20, 14, 0.7);
+  border-top: 1px solid color-mix(in srgb, var(--poolpro-accent-start, #69140e) 70%, transparent);
 }
 
 .pp-panel-combined > .todo-sticky-pickers + .pp-section {
@@ -10724,8 +10724,8 @@ body.dark-mode .alerts-panel-group .alerts-reminder-fieldset {
 
 /* Preview: the gradient as it appears on headers and buttons, with a color button at each end */
 .theme-preview {
-  --theme-preview-start: #69140e;
-  --theme-preview-end: #202834;
+  --theme-preview-start: var(--poolpro-accent-start, #69140e);
+  --theme-preview-end: var(--poolpro-accent-end, #202834);
   position: relative;
   display: flex;
   align-items: center;
@@ -10904,6 +10904,11 @@ body.dark-mode .alerts-panel-group .alerts-reminder-fieldset {
 .theme-default-btn {
   align-self: flex-start;
   margin-top: 8px;
+}
+
+.theme-default-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .theme-actions {

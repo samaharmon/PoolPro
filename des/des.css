@@ -147,7 +147,7 @@
 
 .des-photo-thumb button {
   border: none;
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   padding: 4px 8px;
   cursor: pointer;

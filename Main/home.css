@@ -286,7 +286,7 @@ body.page-exiting .home-header {
   color: #fff;
   margin: 0 auto;
   padding: 20px 30px 30px;
-  border: 2px solid #69140e;
+  border: 2px solid var(--poolpro-accent-start, #69140e);
   width: min(420px, calc(100dvw - 32px));
   max-width: 420px;
   max-height: calc(100dvh - 32px);
@@ -371,7 +371,7 @@ body.page-exiting .home-header {
 /* Role toggle pill – match theme sliders */
 .home-role-toggle {
   display: inline-flex;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 4px;
   overflow: hidden;
   background-color: #333;
@@ -391,7 +391,7 @@ body.page-exiting .home-header {
 }
 
 .home-role-toggle .theme-toggle-option.active {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: #fff;
 }
 
@@ -436,7 +436,7 @@ body.page-exiting .home-header {
   max-width: 100%;
   min-width: 0;
   padding: 10px;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-top: none;
   border-left: none;
   border-right: none;
@@ -484,7 +484,7 @@ body.page-exiting .home-header {
 
 .home-password-toggle.is-visible {
   background: transparent;
-  color: #69140e;
+  color: var(--poolpro-accent-start, #69140e);
 }
 
 .form-group select {
@@ -492,7 +492,7 @@ body.page-exiting .home-header {
   max-width: 100%;
   min-width: 0;
   padding: 10px;
-  border-bottom: 2px solid #69140e;
+  border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
   border-top: none;
   border-left: none;
   border-right: none;
@@ -603,16 +603,16 @@ body.page-exiting .home-header {
 
 .secondary-btn {
   background-color: transparent;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   box-shadow: none;
 }
 
 .secondary-btn:hover {
-  background-color: rgba(105, 20, 14, 0.18);
+  background-color: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 18%, transparent);
 }
 
 .submit-btn {
-  background-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
   color: white;
   border: none;
   padding: 10px 20px;
@@ -669,7 +669,7 @@ body.page-exiting .home-header {
 }
 
 .submit-btn.secondary-btn:hover {
-  background-color: rgba(105, 20, 14, 0.18);
+  background-color: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 18%, transparent);
 }
 
 .form-message {
@@ -999,7 +999,7 @@ select:not([multiple]):not([size]) {
 #homeLoginSubmit,
 #homeCreateAccountSubmit,
 #homeBackToLoginBtn {
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   border: none;
   color: #fff;
   padding: 12px 26px;

@@ -2606,7 +2606,7 @@ function renderPerformanceGraph() {
   `).join('');
 
   const circles = points.map((p) => `
-    <circle cx="${p.x}" cy="${p.y}" r="4.8" fill="#69140e">
+    <circle cx="${p.x}" cy="${p.y}" r="4.8" style="fill: var(--poolpro-accent-start, #69140e)">
       <title>${escapeHtml(`${p.label}: ${p.fraction} (${p.pct}%)`)}</title>
     </circle>
   `).join('');

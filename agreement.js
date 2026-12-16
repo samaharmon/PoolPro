@@ -288,7 +288,7 @@ function ensureStyles() {
     .agreement-header {
       padding: 22px 24px 18px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      background: linear-gradient(135deg, rgba(105, 20, 14, 0.92), rgba(32, 40, 52, 0.92));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 92%, transparent), color-mix(in srgb, var(--poolpro-accent-end, #202834) 92%, transparent));
       background: linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 92%, transparent), color-mix(in srgb, var(--poolpro-accent-end, #202834) 92%, transparent));
     }
     .agreement-header h2 {
@@ -325,7 +325,7 @@ function ensureStyles() {
       overflow-y: auto;
       max-height: clamp(200px, 40vh, 500px);
       background:
-        radial-gradient(circle at top left, rgba(105, 20, 14, 0.16), transparent 28%),
+        radial-gradient(circle at top left, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 16%, transparent), transparent 28%),
         linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
     }
     .agreement-kicker {

@@ -59,7 +59,7 @@
 
 .todo-generator-section,
 .todo-history-section {
-  border-top: 2px solid rgba(105, 20, 14, 0.55);
+  border-top: 2px solid color-mix(in srgb, var(--poolpro-accent-start, #69140e) 55%, transparent);
   margin-top: 10px;
   padding-top: 10px;
 }
@@ -141,7 +141,7 @@
   overflow-y: auto;
   margin-top: 4px;
   background: #2d2d2d;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   box-shadow: 0 12px 20px rgba(0, 0, 0, 0.45);
   padding: 6px 0;
   animation: todoFadeIn 0.3s ease both;
@@ -166,7 +166,7 @@
 }
 
 .todo-multi-select-option:hover {
-  background: rgba(105, 20, 14, 0.45);
+  background: color-mix(in srgb, var(--poolpro-accent-start, #69140e) 45%, transparent);
 }
 
 .todo-multi-select-empty {
@@ -330,7 +330,7 @@
   align-items: center;
   min-height: 34px;
   padding: 5px 14px;
-  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
   border: none;
   border-radius: 0;
   color: #fff;
@@ -569,7 +569,7 @@
   -webkit-appearance: none;
   width: 18px !important;
   height: 18px !important;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background-color: white;
   display: inline-block;
@@ -581,8 +581,8 @@
 }
 
 .todo-checkbox-field input[type="checkbox"]:checked {
-  background-color: #69140e;
-  border-color: #69140e;
+  background-color: var(--poolpro-accent-start, #69140e);
+  border-color: var(--poolpro-accent-start, #69140e);
 }
 
 .todo-checkbox-field input[type="checkbox"]:checked::after {
@@ -1026,7 +1026,7 @@
 
 table thead,
 table thead tr {
-  background: var(--poolpro-accent-gradient, linear-gradient(90deg, #69140e, #202834)) !important;
+  background: var(--poolpro-accent-gradient, linear-gradient(90deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834))) !important;
   opacity: 1 !important;
 }
 
@@ -1132,7 +1132,7 @@ table thead td {
   flex: 0 0 auto;
   margin: 0;
   padding: 0 16px;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background: #6b6b6b;
   color: #fff;
@@ -1143,7 +1143,7 @@ table thead td {
 }
 
 .todo-now-btn:hover:not(:disabled) {
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
 }
 
 /* Description: same editor and format buttons as the Alerts and Reminders message box */
@@ -1186,7 +1186,7 @@ table thead td {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: #69140e;
+  background: var(--poolpro-accent-start, #69140e);
   color: #fff;
   font-size: 22px;
   line-height: 1;
@@ -1236,7 +1236,7 @@ table thead td {
 .todo-scheduled-toggle {
   margin: 10px 0 0;
   padding: 6px 12px;
-  border: 1px solid #69140e;
+  border: 1px solid var(--poolpro-accent-start, #69140e);
   border-radius: 0;
   background: #6b6b6b;
   color: #fff;
@@ -1259,7 +1259,7 @@ table thead td {
 
 /* Separate, collapsible containers */
 .todo-page .pp-panel {
-  border: 1px solid rgba(105, 20, 14, 0.7);
+  border: 1px solid color-mix(in srgb, var(--poolpro-accent-start, #69140e) 70%, transparent);
 }
 
 .todo-page .pp-panel-body > .todo-pool-pickers {
@@ -1274,7 +1274,7 @@ table thead td {
   z-index: 30;
   background: #2c2c2c;
   padding: 20px 28px 18px;
-  border-bottom: 1px solid rgba(105, 20, 14, 0.7);
+  border-bottom: 1px solid color-mix(in srgb, var(--poolpro-accent-start, #69140e) 70%, transparent);
   box-shadow: 0 8px 12px -10px rgba(0, 0, 0, 0.8);
 }
 
@@ -1285,7 +1285,7 @@ table thead td {
 }
 
 .todo-page .pp-panel-combined > .pp-section + .pp-section {
-  border-top: 1px solid rgba(105, 20, 14, 0.7);
+  border-top: 1px solid color-mix(in srgb, var(--poolpro-accent-start, #69140e) 70%, transparent);
 }
 
 @media (max-width: 600px) {
