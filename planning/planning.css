@@ -8,15 +8,20 @@
 }
 
 /* ---------------------------------------------------------------- menu bar
-   Fixed to the bottom of the page header; follows the compact header when scrolling */
+   Fixed to the bottom of the page header; follows the compact header when scrolling.
+   Row 1: title + worksheet buttons (left), worksheet title (middle), view and edit buttons (right).
+   Row 2: text formatting, left-aligned under the page title (only while editing). */
 .pj-bar {
   position: sticky;
   top: var(--floating-header-offset, 0px);
   z-index: 1200;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-areas:
+    "left center right"
+    "format format format";
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 18px;
+  gap: 8px 18px;
   padding: 8px clamp(12px, 2vw, 24px);
   background: #3a3a3a;
   border-bottom: 2px solid var(--poolpro-accent-start, #69140e);
@@ -26,6 +31,7 @@
 }
 
 .pj-bar-left,
+.pj-bar-center,
 .pj-bar-right {
   display: flex;
   align-items: center;
@@ -33,9 +39,9 @@
   flex-wrap: nowrap;
 }
 
-.pj-bar-right {
-  margin-left: auto;
-}
+.pj-bar-left { grid-area: left; }
+.pj-bar-center { grid-area: center; justify-content: center; }
+.pj-bar-right { grid-area: right; justify-self: end; }
 
 .pj-page-title {
   margin: 0 8px 0 0;
@@ -45,8 +51,18 @@
   white-space: nowrap;
 }
 
+/* Every control in the bar is the same height */
+.pj-bar .pj-btn,
+.pj-bar .sanitation-controls,
+.planning-page .pj-bar input.pj-worksheet-title {
+  height: 36px !important;
+  box-sizing: border-box;
+}
+
 .pj-btn {
-  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 0 14px;
   border: none;
   background: var(--poolpro-accent-gradient, linear-gradient(135deg, var(--poolpro-accent-start, #69140e), var(--poolpro-accent-end, #202834)));
@@ -62,6 +78,19 @@
 .pj-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.pj-plain-btn {
+  background: #555;
+}
+
+.pj-plain-btn:not(:disabled):hover {
+  background: #666;
+}
+
+.pj-existing-btn[aria-expanded="true"] span {
+  display: inline-block;
+  transform: rotate(180deg);
 }
 
 .pj-undo-btn {
@@ -80,16 +109,43 @@
   background: #d93636;
 }
 
-.pj-worksheet-select {
-  height: 36px;
-  min-width: 220px;
-  max-width: 320px;
-  padding: 0 34px 0 10px;
-  font-size: 14px;
+/* Worksheet title box in the middle of the bar */
+.planning-page .pj-bar input.pj-worksheet-title {
+  width: clamp(200px, 24vw, 380px) !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  font-size: 16px !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Not editing: the title reads as plain text */
+.planning-page .pj-bar input.pj-worksheet-title:read-only {
+  background: transparent !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  cursor: default;
+}
+
+.planning-page .pj-bar input.pj-worksheet-title.pj-missing-title {
+  outline: 3px solid #ff5252;
+}
+
+/* Worksheet list under "Edit Existing Worksheet" */
+.pj-existing-panel .pp-select-option.is-current {
+  font-weight: 700;
+}
+
+.pj-existing-panel .pj-empty-option {
+  padding: 10px 14px;
+  opacity: 0.7;
 }
 
 /* Formatting buttons (same look as the Trainings page Notes toolbar) */
-.pj-bar-middle.alerts-editor-toolbar {
+.pj-bar-format.alerts-editor-toolbar {
+  grid-area: format;
+  justify-self: start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -98,23 +154,30 @@
   padding: 0;
   background: transparent;
   border: none;
+  transition: opacity 0.2s ease;
 }
 
-.pj-bar-middle select.pj-format-select {
+/* Visible for the whole edit session; dimmed until a box's text is being edited */
+.pj-bar-format.is-idle {
+  opacity: 0.45;
+}
+
+.pj-bar-format select.pj-format-select {
   width: auto !important;
   min-width: 0 !important;
   max-width: none !important;
   flex: 0 0 auto;
 }
 
-.pj-bar-middle select#pjFontSize { width: 72px !important; }
-.pj-bar-middle select#pjFontName { width: 128px !important; }
-.pj-bar-middle select#pjHighlight { width: 108px !important; }
-.pj-bar-middle select#pjDirection { width: 108px !important; }
-.pj-bar-middle select#pjAlign { width: 84px !important; }
+.pj-bar-format select#pjFontSize { width: 72px !important; }
+.pj-bar-format select#pjFontName { width: 128px !important; }
+.pj-bar-format select#pjHighlight { width: 108px !important; }
+.pj-bar-format select#pjDirection { width: 108px !important; }
+.pj-bar-format select#pjAlign { width: 84px !important; }
 
-.pj-edit-toggle {
-  height: 36px;
+.pj-bar .sanitation-controls .editAndSave {
+  height: 100%;
+  padding: 0 16px;
 }
 
 /* ---------------------------------------------------------------- board */
@@ -140,18 +203,17 @@
   overflow: auto;
   border: 1px solid #555;
   background-color: #262626;
-  /* Graph-paper grid */
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 28px 28px;
-  background-attachment: local;
 }
 
+/* Graph-paper grid (its offset is set from the script so it stays fixed to the worksheet) */
 .pj-board {
   position: relative;
   min-width: 100%;
   min-height: 100%;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 body.pj-editing .pj-board {
@@ -171,16 +233,28 @@ body.pj-editing .pj-board {
   stroke-width: 2;
 }
 
+/* Where the hierarchy lines would go for the box being placed */
+.pj-lines path.pj-proposed {
+  stroke: rgba(255, 255, 255, 0.7);
+  stroke-dasharray: 6 5;
+}
+
 .pj-cell-hint {
   position: absolute;
   z-index: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px dashed rgba(255, 255, 255, 0.35);
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 26px;
+  box-sizing: border-box;
+  border: 2px dashed rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 15px;
   pointer-events: none;
+}
+
+.pj-cell-hint span::before {
+  content: '+ ';
+  font-size: 20px;
 }
 
 /* ---------------------------------------------------------------- boxes */
@@ -215,10 +289,56 @@ body.pj-editing .pj-board {
   background: #f3f3f3;
 }
 
-.pj-box.pj-selected,
-.pj-comment.pj-selected {
+.pj-box.pj-selected {
   outline: 3px solid var(--poolpro-accent-start, #69140e);
   outline-offset: 2px;
+}
+
+/* Sticky notes: no coloured border; a deeper shadow shows the selected one */
+.pj-comment.pj-selected {
+  outline: none;
+  box-shadow: 3px 10px 18px rgba(0, 0, 0, 0.6);
+}
+
+/* Width handle on the side of each box (widths can change; heights follow the text) */
+.pj-resize {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -5px;
+  width: 10px;
+  cursor: ew-resize;
+  z-index: 2;
+}
+
+.pj-resize::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 4px;
+  height: 22px;
+  margin-top: -11px;
+  border-left: 1px solid rgba(127, 127, 127, 0.8);
+  border-right: 1px solid rgba(127, 127, 127, 0.8);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.pj-resize.pj-resize-left {
+  right: auto;
+  left: -5px;
+}
+
+body.pj-editing .pj-resize {
+  display: block;
+}
+
+.pj-box:hover > .pj-resize::after,
+.pj-comment:hover > .pj-resize::after,
+.pj-resize.is-active::after {
+  opacity: 1;
 }
 
 .pj-box.pj-missing-title {
@@ -247,6 +367,16 @@ body.pj-editing .pj-board {
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
+}
+
+/* The arrows are plain: no button shadow, lift, or click colour from the site-wide button styles */
+.planning-page .pj-fold,
+.planning-page .pj-fold:hover:not(:disabled),
+.planning-page .pj-fold:active,
+.planning-page .pj-fold:active:not(:disabled) {
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 .pj-fold span {
@@ -363,6 +493,7 @@ body.pj-editing .pj-title {
   position: absolute;
   z-index: 3;
   width: 210px;
+  border: none;
   box-sizing: border-box;
   background: #fff59d;
   color: #222;
@@ -412,6 +543,11 @@ body.pj-editing .pj-drag {
   border-color: rgba(0, 0, 0, 0.12);
 }
 
+.pj-comment .pj-text:focus {
+  outline: none;
+  border-color: rgba(0, 0, 0, 0.3);
+}
+
 .pj-comment-yellow { background: #fff59d; }
 .pj-comment-pink { background: #f8bbd0; }
 .pj-comment-blue { background: #b3e5fc; }
@@ -419,15 +555,27 @@ body.pj-editing .pj-drag {
 .pj-comment-orange { background: #ffcc80; }
 .pj-comment-purple { background: #d1c4e9; }
 
-/* Colour dot in the "add" list */
-.pj-add-panel .pj-swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  vertical-align: -1px;
-  border: 1px solid rgba(0, 0, 0, 0.4);
-  transform: none;
+/* Sticky-note colours in the "add" list: one row of squares */
+.pj-add-panel .pj-swatch-row {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px 12px;
+}
+
+.planning-page .pj-add-panel .pj-swatch {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  border-radius: 0;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.planning-page .pj-add-panel .pj-swatch:hover,
+.planning-page .pj-add-panel .pj-swatch:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
 }
 
 .pj-access-required {
@@ -435,20 +583,35 @@ body.pj-editing .pj-drag {
   margin: 40px auto;
 }
 
+/* Narrower screens: the worksheet title moves to its own row */
+@media (max-width: 1400px) {
+  .pj-bar {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "left right"
+      "center center"
+      "format format";
+  }
+
+  .pj-bar-center {
+    justify-content: flex-start;
+  }
+}
+
 @media (max-width: 900px) {
+  .pj-bar {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "left"
+      "right"
+      "center"
+      "format";
+  }
+
   .pj-bar-left,
   .pj-bar-right {
     flex-wrap: wrap;
-  }
-
-  .pj-bar-right {
-    margin-left: 0;
-  }
-
-  .pj-worksheet-select {
-    min-width: 0;
-    max-width: 100%;
-    flex: 1 1 180px;
+    justify-self: start;
   }
 }
 

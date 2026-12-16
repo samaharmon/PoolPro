@@ -67,13 +67,16 @@
     <div class="pj-bar-left">
       <h2 class="pj-page-title">Planning Journal</h2>
       <button type="button" class="pj-btn" id="pjAddWorksheetBtn">Add Worksheet</button>
-      <select id="pjWorksheetSelect" class="pj-worksheet-select" aria-label="Select existing worksheet">
-        <option value="">Select Existing Worksheet</option>
-      </select>
+      <button type="button" class="pj-btn pj-existing-btn" id="pjExistingBtn" aria-haspopup="listbox" aria-expanded="false">Edit Existing Worksheet <span aria-hidden="true">▾</span></button>
     </div>
 
-    <!-- Text formatting: only shown while a box's text is being edited -->
-    <div class="pj-bar-middle alerts-editor-toolbar" id="pjFormatBar" aria-label="Text formatting" hidden>
+    <!-- Worksheet title (editable while editing) -->
+    <div class="pj-bar-center">
+      <input type="text" id="pjWorksheetTitle" class="pj-worksheet-title" maxlength="120" placeholder="Worksheet title" aria-label="Worksheet title" readonly />
+    </div>
+
+    <!-- Text formatting: a second row under the page title, shown while editing -->
+    <div class="pj-bar-format alerts-editor-toolbar" id="pjFormatBar" aria-label="Text formatting" hidden>
       <button type="button" data-pj-cmd="bold" aria-label="Bold" title="Bold"><strong>B</strong></button>
       <button type="button" data-pj-cmd="italic" aria-label="Italic" title="Italic"><em>I</em></button>
       <button type="button" data-pj-cmd="underline" aria-label="Underline" title="Underline"><u>U</u></button>
@@ -134,6 +137,8 @@
     </div>
 
     <div class="pj-bar-right">
+      <button type="button" class="pj-btn pj-plain-btn" id="pjCollapseAllBtn" title="Hide the details of every box">Collapse All</button>
+      <button type="button" class="pj-btn pj-plain-btn" id="pjExpandAllBtn" title="Show the details of every box">Expand All</button>
       <div class="sanitation-controls pj-edit-toggle" id="pjEditControls">
         <div class="sanitation-controls-thumb"></div>
         <button type="button" class="editAndSave active" id="pjEditBtn">Edit</button>

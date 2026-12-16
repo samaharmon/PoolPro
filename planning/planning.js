@@ -1,7 +1,12 @@
-// Planning Journal (Admin Tools): a private board of Ideas, Tasks and Notes with numbered
+// Planning Journal (Admin Tools): a private board of Ideas, Tasks, and Notes with numbered
 // Sections and Subsections, joined by hierarchy lines, plus sticky-note Comments.
 // Only the admin account can open it; Firestore rules (planningJournal/{worksheetId}) enforce
 // the same thing on the server. Each worksheet is one Firestore document.
+//
+// Layout: every Idea, Task, or Note (a "top" box) sits wherever it was placed on the graph paper
+// (x, y). Its Sections and Subsections sit on that box's own grid of columns and rows (col, row,
+// counted from the top box), so everything under one top box stays evenly spaced. Column widths
+// follow the widest box in the column; row heights follow the tallest box in the row.
 import {
   db, auth, collection, doc, getDocs, setDoc, deleteDoc, onAuthStateChanged,
 } from '../firebase.js';
@@ -10,14 +15,21 @@ const ADMIN_EMAIL = 'samaharmon@icloud.com';
 const COLLECTION = 'planningJournal';
 const LAST_WORKSHEET_KEY = 'poolproPlanningWorksheet';
 const EXPANDED_KEY = 'poolproPlanningExpanded';
+const LAYOUT_VERSION = 2;
 
-// Grid: every box is one cell wide; rows grow to fit the tallest open box in them
-const COL_W = 280;
-const GAP_X = 56;
-const GAP_Y = 48;
+const DEFAULT_W = 280; // starting width of a box
+const COMMENT_W = 210; // starting width of a sticky note
+const MIN_W = 160;
+const MIN_COMMENT_W = 140;
+const MAX_W = 1200;
+const GAP_X = 56; // space between columns
+const GAP_Y = 48; // space between rows
 const MIN_ROW_H = 52;
-const PAD = 32;
-const COMMENT_W = 210;
+const GRID = 28; // graph-paper square; top boxes snap to it
+const FREE_GAP = 24; // space a new top box must keep from other boxes
+const MARGIN_X = 420; // extra worksheet space kept around everything on it
+const MARGIN_Y = 320;
+const LEGACY_PAD = 32;
 const UNDO_LIMIT = 60;
 
 const TOP_KINDS = { idea: 'Idea', task: 'Task', note: 'Note' };
@@ -39,7 +51,10 @@ const els = {
   lines: $('pjLines'),
   hint: $('pjCellHint'),
   addWorksheet: $('pjAddWorksheetBtn'),
-  select: $('pjWorksheetSelect'),
+  existing: $('pjExistingBtn'),
+  title: $('pjWorksheetTitle'),
+  collapseAll: $('pjCollapseAllBtn'),
+  expandAll: $('pjExpandAllBtn'),
   formatBar: $('pjFormatBar'),
   editControls: $('pjEditControls'),
   editBtn: $('pjEditBtn'),
@@ -54,13 +69,17 @@ let editing = false;
 let dirty = false;
 let undoStack = [];
 let selectedId = '';
-let rowTops = [];
-let rowHeights = [];
 const nodes = new Map(); // object/comment id -> element
+const rects = new Map(); // object/comment id -> { x, y, w, h } in worksheet coordinates
+let trees = []; // one lattice per top box (see treeOf)
+let origin = null; // worksheet coordinate shown at the board's top-left corner
+let basePaths = '';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const snap = (v) => Math.round(v / GRID) * GRID;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // Explain a database "permission denied" plainly (the Planning Journal rules must be deployed)
 function failureText(message, err) {
@@ -132,15 +151,23 @@ function readExpanded() {
 }
 
 let expanded = readExpanded();
+function saveExpanded() {
+  try { localStorage.setItem(EXPANDED_KEY, JSON.stringify({ sig: loginSignature(), ids: [...expanded] })); } catch { /* ignore */ }
+}
 function setExpanded(id, open) {
   if (open) expanded.add(id); else expanded.delete(id);
-  try { localStorage.setItem(EXPANDED_KEY, JSON.stringify({ sig: loginSignature(), ids: [...expanded] })); } catch { /* ignore */ }
+  saveExpanded();
 }
 
 // ---------------------------------------------------------------- hierarchy
 const getObj = (id) => current?.objects.find((o) => o.id === id) || null;
 const getComment = (id) => current?.comments.find((c) => c.id === id) || null;
 const childrenOf = (id) => current.objects.filter((o) => o.parentId === id);
+const isTop = (obj) => !obj.parentId;
+const colOf = (obj) => (isTop(obj) ? 0 : obj.col);
+const rowOf = (obj) => (isTop(obj) ? 0 : obj.row);
+const boxWidth = (obj) => clamp(Number(obj.w) || DEFAULT_W, MIN_W, MAX_W);
+const commentWidth = (c) => clamp(Number(c.w) || COMMENT_W, MIN_COMMENT_W, MAX_W);
 
 function subLevel(obj) {
   let level = 0;
@@ -164,6 +191,44 @@ function descendantsOf(id) {
   const walk = (pid) => childrenOf(pid).forEach((c) => { out.push(c); walk(c.id); });
   walk(id);
   return out;
+}
+
+function nameOf(obj) {
+  const name = String(obj.title || '').trim() || 'Untitled';
+  return TOP_KINDS[obj.kind] ? `${TOP_KINDS[obj.kind]}: ${name}` : `${markerFor(obj)} ${name}`;
+}
+
+// Worksheets made before free placement kept every box on one shared grid. Each top box now gets
+// a spot on the graph paper where it used to be, and its boxes keep their places relative to it.
+function migrateLayout(sheet) {
+  if (sheet.layoutVersion === LAYOUT_VERSION) return;
+  const byId = new Map(sheet.objects.map((o) => [o.id, o]));
+  const rootOf = (o) => {
+    let r = o;
+    for (let guard = 0; r.parentId && byId.get(r.parentId) && guard < 200; guard += 1) r = byId.get(r.parentId);
+    return r;
+  };
+  const base = new Map();
+  sheet.objects.forEach((o) => {
+    const r = rootOf(o);
+    if (!base.has(r.id)) base.set(r.id, { col: Number(r.col) || 0, row: Number(r.row) || 0 });
+  });
+  const roots = new Map(sheet.objects.map((o) => [o.id, rootOf(o)]));
+  sheet.objects.forEach((o) => {
+    const r = roots.get(o.id);
+    const b = base.get(r.id);
+    if (o === r) {
+      o.parentId = null;
+      o.x = snap(LEGACY_PAD + b.col * (DEFAULT_W + GAP_X));
+      o.y = snap(LEGACY_PAD + b.row * (MIN_ROW_H + GAP_Y + 40));
+      delete o.col;
+      delete o.row;
+    } else {
+      o.col = (Number(o.col) || 0) - b.col;
+      o.row = (Number(o.row) || 0) - b.row;
+    }
+  });
+  sheet.layoutVersion = LAYOUT_VERSION;
 }
 
 // ---------------------------------------------------------------- undo / dirty
@@ -191,6 +256,11 @@ function updateButtons() {
   els.editBtn.disabled = editing || !current;
   els.saveBtn.classList.toggle('active', editing);
   els.saveBtn.disabled = !editing;
+  els.collapseAll.disabled = !current;
+  els.expandAll.disabled = !current;
+  els.title.readOnly = !editing;
+  els.title.disabled = !current;
+  els.formatBar.hidden = !editing;
   const thumb = els.editControls.querySelector('.sanitation-controls-thumb');
   if (thumb) thumb.style.transform = editing ? 'translateX(0%)' : 'translateX(100%)';
   document.body.classList.toggle('pj-editing', editing);
@@ -202,6 +272,8 @@ function boxClasses(obj) {
   if (obj.kind === 'section') return 'pj-box pj-section';
   return `pj-box pj-subsection ${subLevel(obj) % 2 ? 'pj-sub-b' : 'pj-sub-a'}`;
 }
+
+const RESIZE_HANDLE = '<span class="pj-resize" aria-hidden="true" title="Drag to change the width"></span>';
 
 function buildBox(obj) {
   const box = document.createElement('div');
@@ -215,6 +287,7 @@ function buildBox(obj) {
     <div class="pj-box-body">
       <div class="pj-text" data-placeholder="Add details…"></div>
     </div>
+    ${RESIZE_HANDLE}
   `;
   box.querySelector('.pj-title').value = obj.title || '';
   box.querySelector('.pj-text').innerHTML = cleanHtml(obj.body);
@@ -233,6 +306,7 @@ function buildComment(comment) {
     <div class="pj-box-body">
       <div class="pj-text" data-placeholder="Write a comment…"></div>
     </div>
+    ${RESIZE_HANDLE}
   `;
   note.querySelector('.pj-title').value = comment.title || '';
   note.querySelector('.pj-text').innerHTML = cleanHtml(comment.body);
@@ -259,6 +333,8 @@ function renderBoard() {
     const kindBadge = TOP_KINDS[obj.kind];
     node.querySelector('.pj-marker').textContent = kindBadge || '';
     node.querySelector('.pj-marker').classList.toggle('pj-kind-badge', !!kindBadge);
+    // Boxes in columns to the left of their top box grow leftward, so their handle is on the left
+    node.querySelector('.pj-resize').classList.toggle('pj-resize-left', !isTop(obj) && obj.col < 0);
     applyEditable(node);
   });
 
@@ -269,92 +345,145 @@ function renderBoard() {
     node.classList.toggle('is-open', expanded.has(comment.id));
     node.classList.toggle('pj-selected', selectedId === comment.id);
     node.querySelector('.pj-fold').setAttribute('aria-expanded', String(expanded.has(comment.id)));
-    node.style.left = `${comment.x}px`;
-    node.style.top = `${comment.y}px`;
     applyEditable(node);
   });
 
   layout();
 }
 
-// Places every box in its cell, sizes the rows, then draws the hierarchy lines
-function layout() {
-  if (!current) return;
-  const objects = current.objects;
-  const maxRow = objects.reduce((m, o) => Math.max(m, o.row), 0);
-  const maxCol = objects.reduce((m, o) => Math.max(m, o.col), 0);
-  const viewW = els.wrap.clientWidth || 1000;
-  const viewH = els.wrap.clientHeight || 600;
-  const cols = Math.max(maxCol + 3, Math.ceil((viewW - PAD) / (COL_W + GAP_X)) + 1);
-
-  rowHeights = [];
-  objects.forEach((obj) => {
-    const h = nodes.get(obj.id)?.offsetHeight || MIN_ROW_H;
-    rowHeights[obj.row] = Math.max(rowHeights[obj.row] || MIN_ROW_H, h);
+// The columns and rows under one top box. The top box is column 0, row 0; columns to its left
+// are negative. Empty columns and rows get the starting width and the smallest height.
+function treeOf(root) {
+  const members = descendantsOf(root.id);
+  const colWidths = new Map([[0, boxWidth(root)]]);
+  const rowHeights = new Map([[0, nodes.get(root.id)?.offsetHeight || MIN_ROW_H]]);
+  members.forEach((o) => {
+    colWidths.set(o.col, Math.max(colWidths.get(o.col) || 0, boxWidth(o)));
+    rowHeights.set(o.row, Math.max(rowHeights.get(o.row) || 0, nodes.get(o.id)?.offsetHeight || MIN_ROW_H));
   });
-  let rows = maxRow + 3;
-  rowTops = [];
-  let y = PAD;
-  for (let r = 0; r < rows || y < viewH; r += 1) {
-    if (r >= rows) rows = r + 1;
-    rowHeights[r] = rowHeights[r] || MIN_ROW_H;
-    rowTops[r] = y;
-    y += rowHeights[r] + GAP_Y;
-  }
+  const minCol = Math.min(...colWidths.keys());
+  const maxCol = Math.max(...colWidths.keys());
+  const minRow = Math.min(...rowHeights.keys());
+  const maxRow = Math.max(...rowHeights.keys());
+  const colW = (c) => colWidths.get(c) || DEFAULT_W;
+  const rowH = (r) => Math.max(MIN_ROW_H, rowHeights.get(r) || 0);
 
-  objects.forEach((obj) => {
-    const node = nodes.get(obj.id);
-    if (!node) return;
-    node.style.left = `${PAD + obj.col * (COL_W + GAP_X)}px`;
-    node.style.top = `${rowTops[obj.row]}px`;
-    node.querySelector('.pj-marker').textContent = TOP_KINDS[obj.kind] || markerFor(obj);
-  });
+  // Column 0 is centred on the top box, which never moves
+  const left = new Map([[0, root.x + boxWidth(root) / 2 - colW(0) / 2]]);
+  for (let c = 1; c <= maxCol + 1; c += 1) left.set(c, left.get(c - 1) + colW(c - 1) + GAP_X);
+  for (let c = -1; c >= minCol - 1; c -= 1) left.set(c, left.get(c + 1) - GAP_X - colW(c));
+  const top = new Map([[0, root.y]]);
+  for (let r = 1; r <= maxRow + 1; r += 1) top.set(r, top.get(r - 1) + rowH(r - 1) + GAP_Y);
+  for (let r = -1; r >= minRow; r -= 1) top.set(r, top.get(r + 1) - GAP_Y - rowH(r));
 
-  let width = PAD * 2 + cols * (COL_W + GAP_X);
-  let height = y + PAD;
-  current.comments.forEach((c) => {
-    const node = nodes.get(c.id);
-    width = Math.max(width, c.x + (node?.offsetWidth || COMMENT_W) + PAD);
-    height = Math.max(height, c.y + (node?.offsetHeight || 60) + PAD);
-  });
-  els.board.style.width = `${width}px`;
-  els.board.style.height = `${height}px`;
-  drawLines(width, height);
+  const all = [root, ...members];
+  const cells = new Map(all.map((o) => [`${colOf(o)},${rowOf(o)}`, o]));
+  return { root, all, members, minCol, maxCol, minRow, maxRow, colW, rowH, left, top, cells, colUsed: (c) => colWidths.has(c) };
 }
 
-function boxRect(obj) {
-  const node = nodes.get(obj.id);
-  const x = PAD + obj.col * (COL_W + GAP_X);
-  const y = rowTops[obj.row];
-  return { x, y, w: COL_W, h: node?.offsetHeight || MIN_ROW_H };
+function rectIn(tree, obj) {
+  const c = colOf(obj);
+  const r = rowOf(obj);
+  const w = boxWidth(obj);
+  return {
+    x: tree.left.get(c) + (tree.colW(c) - w) / 2,
+    y: tree.top.get(r),
+    w,
+    h: nodes.get(obj.id)?.offsetHeight || MIN_ROW_H,
+    rowBottom: tree.top.get(r) + tree.rowH(r),
+  };
+}
+
+// Places every box, sizes the worksheet to fit (plus room to grow on every side), and draws the lines
+function layout() {
+  if (!current) return;
+  current.objects.forEach((o) => { const n = nodes.get(o.id); if (n) n.style.width = `${boxWidth(o)}px`; });
+  current.comments.forEach((c) => { const n = nodes.get(c.id); if (n) n.style.width = `${commentWidth(c)}px`; });
+
+  rects.clear();
+  trees = current.objects.filter(isTop).map(treeOf);
+  trees.forEach((tree) => tree.all.forEach((o) => rects.set(o.id, rectIn(tree, o))));
+  current.comments.forEach((c) => {
+    rects.set(c.id, { x: c.x, y: c.y, w: commentWidth(c), h: nodes.get(c.id)?.offsetHeight || 60 });
+  });
+
+  // A blank worksheet is exactly the size of the view; the space grows as boxes are added
+  const viewW = els.wrap.clientWidth || 1000;
+  const viewH = els.wrap.clientHeight || 600;
+  let minX = 0;
+  let minY = 0;
+  let maxX = viewW;
+  let maxY = viewH;
+  rects.forEach((r) => {
+    minX = Math.min(minX, r.x - MARGIN_X);
+    minY = Math.min(minY, r.y - MARGIN_Y);
+    maxX = Math.max(maxX, r.x + r.w + MARGIN_X);
+    maxY = Math.max(maxY, r.y + r.h + MARGIN_Y);
+  });
+  const previous = origin;
+  origin = { x: Math.floor(minX), y: Math.floor(minY) };
+
+  rects.forEach((r, id) => {
+    const node = nodes.get(id);
+    if (!node) return;
+    node.style.left = `${r.x - origin.x}px`;
+    node.style.top = `${r.y - origin.y}px`;
+  });
+  current.objects.forEach((o) => {
+    const marker = nodes.get(o.id)?.querySelector('.pj-marker');
+    if (marker) marker.textContent = TOP_KINDS[o.kind] || markerFor(o);
+  });
+
+  const width = Math.ceil(maxX - minX);
+  const height = Math.ceil(maxY - minY);
+  els.board.style.width = `${width}px`;
+  els.board.style.height = `${height}px`;
+  const mod = (v) => ((v % GRID) + GRID) % GRID;
+  els.board.style.backgroundPosition = `${mod(-origin.x)}px ${mod(-origin.y)}px`;
+
+  // Keep the view still when space is added above or to the left
+  if (!previous) {
+    els.wrap.scrollLeft = -origin.x;
+    els.wrap.scrollTop = -origin.y;
+  } else if (previous.x !== origin.x || previous.y !== origin.y) {
+    els.wrap.scrollLeft += previous.x - origin.x;
+    els.wrap.scrollTop += previous.y - origin.y;
+  }
+
+  drawLines(width, height);
+  if (!addPanel) hideProposal();
 }
 
 // Cladogram-style elbows: down from the parent, across, then down into the child
+function elbow(p, c, childRow, parentRow) {
+  const ox = origin.x;
+  const oy = origin.y;
+  const pcx = p.x + p.w / 2 - ox;
+  const ccx = c.x + c.w / 2 - ox;
+  if (childRow > parentRow) {
+    const mid = p.rowBottom + GAP_Y / 2 - oy;
+    return `M${pcx},${p.y + p.h - oy} V${mid} H${ccx} V${c.y - oy}`;
+  }
+  if (childRow < parentRow) {
+    const mid = p.y - GAP_Y / 2 - oy;
+    return `M${pcx},${p.y - oy} V${mid} H${ccx} V${c.y + c.h - oy}`;
+  }
+  const right = c.x > p.x;
+  const headY = p.y + 26 - oy;
+  return `M${(right ? p.x + p.w : p.x) - ox},${headY} H${(right ? c.x : c.x + c.w) - ox}`;
+}
+
 function drawLines(width, height) {
   els.lines.setAttribute('width', width);
   els.lines.setAttribute('height', height);
   const paths = [];
   current.objects.forEach((child) => {
     const parent = getObj(child.parentId);
-    if (!parent) return;
-    const p = boxRect(parent);
-    const c = boxRect(child);
-    const pcx = p.x + p.w / 2;
-    const ccx = c.x + c.w / 2;
-    const headY = 26;
-    if (child.row > parent.row) {
-      const mid = rowTops[parent.row] + rowHeights[parent.row] + GAP_Y / 2;
-      paths.push(`M${pcx},${p.y + p.h} V${mid} H${ccx} V${c.y}`);
-    } else if (child.row < parent.row) {
-      const mid = rowTops[parent.row] - GAP_Y / 2;
-      paths.push(`M${pcx},${p.y} V${mid} H${ccx} V${c.y + c.h}`);
-    } else {
-      const fromX = child.col > parent.col ? p.x + p.w : p.x;
-      const toX = child.col > parent.col ? c.x : c.x + c.w;
-      paths.push(`M${fromX},${p.y + headY} H${toX}`);
-    }
+    if (!parent || !rects.has(parent.id) || !rects.has(child.id)) return;
+    paths.push(elbow(rects.get(parent.id), rects.get(child.id), rowOf(child), rowOf(parent)));
   });
-  els.lines.innerHTML = paths.map((d) => `<path d="${d}" />`).join('');
+  basePaths = paths.map((d) => `<path d="${d}" />`).join('');
+  els.lines.innerHTML = basePaths;
 }
 
 const resizeObserver = new ResizeObserver(() => {
@@ -364,55 +493,122 @@ const resizeObserver = new ResizeObserver(() => {
 let resizeFrame = 0;
 window.addEventListener('resize', () => layout());
 
-// ---------------------------------------------------------------- grid cells
-function cellAt(x, y) {
-  const col = Math.floor((x - PAD + GAP_X / 2) / (COL_W + GAP_X));
-  let row = -1;
-  for (let r = 0; r < rowTops.length; r += 1) {
-    if (y >= rowTops[r] - GAP_Y / 2 && y < rowTops[r] + rowHeights[r] + GAP_Y / 2) { row = r; break; }
-  }
-  if (col < 0 || row < 0) return null;
-  return { col, row };
-}
-
-const objectAtCell = (col, row) => current.objects.find((o) => o.col === col && o.row === row) || null;
-
-// Keeps one empty row and column above and to the left of everything, so boxes can be added on
-// every side. Moving the grid moves the comments along with it.
-function normalizeGrid() {
-  if (!current.objects.length) return;
-  const minCol = Math.min(...current.objects.map((o) => o.col));
-  const minRow = Math.min(...current.objects.map((o) => o.row));
-  const dc = 1 - minCol;
-  const dr = 1 - minRow;
-  if (!dc && !dr) return;
-  current.objects.forEach((o) => { o.col += dc; o.row += dr; });
-  current.comments.forEach((c) => {
-    c.x = Math.max(0, c.x + dc * (COL_W + GAP_X));
-    c.y = Math.max(0, c.y + dr * (MIN_ROW_H + GAP_Y));
-  });
-}
-
+// ---------------------------------------------------------------- placing new boxes
 function boardPoint(event) {
   const rect = els.board.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  return { x: event.clientX - rect.left + (origin?.x || 0), y: event.clientY - rect.top + (origin?.y || 0) };
+}
+
+function overlapsBox(rect, gap) {
+  for (const obj of current.objects) {
+    const r = rects.get(obj.id);
+    if (r && rect.x < r.x + r.w + gap && r.x < rect.x + rect.w + gap && rect.y < r.y + r.h + gap && r.y < rect.y + rect.h + gap) return true;
+  }
+  return false;
+}
+
+function columnAt(tree, x) {
+  for (let c = tree.minCol - 1; c <= tree.maxCol + 1; c += 1) {
+    const l = tree.left.get(c);
+    if (x >= l - GAP_X / 2 && x < l + tree.colW(c) + GAP_X / 2) return c;
+  }
+  return null;
+}
+
+function rowAt(tree, y) {
+  for (let r = 1; r <= tree.maxRow + 1; r += 1) {
+    const t = tree.top.get(r);
+    if (y >= t - GAP_Y / 2 && y < t + tree.rowH(r) + GAP_Y / 2) return r;
+  }
+  return null;
+}
+
+// Which box a new box in (c, r) belongs under: the box in the row above whose side of the
+// worksheet it is on. Between two neighbours the dividing line is halfway between them, so a box
+// under the left one never reaches past it to the right (and the reverse); a spot exactly halfway
+// belongs to neither. Lines may not cross the lines of boxes already in that row.
+function parentFor(tree, c, r) {
+  const above = tree.all.filter((o) => rowOf(o) === r - 1).sort((a, b) => colOf(a) - colOf(b));
+  if (!above.length) return null;
+  let leftBox = null;
+  let rightBox = null;
+  above.forEach((o) => {
+    if (colOf(o) <= c) leftBox = o;
+    if (colOf(o) >= c && !rightBox) rightBox = o;
+  });
+  let parent = null;
+  if (leftBox && colOf(leftBox) === c) parent = leftBox;
+  else if (leftBox && rightBox) {
+    const mid = (colOf(leftBox) + colOf(rightBox)) / 2;
+    if (c < mid) parent = leftBox; else if (c > mid) parent = rightBox;
+  } else parent = leftBox || rightBox;
+  if (!parent) return null;
+
+  const lo = Math.min(colOf(parent), c);
+  const hi = Math.max(colOf(parent), c);
+  const crosses = tree.members.some((o) => {
+    if (o.row !== r || o.parentId === parent.id) return false;
+    const op = getObj(o.parentId);
+    if (!op) return false;
+    const a = Math.min(colOf(op), o.col);
+    const b = Math.max(colOf(op), o.col);
+    return a <= hi && lo <= b;
+  });
+  return crosses ? null : parent;
+}
+
+// What a click at this point would add: a Section/Subsection attached to the one box it belongs
+// under, or (away from other boxes) a new Idea, Task, or Note placed right there.
+function proposalAt(point) {
+  for (const tree of trees) {
+    const c = columnAt(tree, point.x);
+    const r = c === null ? null : rowAt(tree, point.y);
+    if (r === null || tree.cells.has(`${c},${r}`)) continue;
+    const parent = parentFor(tree, c, r);
+    if (!parent) continue;
+    const w = tree.colUsed(c) ? tree.colW(c) : DEFAULT_W;
+    const rect = { x: tree.left.get(c) + (tree.colW(c) - w) / 2, y: tree.top.get(r), w, h: MIN_ROW_H };
+    if (overlapsBox(rect, 8)) continue;
+    return { attach: { parent, col: c, row: r, w, kind: isTop(parent) ? 'section' : 'subsection', rect } };
+  }
+  const rect = { x: snap(point.x - DEFAULT_W / 2), y: snap(point.y - MIN_ROW_H / 2), w: DEFAULT_W, h: MIN_ROW_H };
+  if (!overlapsBox(rect, FREE_GAP)) return { free: { rect } };
+  return {};
+}
+
+// The dashed outline (and dashed hierarchy lines) of what would be added where the pointer is
+function showProposal(proposal) {
+  const target = proposal.attach || proposal.free;
+  if (!target) { hideProposal(); return; }
+  const { rect } = target;
+  els.hint.hidden = false;
+  els.hint.style.left = `${rect.x - origin.x}px`;
+  els.hint.style.top = `${rect.y - origin.y}px`;
+  els.hint.style.width = `${rect.w}px`;
+  els.hint.style.height = `${rect.h}px`;
+  els.hint.querySelector('span').textContent = proposal.attach
+    ? (proposal.attach.kind === 'section' ? 'Section' : 'Subsection')
+    : 'Idea, Task, or Note';
+  let extra = '';
+  if (proposal.attach) {
+    const p = rects.get(proposal.attach.parent.id);
+    if (p) extra = `<path class="pj-proposed" d="${elbow(p, rect, proposal.attach.row, rowOf(proposal.attach.parent))}" />`;
+  }
+  els.lines.innerHTML = basePaths + extra;
+}
+
+function hideProposal() {
+  els.hint.hidden = true;
+  if (els.lines.innerHTML !== basePaths) els.lines.innerHTML = basePaths;
 }
 
 els.board.addEventListener('mousemove', (event) => {
-  if (!editing || event.target !== els.board && event.target !== els.lines && !els.lines.contains(event.target)) {
-    els.hint.hidden = true;
-    return;
-  }
-  const { x, y } = boardPoint(event);
-  const cell = cellAt(x, y);
-  if (!cell || objectAtCell(cell.col, cell.row) || !rowTops[cell.row]) { els.hint.hidden = true; return; }
-  els.hint.hidden = false;
-  els.hint.style.left = `${PAD + cell.col * (COL_W + GAP_X)}px`;
-  els.hint.style.top = `${rowTops[cell.row]}px`;
-  els.hint.style.width = `${COL_W}px`;
-  els.hint.style.height = `${Math.max(MIN_ROW_H, Math.min(rowHeights[cell.row], 120))}px`;
+  if (addPanel || resize || drag) return;
+  const onEmpty = event.target === els.board || event.target === els.lines || els.lines.contains(event.target);
+  if (!editing || !current || !onEmpty) { hideProposal(); return; }
+  showProposal(proposalAt(boardPoint(event)));
 });
-els.board.addEventListener('mouseleave', () => { els.hint.hidden = true; });
+els.board.addEventListener('mouseleave', () => { if (!addPanel) hideProposal(); });
 
 // ---------------------------------------------------------------- "add" list
 let addPanel = null;
@@ -424,67 +620,58 @@ function closeAddPanel() {
   panel.classList.remove('pp-select-fade-in');
   panel.classList.add('pp-select-fade-out');
   setTimeout(() => panel.remove(), 300);
+  hideProposal();
 }
 
-// The choices for an empty cell: new Ideas/Tasks/Notes anywhere, Sections and Subsections only
-// next to a box they can attach to, and Comments anywhere.
-function addChoicesFor(cell) {
-  const groups = [{ label: 'New', items: Object.entries(TOP_KINDS).map(([kind, label]) => ({ label, make: { kind, parentId: null } })) }];
-  const seen = new Set();
-  for (let dr = -1; dr <= 1; dr += 1) {
-    for (let dc = -1; dc <= 1; dc += 1) {
-      if (!dr && !dc) continue;
-      const near = objectAtCell(cell.col + dc, cell.row + dr);
-      if (!near || seen.has(near.id)) continue;
-      seen.add(near.id);
-      const name = near.title?.trim() || 'Untitled';
-      const items = [];
-      if (TOP_KINDS[near.kind]) {
-        items.push({ label: 'Section', make: { kind: 'section', parentId: near.id } });
-      } else if (near.kind === 'section') {
-        items.push({ label: 'Section (same level)', make: { kind: 'section', parentId: near.parentId } });
-        items.push({ label: 'Subsection', make: { kind: 'subsection', parentId: near.id } });
-      } else {
-        items.push({ label: 'Subsection (same level)', make: { kind: 'subsection', parentId: near.parentId } });
-        items.push({ label: 'Subsection (next level down)', make: { kind: 'subsection', parentId: near.id } });
-      }
-      const marker = TOP_KINDS[near.kind] || markerFor(near);
-      groups.push({ label: `Attach to ${marker} ${name}`, items });
-    }
-  }
-  groups.push({ label: 'Comment', items: COMMENT_COLORS.map(({ key, label }) => ({ label: `${label} sticky note`, comment: key, swatch: key })) });
-  return groups;
-}
-
-function openAddPanel(event, cell, point) {
+function openAddPanel(event, proposal, point) {
   closeAddPanel();
   const panel = document.createElement('div');
   panel.className = 'pp-select-panel pj-add-panel pp-select-fade-in';
   panel.setAttribute('role', 'listbox');
-  addChoicesFor(cell).forEach((group) => {
+  const addGroup = (label) => {
     const heading = document.createElement('div');
     heading.className = 'pp-select-group';
-    heading.textContent = group.label;
+    heading.textContent = label;
     panel.appendChild(heading);
-    group.items.forEach((item) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'pp-select-option in-group';
-      btn.setAttribute('role', 'option');
-      if (item.swatch) {
-        const swatch = document.createElement('span');
-        swatch.className = `pj-swatch pj-comment-${item.swatch}`;
-        btn.appendChild(swatch);
-      }
-      btn.appendChild(document.createTextNode(item.label));
-      btn.addEventListener('click', () => {
-        closeAddPanel();
-        if (item.comment) addComment(item.comment, point);
-        else addObject(item.make, cell);
-      });
-      panel.appendChild(btn);
-    });
+  };
+  const addOption = (label, onPick) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pp-select-option in-group';
+    btn.setAttribute('role', 'option');
+    btn.textContent = label;
+    btn.addEventListener('click', () => { closeAddPanel(); onPick(); });
+    panel.appendChild(btn);
+  };
+
+  if (proposal.attach) {
+    const a = proposal.attach;
+    addGroup(`Attach to ${nameOf(a.parent)}`);
+    addOption(a.kind === 'section' ? 'Section' : 'Subsection', () => addObject({
+      kind: a.kind, parentId: a.parent.id, col: a.col, row: a.row, w: a.w,
+    }));
+  } else if (proposal.free) {
+    const { rect } = proposal.free;
+    addGroup('New');
+    Object.entries(TOP_KINDS).forEach(([kind, label]) => addOption(label, () => addObject({
+      kind, parentId: null, x: rect.x, y: rect.y, w: rect.w,
+    })));
+  }
+
+  // Sticky notes: one row of colour squares
+  addGroup('Comment');
+  const row = document.createElement('div');
+  row.className = 'pj-swatch-row';
+  COMMENT_COLORS.forEach(({ key, label }) => {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.className = `pj-swatch pj-comment-${key}`;
+    swatch.setAttribute('aria-label', `${label} sticky note`);
+    swatch.addEventListener('click', () => { closeAddPanel(); addComment(key, point); });
+    row.appendChild(swatch);
   });
+  panel.appendChild(row);
+
   document.body.appendChild(panel);
   const width = 280;
   panel.style.width = `${width}px`;
@@ -498,36 +685,37 @@ function openAddPanel(event, cell, point) {
 
 document.addEventListener('mousedown', (event) => {
   if (addPanel && !addPanel.contains(event.target)) closeAddPanel();
+  if (existingPanel && !existingPanel.contains(event.target) && !els.existing.contains(event.target)) closeExistingPanel();
 }, true);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeAddPanel();
+  if (event.key === 'Escape') { closeAddPanel(); closeExistingPanel(); }
 });
 els.wrap.addEventListener('scroll', closeAddPanel, { passive: true });
-window.addEventListener('scroll', closeAddPanel, { passive: true });
+window.addEventListener('scroll', () => { closeAddPanel(); closeExistingPanel(); }, { passive: true });
 
-function addObject(make, cell) {
+function addObject(make) {
   pushUndo();
-  const obj = { id: uid(), kind: make.kind, parentId: make.parentId, title: '', body: '', col: cell.col, row: cell.row };
+  const obj = { id: uid(), kind: make.kind, parentId: make.parentId, title: '', body: '', w: make.w || DEFAULT_W };
+  if (make.parentId) { obj.col = make.col; obj.row = make.row; } else { obj.x = make.x; obj.y = make.y; }
   current.objects.push(obj);
-  normalizeGrid();
   if (!els.status.classList.contains('error')) setStatus('');
   setExpanded(obj.id, true);
   selectedId = obj.id;
   markDirty();
   renderBoard();
-  nodes.get(obj.id)?.querySelector('.pj-title')?.focus();
+  nodes.get(obj.id)?.querySelector('.pj-title')?.focus({ preventScroll: true });
 }
 
 function addComment(color, point) {
   pushUndo();
-  const comment = { id: uid(), title: '', body: '', color, x: Math.max(0, point.x - 20), y: Math.max(0, point.y - 14) };
+  const comment = { id: uid(), title: '', body: '', color, x: Math.round(point.x - 20), y: Math.round(point.y - 14), w: COMMENT_W };
   current.comments.push(comment);
   if (!els.status.classList.contains('error')) setStatus('');
   setExpanded(comment.id, true);
   selectedId = comment.id;
   markDirty();
   renderBoard();
-  nodes.get(comment.id)?.querySelector('.pj-text')?.focus();
+  nodes.get(comment.id)?.querySelector('.pj-text')?.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------- board clicks
@@ -549,9 +737,9 @@ els.board.addEventListener('click', (event) => {
   selectItem('');
   if (!editing || !current) return;
   const point = boardPoint(event);
-  const cell = cellAt(point.x, point.y);
-  if (!cell || objectAtCell(cell.col, cell.row)) return;
-  openAddPanel(event, cell, point);
+  const proposal = proposalAt(point);
+  showProposal(proposal);
+  openAddPanel(event, proposal, point);
 });
 
 function selectItem(id) {
@@ -560,6 +748,17 @@ function selectItem(id) {
   nodes.forEach((node, key) => node.classList.toggle('pj-selected', key === id));
   updateButtons();
 }
+
+function setAllExpanded(open) {
+  if (!current) return;
+  [...current.objects, ...current.comments].forEach((item) => {
+    if (open) expanded.add(item.id); else expanded.delete(item.id);
+  });
+  saveExpanded();
+  renderBoard();
+}
+els.collapseAll.addEventListener('click', () => setAllExpanded(false));
+els.expandAll.addEventListener('click', () => setAllExpanded(true));
 
 // Typing: keep the worksheet in step with the boxes (and take an undo step before the first change)
 let undoTakenFor = null;
@@ -586,10 +785,57 @@ els.board.addEventListener('input', (event) => {
   markDirty();
 });
 
+// ---------------------------------------------------------------- changing widths
+let resize = null;
+els.board.addEventListener('pointerdown', (event) => {
+  const handle = event.target.closest('.pj-resize');
+  if (!handle || !editing) return;
+  const node = handle.closest('.pj-box, .pj-comment');
+  const record = getObj(node?.dataset.id) || getComment(node?.dataset.id);
+  if (!record) return;
+  event.preventDefault();
+  event.stopPropagation();
+  selectItem(record.id);
+  const isComment = node.classList.contains('pj-comment');
+  resize = {
+    record,
+    handle,
+    isComment,
+    leftSide: handle.classList.contains('pj-resize-left'),
+    startX: event.clientX,
+    startW: isComment ? commentWidth(record) : boxWidth(record),
+    before: snapshot(),
+  };
+  handle.classList.add('is-active');
+  handle.setPointerCapture(event.pointerId);
+  hideProposal();
+});
+els.board.addEventListener('pointermove', (event) => {
+  if (!resize) return;
+  const dx = event.clientX - resize.startX;
+  const w = Math.round(clamp(resize.startW + (resize.leftSide ? -dx : dx), resize.isComment ? MIN_COMMENT_W : MIN_W, MAX_W));
+  if (w === resize.record.w) return;
+  resize.record.w = w;
+  layout();
+});
+const endResize = () => {
+  if (!resize) return;
+  resize.handle.classList.remove('is-active');
+  const changed = resize.record.w !== resize.startW && resize.record.w !== undefined;
+  if (changed) {
+    undoStack.push(resize.before);
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    markDirty();
+  }
+  resize = null;
+};
+els.board.addEventListener('pointerup', endResize);
+els.board.addEventListener('pointercancel', endResize);
+
 // ---------------------------------------------------------------- dragging comments
 let drag = null;
 els.board.addEventListener('pointerdown', (event) => {
-  if (!editing) return;
+  if (!editing || resize) return;
   const head = event.target.closest('.pj-comment-head');
   if (!head || event.target.closest('.pj-fold') || (event.target.closest('.pj-title') && !event.target.closest('.pj-drag'))) return;
   const note = head.closest('.pj-comment');
@@ -606,10 +852,10 @@ els.board.addEventListener('pointermove', (event) => {
   const dx = event.clientX - drag.startX;
   const dy = event.clientY - drag.startY;
   if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
-  drag.comment.x = Math.max(0, Math.round(drag.x + dx));
-  drag.comment.y = Math.max(0, Math.round(drag.y + dy));
-  drag.note.style.left = `${drag.comment.x}px`;
-  drag.note.style.top = `${drag.comment.y}px`;
+  drag.comment.x = Math.round(drag.x + dx);
+  drag.comment.y = Math.round(drag.y + dy);
+  drag.note.style.left = `${drag.comment.x - origin.x}px`;
+  drag.note.style.top = `${drag.comment.y - origin.y}px`;
 });
 const endDrag = () => {
   if (!drag) return;
@@ -649,19 +895,21 @@ els.board.addEventListener('focusin', (event) => {
   if (!text || !editing) return;
   activeText = text;
   clearTimeout(hideTimer);
-  els.formatBar.hidden = false;
+  els.formatBar.classList.remove('is-idle');
   refreshFormatState();
 });
 
-// Hide the formatting buttons once focus leaves the text and the toolbar
+// Dim the formatting buttons once focus leaves the text and the toolbar
 document.addEventListener('focusout', () => {
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
     const active = document.activeElement;
     if (active?.closest?.('.pj-text') && editing) return;
     if (active?.closest?.('#pjFormatBar')) return;
-    if (document.querySelector('.pp-select-panel:not([hidden]):not(.pj-add-panel)')) return;
-    els.formatBar.hidden = true;
+    if (document.querySelector('.pp-select-panel:not([hidden]):not(.pj-add-panel):not(.pj-existing-panel)')) return;
+    activeText = null;
+    els.formatBar.classList.add('is-idle');
+    refreshFormatState();
   }, 180);
 });
 
@@ -708,6 +956,8 @@ function refreshFormatState() {
     const node = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement;
     const px = node ? String(Math.round(parseFloat(getComputedStyle(node).fontSize))) : '';
     sizeSelect.value = [...sizeSelect.options].some((o) => o.value === px) ? px : '';
+  } else if (!range && document.activeElement !== sizeSelect) {
+    sizeSelect.value = '';
   }
 }
 
@@ -793,14 +1043,23 @@ function enterEditing() {
   editing = true;
   undoStack = [];
   nodes.forEach(applyEditable);
+  els.formatBar.classList.add('is-idle');
   updateButtons();
+  layout();
 }
 
 async function saveWorksheet() {
   if (!current) return;
-  // Titles are required on everything except comments
+  const title = String(current.title || '').trim();
+  els.title.classList.toggle('pj-missing-title', !title);
+  // Titles are required on the worksheet and on everything except comments
   const missing = current.objects.filter((o) => !String(o.title || '').trim());
   nodes.forEach((node) => node.classList.remove('pj-missing-title'));
+  if (!title) {
+    els.title.focus();
+    setStatus('Add a worksheet title before saving.', true);
+    return;
+  }
   if (missing.length) {
     missing.forEach((o) => nodes.get(o.id)?.classList.add('pj-missing-title'));
     const first = nodes.get(missing[0].id);
@@ -820,20 +1079,23 @@ async function saveWorksheet() {
       record.body = node.querySelector('.pj-text')?.innerHTML || '';
     });
     const data = {
-      title: current.title,
+      title,
+      layoutVersion: LAYOUT_VERSION,
       objects: current.objects,
       comments: current.comments,
       createdAt: current.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
     await setDoc(doc(db, COLLECTION, current.id), data);
+    current.title = title;
+    els.title.value = title;
     const idx = worksheets.findIndex((w) => w.id === current.id);
     const saved = { id: current.id, ...clone(data) };
     if (idx >= 0) worksheets[idx] = saved; else worksheets.push(saved);
     editing = false;
     dirty = false;
     undoStack = [];
-    els.formatBar.hidden = true;
+    activeText = null;
     nodes.forEach(applyEditable);
     setStatus('');
   } catch (err) {
@@ -842,6 +1104,7 @@ async function saveWorksheet() {
   } finally {
     els.saveBtn.textContent = 'Save';
     updateButtons();
+    layout();
   }
 }
 
@@ -910,18 +1173,18 @@ els.saveBtn.addEventListener('click', saveWorksheet);
 els.undoBtn.addEventListener('click', undo);
 els.deleteBtn.addEventListener('click', deleteSelectedOrWorksheet);
 
-// ---------------------------------------------------------------- worksheets
-function fillWorksheetSelect() {
-  els.select.innerHTML = '<option value="">Select Existing Worksheet</option>';
-  [...worksheets].sort((a, b) => String(a.title).localeCompare(String(b.title))).forEach((w) => {
-    const option = document.createElement('option');
-    option.value = w.id;
-    option.textContent = w.title || 'Untitled worksheet';
-    els.select.appendChild(option);
-  });
-  els.select.value = current?.id || '';
-}
+// The worksheet title (middle of the bar) can be changed while editing
+els.title.addEventListener('input', () => {
+  if (!current || !editing) return;
+  current.title = els.title.value;
+  els.title.classList.remove('pj-missing-title');
+  markDirty();
+});
+els.title.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') els.title.blur();
+});
 
+// ---------------------------------------------------------------- worksheets
 async function confirmDiscard() {
   if (!dirty || !editing) return true;
   const confirm = window.showPoolProConfirmation || (async ({ message }) => window.confirm(message));
@@ -936,38 +1199,100 @@ function openWorksheet(id) {
   const sheet = worksheets.find((w) => w.id === id);
   nodes.forEach((node) => node.remove());
   nodes.clear();
+  rects.clear();
+  trees = [];
+  origin = null;
   selectedId = '';
   editing = false;
   dirty = false;
   undoStack = [];
-  els.formatBar.hidden = true;
+  activeText = null;
+  closeAddPanel();
+  els.title.classList.remove('pj-missing-title');
   if (!sheet) {
     current = null;
+    els.title.value = '';
     els.wrap.hidden = true;
-    setStatus(worksheets.length ? 'Select a worksheet to open it.' : 'No worksheets yet. Click “Add Worksheet” to start one.');
-    fillWorksheetSelect();
+    setStatus(worksheets.length ? 'Click “Edit Existing Worksheet” to open a worksheet.' : 'No worksheets yet. Click “Add Worksheet” to start one.');
     updateButtons();
     return;
   }
   current = clone({ objects: [], comments: [], ...sheet });
   current.objects = (current.objects || []).filter((o) => o && o.id);
   current.comments = (current.comments || []).filter((c) => c && c.id);
+  migrateLayout(current);
+  els.title.value = current.title || '';
   try { localStorage.setItem(LAST_WORKSHEET_KEY, sheet.id); } catch { /* ignore */ }
-  setStatus(current.objects.length || current.comments.length ? '' : 'Click Edit, then click an empty square on the grid to add your first Idea, Task or Note.');
+  setStatus(current.objects.length || current.comments.length ? '' : 'Click Edit, then click anywhere on the grid to add your first Idea, Task, or Note.');
   els.wrap.hidden = false;
-  fillWorksheetSelect();
   updateButtons();
   renderBoard();
 }
 
-els.select.addEventListener('change', async () => {
-  const next = els.select.value;
-  if (!next || next === current?.id) return;
-  if (!(await confirmDiscard())) { els.select.value = current?.id || ''; return; }
-  openWorksheet(next);
+// "Edit Existing Worksheet": a list of saved worksheets; the chosen one opens ready to edit
+let existingPanel = null;
+
+function closeExistingPanel() {
+  if (!existingPanel) return;
+  const panel = existingPanel;
+  existingPanel = null;
+  els.existing.setAttribute('aria-expanded', 'false');
+  panel.classList.remove('pp-select-fade-in');
+  panel.classList.add('pp-select-fade-out');
+  setTimeout(() => panel.remove(), 300);
+}
+
+function openExistingPanel() {
+  closeAddPanel();
+  const panel = document.createElement('div');
+  panel.className = 'pp-select-panel pj-existing-panel pp-select-fade-in';
+  panel.setAttribute('role', 'listbox');
+  panel.setAttribute('aria-label', 'Saved worksheets');
+  const sorted = [...worksheets].sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  if (!sorted.length) {
+    const empty = document.createElement('div');
+    empty.className = 'pj-empty-option';
+    empty.textContent = 'No saved worksheets yet.';
+    panel.appendChild(empty);
+  }
+  sorted.forEach((w) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pp-select-option';
+    btn.setAttribute('role', 'option');
+    btn.textContent = w.title || 'Untitled worksheet';
+    const isCurrent = w.id === current?.id;
+    btn.classList.toggle('is-current', isCurrent);
+    btn.setAttribute('aria-selected', String(isCurrent));
+    btn.addEventListener('click', () => chooseExisting(w.id));
+    panel.appendChild(btn);
+  });
+  document.body.appendChild(panel);
+  const box = els.existing.getBoundingClientRect();
+  const width = Math.max(box.width, 260);
+  panel.style.width = `${width}px`;
+  panel.style.maxHeight = `${Math.min(360, window.innerHeight - box.bottom - 16)}px`;
+  panel.style.left = `${Math.max(12, Math.min(box.left, window.innerWidth - width - 12))}px`;
+  panel.style.top = `${box.bottom + 4}px`;
+  existingPanel = panel;
+  els.existing.setAttribute('aria-expanded', 'true');
+}
+
+async function chooseExisting(id) {
+  closeExistingPanel();
+  if (id !== current?.id) {
+    if (!(await confirmDiscard())) return;
+    openWorksheet(id);
+  }
+  if (!editing) enterEditing();
+}
+
+els.existing.addEventListener('click', () => {
+  if (existingPanel) closeExistingPanel(); else openExistingPanel();
 });
 
 els.addWorksheet.addEventListener('click', async () => {
+  closeExistingPanel();
   if (!(await confirmDiscard())) return;
   const ask = window.showPoolProPrompt;
   const name = ask
@@ -977,7 +1302,7 @@ els.addWorksheet.addEventListener('click', async () => {
   if (!title) return;
   const ref = doc(collection(db, COLLECTION));
   const now = new Date().toISOString();
-  const data = { title, objects: [], comments: [], createdAt: now, updatedAt: now };
+  const data = { title, layoutVersion: LAYOUT_VERSION, objects: [], comments: [], createdAt: now, updatedAt: now };
   try {
     await setDoc(ref, data);
     worksheets.push({ id: ref.id, ...data });
