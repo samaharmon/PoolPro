@@ -383,8 +383,8 @@ function renderRubric(rubric) {
 
   // --- Sections ---
   const hasScenarios = rubric.sections.some(s => s.scenarios);
-  rubric.sections.forEach(section => {
-    form.appendChild(buildSection(section, rubric));
+  rubric.sections.forEach((section, sectionIdx) => {
+    form.appendChild(buildSection(section, rubric, sectionIdx));
   });
 
   // --- Score bar ---
@@ -487,7 +487,13 @@ function renderRubric(rubric) {
   updateScore(rubric);
 }
 
-function buildSection(section, rubric) {
+// Identifies one requirement for the Performance Dashboard. Must match getAuditRequirementKey in employees.js.
+function getAuditRequirementKey(row, sectionIdx, scenarioIdx, rowIdx) {
+  if (row && row.id) return String(row.id);
+  return `s${sectionIdx}${scenarioIdx === null || scenarioIdx === undefined ? '' : `-c${scenarioIdx}`}-r${rowIdx}`;
+}
+
+function buildSection(section, rubric, sectionIdx = 0) {
   const wrap = document.createElement('div');
   wrap.className = 'test-section';
 
@@ -523,7 +529,7 @@ function buildSection(section, rubric) {
   const tbody = document.createElement('tbody');
 
   if (section.rows) {
-    section.rows.forEach(row => tbody.appendChild(buildRow(row, null)));
+    section.rows.forEach((row, rowIdx) => tbody.appendChild(buildRow(row, null, getAuditRequirementKey(row, sectionIdx, null, rowIdx))));
   } else if (section.scenarios) {
     section.scenarios.forEach((scenario, sIdx) => {
       // Scenario selector row
@@ -545,8 +551,8 @@ function buildSection(section, rubric) {
       tbody.appendChild(selTr);
 
       // Scenario criterion rows
-      scenario.rows.forEach(row => {
-        const tr = buildRow(row, sIdx);
+      scenario.rows.forEach((row, rowIdx) => {
+        const tr = buildRow(row, sIdx, getAuditRequirementKey(row, sectionIdx, sIdx, rowIdx));
         if (sIdx > 0) tr.classList.add('scenario-hidden');
         tbody.appendChild(tr);
       });
@@ -605,9 +611,10 @@ function buildFormattedText(markup) {
   return fragment;
 }
 
-function buildRow(row, scenarioIdx) {
+function buildRow(row, scenarioIdx, requirementKey = '') {
   const tr = document.createElement('tr');
   tr.className = 'test-row';
+  if (requirementKey) tr.dataset.requirementKey = requirementKey;
   if (row.autoFail) tr.classList.add('autofail-row');
   if (scenarioIdx !== null) tr.dataset.scenarioIdx = scenarioIdx;
 
@@ -1194,6 +1201,7 @@ function buildQuestionResults(rescuerKey = '', rescuerIndex = 0) {
     const sectionTitle = tr.closest('table')?.querySelector('.test-section-header th')?.textContent?.trim() || '';
     results.push({
       questionNumber,
+      requirementKey: tr.dataset.requirementKey || '',
       questionText,
       sectionTitle,
       earned,

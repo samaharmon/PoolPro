@@ -20,7 +20,8 @@ let employeesData = [];   // [{id, firstName, lastName, homePool, phone}]
 let trainingSessions = []; // [{id, trainingType, date, market, attendees: [{employeeId}]}]
 let poolsData = [];        // [{id, name, markets: []}]
 let testingResults = [];   // [{ rubricKey, date, employeeId, poolName, questionResults[] }]
-let questionTypeMap = {};  // { [rubricKey]: { [questionNumber]: "Topic label" } }
+let auditDefs = [];        // published Site Editor audits: [{ id, title, sections }]
+let auditTopics = { topics: [], assignments: {} }; // assignments: { [auditId]: { [requirementKey]: [topics] } }
 let facilityTasks = [];
 let trainingSignups = [];
 let typedRescuerAssignment = null;
@@ -41,7 +42,7 @@ let marketList = [];
 
 // Active filters
 let trainingFilters = { market: 'all', pool: 'all', completion: 'all' };
-let setFilters = { market: 'all', pool: 'all' };
+let setFilters = { market: 'all', pool: 'all', result: 'all' };
 let overallFilters = { market: 'all', pool: 'all' };
 let metricsFilters = { market: 'all', pool: 'all', week: 'all' };
 let complianceFilters = { market: 'all', pool: 'all' };
@@ -58,6 +59,8 @@ const trainingPageState = {};
 const setPageState = {};
 const metricsOpenState = {};
 const metricsTopicEditState = {};
+const requirementViewState = {}; // { [auditId]: { section, scenario } }
+let topicFilters = { market: 'all', pool: 'all', audit: 'all', order: 'alpha' };
 const EMPLOYEE_TABLE_PAGE_SIZE = 10;
 
 // Training column definitions
@@ -68,22 +71,14 @@ const TRAINING_COLS = [
   { key: 'julyInService',     label: 'July In-Service' },
 ];
 
-// SET column definitions
-const SET_COLS = [
-  { key: 'dropTest',         label: 'Drop Test' },
-  { key: 'rapidAssessment',  label: 'Rapid Assessment' },
-  { key: 'cprTest',          label: 'CPR Test' },
-  { key: 'rescueBreathing',  label: 'Rescue Breathing Test' },
-  { key: 'performanceAudit', label: 'Performance Audit' },
-];
+// One column per audit published in the Site Editor (filled in by loadAudits).
+// Keys match the rubricKey the Auditing page saves: "firestore:<audit id>".
+// Results from the original built-in audits are left out everywhere on this page.
+let SET_COLS = [];
 
-const RUBRIC_LABELS = {
-  dropTest: 'Drop Test',
-  rapidAssessment: 'Rapid Assessment',
-  cprTest: 'CPR Test',
-  rescueBreathing: 'Rescue Breathing Test',
-  performanceAudit: 'Performance Audit',
-};
+function isCurrentAuditKey(rubricKey) {
+  return SET_COLS.some((col) => col.key === rubricKey);
+}
 
 // ============================================================
 // Auth gate
@@ -207,7 +202,8 @@ async function init() {
     loadTrainingSessions(),
     loadPerformanceData(),
     loadTestingResults(),
-    loadQuestionTypeMap(),
+    loadAudits(),
+    loadAuditTopics(),
     loadFacilityTasks(),
     loadTrainingSignups(),
   ]);
@@ -217,6 +213,8 @@ async function init() {
   populateFilterDropdowns();
   setupPageTabs();
   setupFilterListeners();
+  populateTopicFilters();
+  setupTopicFilterListeners();
   renderAll();
 }
 
@@ -294,16 +292,6 @@ async function loadTestingResults() {
   }
 }
 
-async function loadQuestionTypeMap() {
-  try {
-    const snap = await getDoc(doc(db, 'settings', 'setQuestionTypes'));
-    questionTypeMap = snap.exists() ? (snap.data().types || {}) : {};
-  } catch (err) {
-    console.error('[Employees] Error loading question types:', err);
-    questionTypeMap = {};
-  }
-}
-
 async function loadFacilityTasks() {
   try {
     const snap = await getDocs(query(
@@ -332,13 +320,50 @@ async function loadTrainingSignups() {
   }
 }
 
-async function saveQuestionTypeMap() {
+// Audits published in the Site Editor (the copy employees see on the Auditing page)
+async function loadAudits() {
   try {
-    await setDoc(doc(db, 'settings', 'setQuestionTypes'), { types: questionTypeMap }, { merge: false });
+    const snap = await getDocs(collection(db, 'audits'));
+    auditDefs = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((raw) => raw.published)
+      .map((raw) => {
+        const a = raw.publishedVersion ? { ...raw.publishedVersion } : raw;
+        return { id: raw.id, title: a.title || raw.id, sections: Array.isArray(a.sections) ? a.sections : [] };
+      })
+      .sort((a, b) => a.title.localeCompare(b.title));
   } catch (err) {
-    console.error('[Employees] Error saving question types:', err);
+    console.error('[Employees] Error loading audits:', err);
+    auditDefs = [];
+  }
+  SET_COLS = auditDefs.map((a) => ({ key: `firestore:${a.id}`, label: a.title }));
+}
+
+async function loadAuditTopics() {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'auditRequirementTopics'));
+    const data = snap.exists() ? snap.data() : {};
+    auditTopics = {
+      topics: Array.isArray(data.topics) ? data.topics : [],
+      assignments: data.assignments && typeof data.assignments === 'object' ? data.assignments : {},
+    };
+  } catch (err) {
+    console.error('[Employees] Error loading requirement topics:', err);
+    auditTopics = { topics: [], assignments: {} };
   }
 }
+
+async function saveAuditTopics() {
+  try {
+    await setDoc(doc(db, 'settings', 'auditRequirementTopics'), {
+      topics: getAllTopics(),
+      assignments: auditTopics.assignments || {},
+    }, { merge: false });
+  } catch (err) {
+    console.error('[Employees] Error saving requirement topics:', err);
+  }
+}
+
 
 // ============================================================
 // Derived data helpers
@@ -413,7 +438,7 @@ function getAvailableMarkets() {
   const markets = new Set();
   employeesData.forEach((employee) => markets.add(getEmployeeMarket(employee)));
   testingResults.forEach((result) => {
-    if (Object.prototype.hasOwnProperty.call(RUBRIC_LABELS, result.rubricKey)) {
+    if (isCurrentAuditKey(result.rubricKey)) {
       markets.add(getResultMarket(result));
     }
   });
@@ -454,24 +479,32 @@ function isUnlistedRescuerResult(result = {}) {
 function computeRosterCompletion(empId) {
   const id = String(empId);
 
-  const attended = (type, month) =>
+  const isOnRoster = (s) =>
+    Array.isArray(s.attendees) &&
+    s.attendees.some(a => String(a.employeeId) === id);
+
+  const attended = (type) =>
+    trainingSessions.some(s => s.trainingType === type && isOnRoster(s));
+
+  // "June In-Service" and "Makeup June In-Service" both count toward June (same for July).
+  // Older sessions saved as plain "In-Service" / "Makeup In-Service" count by the month they were held.
+  const monthNames = { 6: 'june', 7: 'july' };
+  const attendedInService = (month) =>
     trainingSessions.some(s => {
-      if (s.trainingType !== type) return false;
-      if (month !== undefined) {
-        const d = new Date(s.date);
-        if (isNaN(d) || d.getMonth() + 1 !== month) return false;
+      const type = String(s.trainingType || '').trim().toLowerCase().replace(/^makeup\s+/, '');
+      let matches = type === `${monthNames[month]} in-service`;
+      if (!matches && type === 'in-service') {
+        const d = new Date(s.date || s.startDate);
+        matches = !isNaN(d) && d.getMonth() + 1 === month;
       }
-      return (
-        Array.isArray(s.attendees) &&
-        s.attendees.some(a => String(a.employeeId) === id)
-      );
+      return matches && isOnRoster(s);
     });
 
   return {
     hrOrientation:     attended('HR Orientation'),
     onSiteOrientation: attended('On-Site Orientation'),
-    juneInService:     attended('In-Service', 6),
-    julyInService:     attended('In-Service', 7),
+    juneInService:     attendedInService(6),
+    julyInService:     attendedInService(7),
   };
 }
 
@@ -529,6 +562,7 @@ function populateFilterDropdowns() {
   populateMetricsPoolFilter();
   populateGraphPoolFilter();
   populateMetricsWeekFilter();
+  populateGraphTestFilter();
   populateGraphTopicFilter();
 }
 
@@ -653,6 +687,12 @@ function setupFilterListeners() {
     renderSetTables();
   });
 
+  document.getElementById('setResultFilter')?.addEventListener('change', e => {
+    setFilters.result = e.target.value;
+    resetSetPagination();
+    renderSetTables();
+  });
+
   document.getElementById('overallMarketFilter')?.addEventListener('change', e => {
     overallFilters.market = e.target.value;
     // Reset pool filter when market changes
@@ -759,6 +799,7 @@ function renderAll() {
   renderSetTables();
   renderOverallPerformance();
   renderQuestionMetrics();
+  renderTopicPerformance();
   renderPerformanceGraph();
   renderFacilityComplianceScores();
 }
@@ -1300,6 +1341,10 @@ function renderSetTables() {
   const container = document.getElementById('setTablesContainer');
   if (!container) return;
   container.innerHTML = '';
+  if (!SET_COLS.length) {
+    container.innerHTML = '<p style="margin:20px 0; color:#999;">No published audits yet. Publish an audit in the Site Editor to see it here.</p>';
+    return;
+  }
 
   const markets = setFilters.market === 'all'
     ? marketList
@@ -1312,7 +1357,15 @@ function renderSetTables() {
       employees = employees.filter(e => e.homePool === setFilters.pool);
     }
 
-    const unlistedRescuers = getUnlistedRescuersForSet(market, setFilters.pool);
+    let unlistedRescuers = getUnlistedRescuersForSet(market, setFilters.pool);
+
+    // Results filter: Passes = at least one Pass, Fails = at least one Fail
+    if (setFilters.result !== 'all') {
+      const want = setFilters.result === 'pass' ? 'pass' : 'fail';
+      const hasResult = (saved = {}) => SET_COLS.some((col) => String(saved[col.key] || '').toLowerCase() === want);
+      employees = employees.filter((e) => hasResult(performanceData.set[String(e.id)]));
+      unlistedRescuers = unlistedRescuers.filter((r) => hasResult(r.setResults));
+    }
 
     if (employees.length === 0 && unlistedRescuers.length === 0) return;
 
@@ -1336,7 +1389,7 @@ function getResultTimeValue(result) {
 function getUnlistedRescuersForSet(market, pool) {
   const grouped = new Map();
   testingResults
-    .filter((result) => Object.prototype.hasOwnProperty.call(RUBRIC_LABELS, result.rubricKey))
+    .filter((result) => isCurrentAuditKey(result.rubricKey))
     .filter((result) => isUnlistedRescuerResult(result))
     .filter((result) => {
       const resultMarket = getResultMarket(result);
@@ -1548,6 +1601,12 @@ function buildSetRow(emp) {
     });
     const savedResult = (saved[col.key] || '').toLowerCase();
     sel.value = savedResult === 'pass' ? 'Pass' : savedResult === 'fail' ? 'Fail' : '';
+    // Pass fills green, Fail fills red
+    const paintResult = () => {
+      sel.classList.toggle('is-pass', sel.value === 'Pass');
+      sel.classList.toggle('is-fail', sel.value === 'Fail');
+    };
+    paintResult();
 
     // Retrained checkbox container
     const retrainDiv = document.createElement('div');
@@ -1573,6 +1632,7 @@ function buildSetRow(emp) {
 
     // Show/hide retrain row based on dropdown
     sel.addEventListener('change', () => {
+      paintResult();
       if (sel.value === 'Fail') {
         retrainDiv.classList.remove('hidden');
       } else {
@@ -1691,6 +1751,10 @@ function renderOverallPerformance() {
   const container = document.getElementById('overallPerfContainer');
   if (!container) return;
   container.innerHTML = '';
+  if (!SET_COLS.length) {
+    container.innerHTML = '<p style="margin:20px 0; color:#999;">No published audits yet. Publish an audit in the Site Editor to see it here.</p>';
+    return;
+  }
 
   // Determine rows: market-level or pool-level
   const isAllMarkets = overallFilters.market === 'all';
@@ -1826,8 +1890,9 @@ function resultMatchesMarketPool(result, market, pool) {
 }
 
 function getFilteredResultsForMetrics(filters = metricsFilters) {
+  // Only submissions of the audits published in the Site Editor
   return testingResults
-    .filter((r) => Object.prototype.hasOwnProperty.call(RUBRIC_LABELS, r.rubricKey))
+    .filter((r) => !!getAuditForResult(r))
     .filter((r) => resultMatchesMarketPool(r, filters.market, filters.pool))
     .filter((r) => {
       if (filters.week === 'all') return true;
@@ -1837,162 +1902,565 @@ function getFilteredResultsForMetrics(filters = metricsFilters) {
     });
 }
 
-function getTopicForQuestion(rubricKey, questionNumber) {
-  return questionTypeMap?.[rubricKey]?.[String(questionNumber)] || '';
+// ============================================================
+// Performance by Requirement (Audit Metrics tab)
+// Built from the audits published in the Site Editor: every section, scenario and
+// requirement is listed, even before any audit has been submitted.
+// ============================================================
+
+// Identifies one requirement. Must match getAuditRequirementKey in testing/testing.js.
+function getAuditRequirementKey(row, sectionIdx, scenarioIdx, rowIdx) {
+  if (row && row.id) return String(row.id);
+  return `s${sectionIdx}${scenarioIdx === null || scenarioIdx === undefined ? '' : `-c${scenarioIdx}`}-r${rowIdx}`;
 }
 
-function setTopicForQuestion(rubricKey, questionNumber, value) {
-  if (!questionTypeMap[rubricKey]) questionTypeMap[rubricKey] = {};
-  if (!value) delete questionTypeMap[rubricKey][String(questionNumber)];
-  else questionTypeMap[rubricKey][String(questionNumber)] = value;
+function getAuditById(auditId) {
+  return auditDefs.find((a) => a.id === auditId) || null;
+}
+
+function getAuditForResult(result) {
+  const key = String(result?.rubricKey || '');
+  return key.startsWith('firestore:') ? getAuditById(key.slice('firestore:'.length)) : null;
+}
+
+function getAuditSectionLabel(section, idx) {
+  return String(section?.title || '').trim() || `Section ${idx + 1}`;
+}
+
+function getAuditScenarioLabel(scenario, idx) {
+  return String(scenario?.label || '').trim() || `Scenario ${idx + 1}`;
+}
+
+function stripAuditMarkup(markup) {
+  const el = document.createElement('div');
+  el.innerHTML = String(markup || '').replace(/<br\s*\/?>/gi, ' ');
+  return (el.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+// Rows for one section (or one of its scenarios), each with its key, number, text and points
+function getAuditRequirementRows(audit, sectionIdx, scenarioIdx = null) {
+  const section = audit?.sections?.[sectionIdx];
+  if (!section) return [];
+  const hasScenarios = Array.isArray(section.scenarios) && section.scenarios.length > 0;
+  const rows = hasScenarios
+    ? (section.scenarios[scenarioIdx ?? 0]?.rows || [])
+    : (section.rows || []);
+  return rows.map((row, rowIdx) => ({
+    key: getAuditRequirementKey(row, sectionIdx, hasScenarios ? (scenarioIdx ?? 0) : null, rowIdx),
+    number: rowIdx + 1,
+    text: stripAuditMarkup(row.text),
+    points: Number(row.points) || 1,
+  }));
+}
+
+// Every requirement in an audit, across all sections and scenarios
+function getAllAuditRequirements(audit) {
+  const out = [];
+  (audit?.sections || []).forEach((section, sectionIdx) => {
+    if (Array.isArray(section.scenarios) && section.scenarios.length) {
+      section.scenarios.forEach((_, scenarioIdx) => out.push(...getAuditRequirementRows(audit, sectionIdx, scenarioIdx)));
+    } else {
+      out.push(...getAuditRequirementRows(audit, sectionIdx, null));
+    }
+  });
+  return out;
+}
+
+// Points earned / possible per requirement key, for one audit's submissions
+function getRequirementScores(audit, results) {
+  const scores = new Map();
+  results
+    .filter((r) => r.rubricKey === `firestore:${audit.id}`)
+    .forEach((result) => {
+      (Array.isArray(result.questionResults) ? result.questionResults : []).forEach((q) => {
+        const key = String(q.requirementKey || '');
+        if (!key) return;
+        const item = scores.get(key) || { earned: 0, possible: 0 };
+        item.earned += Number(q.earned) || 0;
+        item.possible += Number(q.total) || 0;
+        scores.set(key, item);
+      });
+    });
+  return scores;
+}
+
+// "earned/possible (pct%)" with the red→green fill used by every Overall Score column
+function fillOverallScoreCell(td, score) {
+  if (!score || !score.possible) {
+    td.textContent = '—';
+    return;
+  }
+  const pct = Math.round((score.earned / score.possible) * 100);
+  td.textContent = `${score.earned}/${score.possible} (${pct}%)`;
+  td.style.backgroundColor = passRateColor(pct);
+  td.style.color = '#fff';
+}
+
+// ---- Requirement topics ----
+
+function getAllTopics() {
+  return [...new Set((auditTopics.topics || []).map((t) => String(t).trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function getRequirementTopics(auditId, requirementKey) {
+  const list = auditTopics.assignments?.[auditId]?.[requirementKey];
+  return Array.isArray(list) ? list.filter(Boolean) : [];
+}
+
+function setRequirementTopics(auditId, requirementKey, topics) {
+  if (!auditTopics.assignments) auditTopics.assignments = {};
+  if (!auditTopics.assignments[auditId]) auditTopics.assignments[auditId] = {};
+  if (topics.length) auditTopics.assignments[auditId][requirementKey] = topics;
+  else delete auditTopics.assignments[auditId][requirementKey];
+}
+
+let auditTopicsSaveTimer = null;
+function scheduleAuditTopicsSave() {
+  clearTimeout(auditTopicsSaveTimer);
+  auditTopicsSaveTimer = setTimeout(saveAuditTopics, 600);
+}
+
+function fadeTopicPanel(panel, show) {
+  if (typeof window.poolproFadeToggle === 'function') window.poolproFadeToggle(panel, show);
+  else panel.hidden = !show;
+}
+
+function closeAllTopicPickers(except = null) {
+  document.querySelectorAll('.emp-topic-picker.is-open').forEach((picker) => {
+    if (picker !== except) picker._setOpen?.(false);
+  });
+}
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest?.('.emp-topic-picker')) closeAllTopicPickers();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeAllTopicPickers();
+});
+
+// Multi-select topic dropdown: "Add new topic" at the top, then a checkbox per topic
+function buildTopicPicker(auditId, requirementKey, editable) {
+  const picker = document.createElement('div');
+  picker.className = 'emp-topic-picker';
+  picker.innerHTML = `
+    <button type="button" class="emp-topic-picker-btn" aria-haspopup="true" aria-expanded="false">
+      <span class="emp-topic-picker-summary"></span><span class="emp-topic-picker-caret" aria-hidden="true">▾</span>
+    </button>
+    <div class="emp-topic-panel" hidden>
+      <button type="button" class="emp-topic-add-toggle">+ Add new topic</button>
+      <div class="emp-topic-add-row" hidden>
+        <input type="text" class="emp-topic-add-input" placeholder="New topic" maxlength="80" />
+        <button type="button" class="emp-topic-add-btn">Add</button>
+      </div>
+      <div class="emp-topic-options"></div>
+    </div>
+  `;
+  const btn = picker.querySelector('.emp-topic-picker-btn');
+  const panel = picker.querySelector('.emp-topic-panel');
+  const summary = picker.querySelector('.emp-topic-picker-summary');
+  const optionsHost = picker.querySelector('.emp-topic-options');
+  const addRow = picker.querySelector('.emp-topic-add-row');
+  const addInput = picker.querySelector('.emp-topic-add-input');
+  btn.disabled = !editable;
+
+  const renderSummary = () => {
+    const chosen = getRequirementTopics(auditId, requirementKey);
+    summary.textContent = chosen.length ? chosen.join(', ') : (editable ? 'Select topic(s)' : '—');
+    summary.classList.toggle('is-empty', !chosen.length);
+    btn.title = chosen.join(', ');
+  };
+
+  const renderOptions = () => {
+    const chosen = new Set(getRequirementTopics(auditId, requirementKey));
+    const topics = getAllTopics();
+    optionsHost.innerHTML = topics.length
+      ? topics.map((topic) => `
+          <label class="emp-topic-option">
+            <input type="checkbox" value="${escapeHtml(topic)}"${chosen.has(topic) ? ' checked' : ''} />
+            <span>${escapeHtml(topic)}</span>
+          </label>`).join('')
+      : '<p class="emp-topic-empty">No topics yet. Add one above.</p>';
+  };
+
+  picker._refresh = () => { renderSummary(); renderOptions(); };
+  picker._setOpen = (open) => {
+    if (open === picker.classList.contains('is-open')) return;
+    picker.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) renderOptions();
+    else { addRow.hidden = true; addInput.value = ''; }
+    fadeTopicPanel(panel, open);
+  };
+
+  btn.addEventListener('click', () => {
+    const open = !picker.classList.contains('is-open');
+    closeAllTopicPickers(picker);
+    picker._setOpen(open);
+  });
+
+  optionsHost.addEventListener('change', (event) => {
+    const cb = event.target.closest('input[type="checkbox"]');
+    if (!cb) return;
+    const chosen = new Set(getRequirementTopics(auditId, requirementKey));
+    if (cb.checked) chosen.add(cb.value); else chosen.delete(cb.value);
+    setRequirementTopics(auditId, requirementKey, getAllTopics().filter((t) => chosen.has(t)));
+    renderSummary();
+    scheduleAuditTopicsSave();
+    renderTopicPerformance();
+    populateGraphTopicFilter();
+  });
+
+  picker.querySelector('.emp-topic-add-toggle').addEventListener('click', () => {
+    addRow.hidden = !addRow.hidden;
+    if (!addRow.hidden) addInput.focus();
+  });
+
+  const addTopic = () => {
+    const topic = addInput.value.replace(/\s+/g, ' ').trim();
+    if (!topic) { addInput.focus(); return; }
+    // Reuse an existing topic when only the capitalization differs
+    const existing = getAllTopics().find((t) => t.toLowerCase() === topic.toLowerCase());
+    const name = existing || topic;
+    if (!existing) auditTopics.topics = [...getAllTopics(), name];
+    const chosen = new Set(getRequirementTopics(auditId, requirementKey));
+    chosen.add(name);
+    setRequirementTopics(auditId, requirementKey, getAllTopics().filter((t) => chosen.has(t)));
+    addInput.value = '';
+    addRow.hidden = true;
+    // The new topic shows up in every dropdown on the page
+    document.querySelectorAll('.emp-topic-picker').forEach((p) => p._refresh?.());
+    scheduleAuditTopicsSave();
+    renderTopicPerformance();
+    populateGraphTopicFilter();
+  };
+  picker.querySelector('.emp-topic-add-btn').addEventListener('click', addTopic);
+  addInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); addTopic(); }
+  });
+
+  renderSummary();
+  return picker;
+}
+
+// ---- Section / scenario tabs + requirement table for one audit ----
+
+function getRequirementViewState(audit) {
+  if (!requirementViewState[audit.id]) requirementViewState[audit.id] = { section: 0, scenario: 0 };
+  const state = requirementViewState[audit.id];
+  if (!audit.sections[state.section]) state.section = 0;
+  const scenarios = audit.sections[state.section]?.scenarios || [];
+  if (state.scenario >= scenarios.length) state.scenario = 0;
+  return state;
+}
+
+function fillRequirementAuditBody(audit, body, scores, { animateScenarios = false } = {}) {
+  body.innerHTML = '';
+  const state = getRequirementViewState(audit);
+  const editable = !!metricsTopicEditState[audit.id];
+
+  const layout = document.createElement('div');
+  layout.className = 'emp-req-layout';
+
+  // Vertical section tabs; the chosen section's scenarios slide out beside it
+  const tabs = document.createElement('div');
+  tabs.className = 'emp-req-tabs';
+  tabs.setAttribute('role', 'tablist');
+  audit.sections.forEach((section, sectionIdx) => {
+    const tabRow = document.createElement('div');
+    tabRow.className = 'emp-req-tab-row';
+    const sectionBtn = document.createElement('button');
+    sectionBtn.type = 'button';
+    sectionBtn.className = 'emp-req-section-tab';
+    const active = sectionIdx === state.section;
+    sectionBtn.classList.toggle('active', active);
+    sectionBtn.setAttribute('aria-selected', active ? 'true' : 'false');
+    sectionBtn.textContent = getAuditSectionLabel(section, sectionIdx);
+    sectionBtn.addEventListener('click', () => {
+      if (state.section === sectionIdx) return;
+      state.section = sectionIdx;
+      state.scenario = 0;
+      fillRequirementAuditBody(audit, body, scores, { animateScenarios: true });
+    });
+    tabRow.appendChild(sectionBtn);
+
+    const scenarios = Array.isArray(section.scenarios) ? section.scenarios : [];
+    if (active && scenarios.length > 1) {
+      const scenarioTabs = document.createElement('div');
+      scenarioTabs.className = `emp-req-scenario-tabs${animateScenarios ? ' is-sliding' : ''}`;
+      scenarios.forEach((scenario, scenarioIdx) => {
+        const scenarioBtn = document.createElement('button');
+        scenarioBtn.type = 'button';
+        scenarioBtn.className = 'emp-req-scenario-tab';
+        scenarioBtn.style.setProperty('--i', scenarioIdx);
+        scenarioBtn.classList.toggle('active', scenarioIdx === state.scenario);
+        scenarioBtn.textContent = `Scenario ${scenarioIdx + 1}`;
+        scenarioBtn.title = getAuditScenarioLabel(scenario, scenarioIdx);
+        scenarioBtn.addEventListener('click', () => {
+          state.scenario = scenarioIdx;
+          fillRequirementAuditBody(audit, body, scores);
+        });
+        scenarioTabs.appendChild(scenarioBtn);
+      });
+      tabRow.appendChild(scenarioTabs);
+    }
+    tabs.appendChild(tabRow);
+  });
+
+  // Edit/Save toggle for the topic column
+  const controlsRow = document.createElement('div');
+  controlsRow.className = 'emp-controls-row emp-req-controls-row';
+  controlsRow.innerHTML = `
+    <div class="emp-edit-save-controls sanitation-controls emp-qtype-controls">
+      <div class="sanitation-controls-thumb" style="transform: translateX(${editable ? '0%' : '100%'});"></div>
+      <button type="button" class="editAndSave ${editable ? 'active' : ''}" data-action="edit" ${editable ? 'disabled' : ''}>Edit</button>
+      <button type="button" class="editAndSave ${editable ? '' : 'active'}" data-action="save" ${editable ? '' : 'disabled'}>Save</button>
+    </div>
+  `;
+  controlsRow.querySelector('.emp-qtype-controls').addEventListener('click', async (event) => {
+    const btn = event.target.closest('button[data-action]');
+    if (!btn) return;
+    const makeEditable = btn.dataset.action === 'edit';
+    metricsTopicEditState[audit.id] = makeEditable;
+    if (!makeEditable) {
+      clearTimeout(auditTopicsSaveTimer);
+      await saveAuditTopics();
+    }
+    fillRequirementAuditBody(audit, body, scores);
+  });
+
+  const top = document.createElement('div');
+  top.className = 'emp-req-top';
+  top.append(tabs, controlsRow);
+  layout.appendChild(top);
+
+  // Caption: which section / scenario is showing
+  const section = audit.sections[state.section];
+  const scenarios = Array.isArray(section?.scenarios) ? section.scenarios : [];
+  const caption = document.createElement('p');
+  caption.className = 'emp-req-caption';
+  caption.textContent = scenarios.length
+    ? `${getAuditSectionLabel(section, state.section)} — ${getAuditScenarioLabel(scenarios[state.scenario], state.scenario)}`
+    : getAuditSectionLabel(section, state.section);
+  layout.appendChild(caption);
+
+  const table = document.createElement('table');
+  table.className = 'emp-table emp-overall-table emp-req-table';
+  table.classList.toggle('emp-topic-col-saved', !editable);
+  table.innerHTML = `
+    <thead>
+      <tr>
+        <th style="width: 14%;">Requirement #</th>
+        <th class="emp-question-type-th">Requirement Topic(s)</th>
+        <th style="width: 26%;">Overall Score</th>
+      </tr>
+    </thead>
+  `;
+  const tbody = document.createElement('tbody');
+  const rows = getAuditRequirementRows(audit, state.section, scenarios.length ? state.scenario : null);
+  rows.forEach((row) => {
+    const tr = document.createElement('tr');
+    const numTd = document.createElement('td');
+    numTd.textContent = row.number;
+    numTd.title = row.text;
+    const topicTd = document.createElement('td');
+    topicTd.className = 'emp-question-type-cell';
+    topicTd.appendChild(buildTopicPicker(audit.id, row.key, editable));
+    const scoreTd = document.createElement('td');
+    fillOverallScoreCell(scoreTd, scores.get(row.key));
+    tr.append(numTd, topicTd, scoreTd);
+    tbody.appendChild(tr);
+  });
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="3" style="text-align:left;">This section has no requirements.</td></tr>';
+  }
+  table.appendChild(tbody);
+  layout.appendChild(table);
+  body.appendChild(layout);
 }
 
 function renderQuestionMetrics() {
   const container = document.getElementById('questionMetricsContainer');
   if (!container) return;
+  closeAllTopicPickers();
   container.innerHTML = '';
 
+  const audits = auditDefs.filter((a) => a.sections.length);
+  if (!audits.length) {
+    container.innerHTML = '<p style="margin:20px 0; color:#999;">No published audits yet. Publish an audit in the Site Editor to see it here.</p>';
+    return;
+  }
+
   const filtered = getFilteredResultsForMetrics();
-  SET_COLS.forEach((rubric) => {
-    const rubricResults = filtered.filter((r) => r.rubricKey === rubric.key);
+  audits.forEach((audit) => {
     const section = document.createElement('div');
     section.className = 'emp-market-section';
 
     const heading = document.createElement('button');
     heading.type = 'button';
     heading.className = 'emp-metrics-toggle';
-    heading.innerHTML = `<span class="emp-metrics-arrow">▸</span><span>${rubric.label}</span>`;
+    heading.innerHTML = `<span class="emp-metrics-arrow">▸</span><span>${escapeHtml(audit.title)}</span>`;
 
     const body = document.createElement('div');
     body.className = 'emp-metrics-body hidden';
-    if (metricsOpenState[rubric.key]) {
+    if (metricsOpenState[audit.id]) {
       body.classList.remove('hidden');
       heading.querySelector('.emp-metrics-arrow').textContent = '▾';
     }
 
-    const table = document.createElement('table');
-    table.className = 'emp-table emp-overall-table';
-    const topicEditable = !!metricsTopicEditState[rubric.key];
-    table.classList.toggle('emp-topic-col-saved', !topicEditable);
-    table.innerHTML = `
-      <thead>
-        <tr>
-          <th style="width: 14%;">Question #</th>
-          <th class="emp-question-type-th"></th>
-          <th style="width: 26%;">Average Correctness</th>
-        </tr>
-      </thead>
-    `;
-    const topicTh = table.querySelector('.emp-question-type-th');
-    if (topicTh) topicTh.textContent = 'Question Type';
+    fillRequirementAuditBody(audit, body, getRequirementScores(audit, filtered));
 
-    // Edit/Save toggle for the Question Type column — sits above the table
-    const qTypeControlsRow = document.createElement('div');
-    qTypeControlsRow.className = 'emp-controls-row';
-    qTypeControlsRow.innerHTML = `
-      <div class="emp-edit-save-controls sanitation-controls emp-qtype-controls" data-rubric-key="${rubric.key}">
-        <div class="sanitation-controls-thumb" style="transform: translateX(${topicEditable ? '0%' : '100%'});"></div>
-        <button type="button" class="editAndSave ${topicEditable ? 'active' : ''}" data-action="edit" ${topicEditable ? 'disabled' : ''}>Edit</button>
-        <button type="button" class="editAndSave ${topicEditable ? '' : 'active'}" data-action="save" ${topicEditable ? '' : 'disabled'}>Save</button>
-      </div>
-    `;
-    const tbody = document.createElement('tbody');
-
-    const agg = new Map();
-    rubricResults.forEach((result) => {
-      const rows = Array.isArray(result.questionResults) ? result.questionResults : [];
-      rows.forEach((q) => {
-        const qNum = String(q.questionNumber || '');
-        if (!qNum) return;
-        if (!agg.has(qNum)) {
-          agg.set(qNum, {
-            questionNumber: qNum,
-            questionText: q.questionText || '',
-            correct: 0,
-            total: 0,
-          });
-        }
-        const item = agg.get(qNum);
-        item.questionText = item.questionText || q.questionText || '';
-        item.total += 1;
-        if (q.correct === true) item.correct += 1;
-      });
-    });
-
-    [...agg.values()].sort((a, b) => Number(a.questionNumber) - Number(b.questionNumber)).forEach((row) => {
-      const tr = document.createElement('tr');
-      const pct = row.total > 0 ? Math.round((row.correct / row.total) * 100) : null;
-      tr.innerHTML = `
-        <td>${row.questionNumber}</td>
-        <td></td>
-        <td>${row.total > 0 ? `${row.correct}/${row.total} (${pct}%)` : '—'}</td>
-      `;
-      if (pct !== null) {
-        tr.cells[2].style.backgroundColor = passRateColor(pct);
-        tr.cells[2].style.color = '#fff';
-      }
-
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'emp-question-type-input';
-      input.value = getTopicForQuestion(rubric.key, row.questionNumber);
-      input.placeholder = 'Enter topic';
-      input.title = row.questionText || '';
-      input.disabled = !topicEditable;
-      input.addEventListener('change', async () => {
-        setTopicForQuestion(rubric.key, row.questionNumber, input.value.trim());
-        await saveQuestionTypeMap();
-        populateGraphTopicFilter();
-      });
-      tr.cells[1].classList.add('emp-question-type-cell');
-      tr.cells[1].appendChild(input);
-      tbody.appendChild(tr);
-    });
-
-    if (!tbody.children.length) {
-      const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="3" style="text-align:left;">No question-level data for current filters.</td>';
-      tbody.appendChild(tr);
-    }
-
-    table.appendChild(tbody);
-    const qTypeControls = qTypeControlsRow.querySelector('.emp-qtype-controls');
-    if (qTypeControls) {
-      qTypeControls.addEventListener('click', async (event) => {
-        const btn = event.target.closest('button[data-action]');
-        if (!btn) return;
-        const makeEditable = btn.dataset.action === 'edit';
-        metricsTopicEditState[rubric.key] = makeEditable;
-        table.classList.toggle('emp-topic-col-saved', !makeEditable);
-        qTypeControls.querySelectorAll('button[data-action]').forEach((b) => {
-          const isActive = b.dataset.action === (makeEditable ? 'edit' : 'save');
-          b.classList.toggle('active', isActive);
-          b.disabled = isActive;
-        });
-        const thumb = qTypeControls.querySelector('.sanitation-controls-thumb');
-        if (thumb) thumb.style.transform = makeEditable ? 'translateX(0%)' : 'translateX(100%)';
-        table.querySelectorAll('.emp-question-type-input').forEach((input) => {
-          input.disabled = !makeEditable;
-        });
-        if (!makeEditable) {
-          await saveQuestionTypeMap();
-          populateGraphTopicFilter();
-        }
-      });
-    }
-    body.appendChild(qTypeControlsRow);
-    body.appendChild(table);
     heading.addEventListener('click', () => {
       body.classList.toggle('hidden');
       const open = !body.classList.contains('hidden');
-      metricsOpenState[rubric.key] = open;
+      metricsOpenState[audit.id] = open;
       heading.querySelector('.emp-metrics-arrow').textContent = open ? '▾' : '▸';
+      if (!open) closeAllTopicPickers();
     });
 
     section.appendChild(heading);
     section.appendChild(body);
     container.appendChild(section);
   });
+}
+
+// ============================================================
+// Performance by Topic (Audit Metrics tab)
+// A topic's Overall Score = points earned / points possible across every requirement
+// tagged with it, so topics with more requirements are still compared by percentage.
+// ============================================================
+
+function populateTopicFilters() {
+  const marketSel = document.getElementById('topicMarketFilter');
+  if (marketSel && marketSel.options.length <= 1) {
+    getAvailableMarkets().forEach((m) => marketSel.add(new Option(m, m)));
+  }
+  populateTopicPoolFilter();
+  const auditSel = document.getElementById('topicAuditFilter');
+  if (auditSel) {
+    auditSel.innerHTML = '<option value="all">All Audits</option>';
+    auditDefs.forEach((a) => auditSel.add(new Option(a.title, a.id)));
+    auditSel.value = auditDefs.some((a) => a.id === topicFilters.audit) ? topicFilters.audit : 'all';
+    topicFilters.audit = auditSel.value;
+  }
+}
+
+function populateTopicPoolFilter() {
+  const poolSel = document.getElementById('topicPoolFilter');
+  if (!poolSel) return;
+  poolSel.innerHTML = '<option value="all">All Facilities</option>';
+  const pools = [...new Set(
+    [
+      ...employeesData
+        .filter((e) => topicFilters.market === 'all' || getEmployeeMarket(e) === topicFilters.market)
+        .map((e) => e.homePool),
+      ...testingResults
+        .filter((r) => topicFilters.market === 'all' || getResultMarket(r) === topicFilters.market)
+        .map((r) => getResultPoolName(r)),
+    ].filter(Boolean)
+  )].sort();
+  pools.forEach((p) => poolSel.add(new Option(p, p)));
+  poolSel.value = pools.includes(topicFilters.pool) ? topicFilters.pool : 'all';
+  topicFilters.pool = poolSel.value;
+}
+
+function setupTopicFilterListeners() {
+  document.getElementById('topicMarketFilter')?.addEventListener('change', (e) => {
+    topicFilters.market = e.target.value;
+    topicFilters.pool = 'all';
+    populateTopicPoolFilter();
+    renderTopicPerformance();
+  });
+  document.getElementById('topicPoolFilter')?.addEventListener('change', (e) => {
+    topicFilters.pool = e.target.value;
+    renderTopicPerformance();
+  });
+  document.getElementById('topicAuditFilter')?.addEventListener('change', (e) => {
+    topicFilters.audit = e.target.value;
+    renderTopicPerformance();
+  });
+  document.getElementById('topicOrderBy')?.addEventListener('change', (e) => {
+    topicFilters.order = e.target.value;
+    renderTopicPerformance();
+  });
+}
+
+function renderTopicPerformance() {
+  const container = document.getElementById('topicPerformanceContainer');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const audits = topicFilters.audit === 'all'
+    ? auditDefs
+    : auditDefs.filter((a) => a.id === topicFilters.audit);
+  const results = testingResults.filter((r) => resultMatchesMarketPool(r, topicFilters.market, topicFilters.pool));
+
+  // topic → { size: points the topic can be worth, earned, possible }
+  const totals = new Map();
+  audits.forEach((audit) => {
+    const scores = getRequirementScores(audit, results);
+    getAllAuditRequirements(audit).forEach((req) => {
+      getRequirementTopics(audit.id, req.key).forEach((topic) => {
+        const item = totals.get(topic) || { topic, size: 0, earned: 0, possible: 0 };
+        item.size += req.points;
+        const score = scores.get(req.key);
+        if (score) {
+          item.earned += score.earned;
+          item.possible += score.possible;
+        }
+        totals.set(topic, item);
+      });
+    });
+  });
+
+  const pctOf = (item) => (item.possible ? item.earned / item.possible : null);
+  const byName = (a, b) => a.topic.localeCompare(b.topic);
+  // Topics with no submissions yet go last when ordering by score
+  const byScore = (dir) => (a, b) => {
+    const pa = pctOf(a);
+    const pb = pctOf(b);
+    if (pa === null && pb === null) return byName(a, b);
+    if (pa === null) return 1;
+    if (pb === null) return -1;
+    return (pa - pb) * dir || byName(a, b);
+  };
+  const sorters = {
+    alpha: byName,
+    largest: (a, b) => b.size - a.size || byName(a, b),
+    smallest: (a, b) => a.size - b.size || byName(a, b),
+    highest: byScore(-1),
+    lowest: byScore(1),
+  };
+  const items = [...totals.values()].sort(sorters[topicFilters.order] || byName);
+
+  if (!items.length) {
+    container.innerHTML = '<p style="margin:20px 0; color:#999;">No topics are assigned yet. Choose topics in the Requirement Topic(s) column above.</p>';
+    return;
+  }
+
+  const table = document.createElement('table');
+  table.className = 'emp-table emp-overall-table emp-topic-perf-table';
+  table.innerHTML = `
+    <thead>
+      <tr>
+        <th>Topic</th>
+        <th style="width: 26%;">Overall Score</th>
+      </tr>
+    </thead>
+  `;
+  const tbody = document.createElement('tbody');
+  items.forEach((item) => {
+    const tr = document.createElement('tr');
+    const topicTd = document.createElement('td');
+    topicTd.textContent = item.topic;
+    topicTd.title = `${item.size} point${item.size === 1 ? '' : 's'} of requirements tagged with this topic`;
+    const scoreTd = document.createElement('td');
+    fillOverallScoreCell(scoreTd, item);
+    tr.append(topicTd, scoreTd);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
 }
 
 function filterResultsByTime(results, timeLabel) {
@@ -2011,21 +2479,33 @@ function filterResultsByTime(results, timeLabel) {
   });
 }
 
+function populateGraphTestFilter() {
+  const testSel = document.getElementById('graphTestFilter');
+  if (!testSel) return;
+  testSel.innerHTML = '<option value="all">All Audits</option>';
+  SET_COLS.forEach((col) => testSel.add(new Option(col.label, col.key)));
+  testSel.value = SET_COLS.some((col) => col.key === graphFilters.test) ? graphFilters.test : 'all';
+  graphFilters.test = testSel.value;
+}
+
 function populateGraphTopicFilter() {
   const topicSel = document.getElementById('graphTopicFilter');
   if (!topicSel) return;
   const current = graphFilters.topic || 'all';
   topicSel.innerHTML = '<option value="all">All Topics</option>';
-  const tests = graphFilters.test === 'all' ? Object.keys(RUBRIC_LABELS) : [graphFilters.test];
+  const audits = graphFilters.test === 'all'
+    ? auditDefs
+    : auditDefs.filter((a) => `firestore:${a.id}` === graphFilters.test);
   const topics = [];
-  tests.forEach((testKey) => {
-    const map = questionTypeMap[testKey] || {};
-    Object.values(map).forEach((topic) => {
-      const t = String(topic || '').trim();
-      if (t) topics.push(t);
+  audits.forEach((audit) => {
+    Object.values(auditTopics.assignments?.[audit.id] || {}).forEach((list) => {
+      (Array.isArray(list) ? list : []).forEach((topic) => {
+        const t = String(topic || '').trim();
+        if (t) topics.push(t);
+      });
     });
   });
-  [...new Set(topics)].sort().forEach((topic) => {
+  [...new Set(topics)].sort((a, b) => a.localeCompare(b)).forEach((topic) => {
     const opt = document.createElement('option');
     opt.value = topic;
     opt.textContent = topic;
@@ -2067,12 +2547,15 @@ function buildSeriesFromResults(results) {
     const bucket = grouped.get(key);
 
     if (graphFilters.topic !== 'all') {
+      // Points earned / possible on the requirements tagged with this topic
+      const audit = getAuditForResult(result);
       const rows = Array.isArray(result.questionResults) ? result.questionResults : [];
-      const typedRows = rows.filter((q) => getTopicForQuestion(result.rubricKey, q.questionNumber) === graphFilters.topic);
-      typedRows.forEach((q) => {
-        bucket.total += 1;
-        if (q.correct) bucket.pass += 1;
-      });
+      rows
+        .filter((q) => audit && getRequirementTopics(audit.id, String(q.requirementKey || '')).includes(graphFilters.topic))
+        .forEach((q) => {
+          bucket.total += Number(q.total) || 0;
+          bucket.pass += Number(q.earned) || 0;
+        });
     } else {
       bucket.total += 1;
       if (result.passed) bucket.pass += 1;
@@ -2094,7 +2577,7 @@ function renderPerformanceGraph() {
   if (!container) return;
   container.innerHTML = '';
 
-  let filtered = testingResults.filter((r) => Object.prototype.hasOwnProperty.call(RUBRIC_LABELS, r.rubricKey));
+  let filtered = testingResults.filter((r) => isCurrentAuditKey(r.rubricKey));
   if (graphFilters.test !== 'all') filtered = filtered.filter((r) => r.rubricKey === graphFilters.test);
   filtered = filtered.filter((r) => resultMatchesMarketPool(r, graphFilters.market, graphFilters.pool));
   filtered = filterResultsByTime(filtered, graphFilters.time);
@@ -2318,7 +2801,7 @@ async function assignTypedRescuerToEmployee() {
     if (!performanceData.set) performanceData.set = {};
     if (!performanceData.set[employeeId]) performanceData.set[employeeId] = {};
     matches
-      .filter((result) => Object.prototype.hasOwnProperty.call(RUBRIC_LABELS, result.rubricKey))
+      .filter((result) => isCurrentAuditKey(result.rubricKey))
       .sort((a, b) => getResultTimeValue(a) - getResultTimeValue(b))
       .forEach((result) => {
         performanceData.set[employeeId][result.rubricKey] = result.passed ? 'Pass' : 'Fail';

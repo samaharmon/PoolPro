@@ -3750,7 +3750,7 @@ function readRowFromBlock(rowBlock) {
     : '';
   const points = parseInt(rowBlock.querySelector('.audit-row-points')?.value, 10) || 1;
   const autoFail = rowBlock.querySelector('.audit-row-autofail')?.checked || false;
-  const row = { text, points };
+  const row = { id: rowBlock.dataset.rowId || makeAuditRowId(), text, points };
   if (autoFail) row.autoFail = true;
   if (rowBlock.querySelector('.audit-row-per-rescuer')?.checked) row.perRescuer = true;
   return row;
@@ -4124,7 +4124,17 @@ function renumberAuditScenarios(scenariosWrap) {
   });
 }
 
+// Each requirement keeps a permanent id so Performance Dashboard topics and scores
+// stay attached to it when requirements are reordered or reworded.
+function makeAuditRowId() {
+  return `req_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function insertDuplicateAfter(original, clone) {
+  // A copy is a new requirement (or holds new ones), so it gets fresh ids
+  [clone, ...clone.querySelectorAll('.audit-row-block')].forEach((block) => {
+    if (block.classList?.contains('audit-row-block')) block.dataset.rowId = makeAuditRowId();
+  });
   original.after(clone);
   pushAuditUndo(getAuditUndoOwner(clone), { type: 'added', node: clone });
   refreshAuditNumbering();
@@ -4203,6 +4213,7 @@ function buildAuditRowFormattingToolbar(editorEl) {
 function buildAuditRowBlock(rowData = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'audit-row-block';
+  wrap.dataset.rowId = rowData.id || makeAuditRowId();
 
   // Duplicate + X buttons — top-right corner
   const actions = document.createElement('div');

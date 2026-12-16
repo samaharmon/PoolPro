@@ -9924,6 +9924,11 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
   transform: none;
 }
 
+/* "Closed for:" shows only its pink caret, not the site-wide select arrow too */
+.operational-switch-group .operational-closure-select-wrap select.operational-closure-select {
+  background-image: none !important;
+}
+
 /* "Closed for:" matches the other Open / Closed buttons (beats the site-wide select styling) */
 .operational-switch-group .operational-closure-select {
   min-height: 46px !important;

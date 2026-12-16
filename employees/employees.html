@@ -127,6 +127,11 @@
           <select id="setPoolFilter" class="training-filter-select">
             <option value="all">All Pools</option>
           </select>
+          <select id="setResultFilter" class="training-filter-select" aria-label="Results">
+            <option value="all">All Results</option>
+            <option value="pass">Passes</option>
+            <option value="fail">Fails</option>
+          </select>
         </div>
 
         <div id="setTablesContainer">
@@ -148,7 +153,7 @@
         </div>
         <div id="overallPerfContainer"></div>
 
-        <h3 class="emp-market-heading" style="margin-top: 40px; margin-bottom: 14px;">Performance by Topic</h3>
+        <h3 class="emp-market-heading" style="margin-top: 40px; margin-bottom: 14px;">Performance by Requirement</h3>
         <div class="emp-global-filter-bar" id="questionMetricsFilterBar">
           <span class="filter-by-label">Filter By:</span>
           <select id="metricsMarketFilter" class="training-filter-select">
@@ -163,16 +168,36 @@
         </div>
         <div id="questionMetricsContainer"></div>
 
+        <h3 class="emp-market-heading" style="margin-top: 40px; margin-bottom: 14px;">Performance by Topic</h3>
+        <div class="emp-global-filter-bar emp-topic-filter-bar" id="topicPerfFilterBar">
+          <span class="filter-by-label">Filter By:</span>
+          <select id="topicMarketFilter" class="training-filter-select" aria-label="Market">
+            <option value="all">All Markets</option>
+          </select>
+          <select id="topicPoolFilter" class="training-filter-select" aria-label="Facility">
+            <option value="all">All Facilities</option>
+          </select>
+          <select id="topicAuditFilter" class="training-filter-select" aria-label="Audit">
+            <option value="all">All Audits</option>
+          </select>
+          <span class="emp-topic-order">
+            <label class="filter-by-label" for="topicOrderBy">Order By:</label>
+            <select id="topicOrderBy" class="training-filter-select">
+              <option value="alpha">Alphabetically</option>
+              <option value="largest">By largest topics</option>
+              <option value="smallest">By smallest topics</option>
+              <option value="highest">By highest overall score</option>
+              <option value="lowest">By lowest overall score</option>
+            </select>
+          </span>
+        </div>
+        <div id="topicPerformanceContainer"></div>
+
         <h3 class="emp-market-heading" style="margin-top: 40px; margin-bottom: 14px;">Performance Trends</h3>
         <div class="emp-global-filter-bar" id="perfGraphFilterBar">
           <span class="filter-by-label">Filter By:</span>
-          <select id="graphTestFilter" class="training-filter-select">
-            <option value="all">All Tests</option>
-            <option value="dropTest">Drop Test</option>
-            <option value="rapidAssessment">Rapid Assessment</option>
-            <option value="cprTest">CPR Test</option>
-            <option value="rescueBreathing">Rescue Breathing Test</option>
-            <option value="performanceAudit">Performance Audit</option>
+          <select id="graphTestFilter" class="training-filter-select" aria-label="Audit">
+            <option value="all">All Audits</option>
           </select>
           <select id="graphMarketFilter" class="training-filter-select">
             <option value="all">All Markets</option>
