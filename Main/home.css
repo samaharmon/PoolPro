@@ -124,7 +124,7 @@ body.page-exiting .home-header {
 }
 
 .home-menu {
-  --home-menu-gradient: linear-gradient(to bottom, #69140e 0%, #202834 100%);
+  --home-menu-gradient: linear-gradient(to bottom, var(--poolpro-accent-start, #69140e) 0%, var(--poolpro-accent-end, #202834) 100%);
   --home-menu-row-height: 82px;
   --home-menu-gap: 12px;
   --home-menu-gradient-height: calc((var(--home-menu-row-height) * 5) + (var(--home-menu-gap) * 4));
@@ -911,7 +911,7 @@ body.home-body {
   position: absolute;
   background:
     linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.85)),
-    linear-gradient(135deg, #69140e 0%, #202834 100%);
+    linear-gradient(135deg, var(--poolpro-accent-start, #69140e) 0%, var(--poolpro-accent-end, #202834) 100%);
 }
 
 .home-center {

@@ -1,5 +1,9 @@
 html {
-  --poolpro-accent-gradient: linear-gradient(135deg, #69140e, #202834);
+  /* Site theme: the two gradient colors (left, right). Changed in Settings > Site Appearance;
+     poolpro-theme.js applies the saved choice. */
+  --poolpro-accent-start: #69140e;
+  --poolpro-accent-end: #202834;
+  --poolpro-accent-gradient: linear-gradient(135deg, var(--poolpro-accent-start), var(--poolpro-accent-end));
   background-color: #000;
   min-height: 100%;
 }
@@ -4210,6 +4214,7 @@ textarea,
   padding: 22px 24px 18px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   background: linear-gradient(135deg, rgba(105, 20, 14, 0.92), rgba(32, 40, 52, 0.92));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 92%, transparent), color-mix(in srgb, var(--poolpro-accent-end, #202834) 92%, transparent));
 }
 
 .resource-esign-header h2 {
@@ -4538,7 +4543,7 @@ body.resource-esign-open {
   justify-content: space-between;
   gap: 16px;
   padding: 18px 22px;
-  background: linear-gradient(135deg, #69140e, #1d2531);
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
   border-bottom: 2px solid rgba(255, 255, 255, 0.85);
 }
 
@@ -4648,7 +4653,7 @@ body.resource-pdf-fullscreen-open {
   justify-content: space-between;
   gap: 16px;
   padding: 20px 24px;
-  background: linear-gradient(135deg, #69140e, #1d2531);
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
   border-bottom: 2px solid rgba(255, 255, 255, 0.8);
 }
 
@@ -9297,7 +9302,7 @@ body.settings-page .settings-saved-toast {
 }
 
 #exportCsvBtn {
-  background: linear-gradient(135deg, #69140e, #202834);
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -9646,7 +9651,7 @@ body.settings-page #settingsModal .employee-add-row .settings-field select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #69140e, #202834);
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -10706,4 +10711,234 @@ body.dark-mode .alerts-panel-group .alerts-reminder-fieldset {
 
 .alerts-reminder-card.is-collapsed > .pp-panel-body {
   display: none;
+}
+
+/* ================================================================
+   Settings > Site Appearance: gradient color picker
+   ================================================================ */
+.site-appearance-section .theme-editor {
+  display: grid;
+  gap: 22px;
+  margin-top: 14px;
+}
+
+/* Preview: the gradient as it appears on headers and buttons, with a color button at each end */
+.theme-preview {
+  --theme-preview-start: #69140e;
+  --theme-preview-end: #202834;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 150px;
+  padding: 18px;
+  background: linear-gradient(135deg, var(--theme-preview-start), var(--theme-preview-end));
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+}
+
+.theme-preview-sample {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  pointer-events: none;
+}
+
+.theme-preview-title {
+  font-size: 2rem;
+  font-weight: 900;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.theme-preview-button {
+  padding: 10px 26px;
+  background: linear-gradient(135deg, var(--theme-preview-start), var(--theme-preview-end));
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  font-weight: 800;
+}
+
+.theme-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.35) !important;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.35) !important;
+  color: #fff !important;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color 0.3s ease, background-color 0.3s ease;
+}
+
+.theme-side.is-active {
+  border-color: #fff !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+}
+
+.theme-side-swatch {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.theme-side-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.theme-side--right .theme-side-text {
+  align-items: flex-end;
+}
+
+.theme-side-label {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.theme-side-hex {
+  font-size: 12px;
+  opacity: 0.85;
+  letter-spacing: 0.04em;
+}
+
+/* Color wheel + brightness / hex */
+.theme-picker {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.theme-wheel-wrap {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  flex: 0 0 auto;
+}
+
+.theme-wheel {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.theme-wheel-marker {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.theme-picker-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+
+.theme-editing-label {
+  margin: 0 0 4px;
+  color: #fff;
+}
+
+.theme-control-label {
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.theme-brightness {
+  width: 100%;
+  height: 14px;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 0;
+  cursor: pointer;
+  padding: 0 !important;
+  box-shadow: none;
+}
+
+.theme-brightness::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 22px;
+  background: #fff;
+  border: 1px solid #333;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.theme-brightness::-moz-range-thumb {
+  width: 18px;
+  height: 22px;
+  background: #fff;
+  border: 1px solid #333;
+  border-radius: 0;
+}
+
+.theme-hex {
+  max-width: 140px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.theme-default-btn {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
+.theme-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+}
+
+.theme-actions .theme-save-btn[hidden] {
+  display: none;
+}
+
+.theme-status {
+  margin: 0;
+  color: #9be3b0;
+  font-weight: 800;
+}
+
+.theme-status.error {
+  color: #ff8080;
+}
+
+@media (max-width: 600px) {
+  .theme-preview {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .theme-preview-sample {
+    order: -1;
+    width: 100%;
+  }
+
+  .theme-picker {
+    justify-content: center;
+  }
 }

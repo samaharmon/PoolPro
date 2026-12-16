@@ -289,6 +289,7 @@ function ensureStyles() {
       padding: 22px 24px 18px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       background: linear-gradient(135deg, rgba(105, 20, 14, 0.92), rgba(32, 40, 52, 0.92));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--poolpro-accent-start, #69140e) 92%, transparent), color-mix(in srgb, var(--poolpro-accent-end, #202834) 92%, transparent));
     }
     .agreement-header h2 {
       margin: 0;

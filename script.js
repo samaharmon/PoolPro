@@ -900,6 +900,7 @@ window.openSettings = function () {
   ensureSettingsModalScrollBody();
   ensureAccountManagementSection();
   ensureDataStorageSettingsSection();
+  ensureSiteAppearanceSettingsSection();
   setupSettingsAccordions();
   setupDataExport();
   setupClearData();
@@ -3835,16 +3836,6 @@ function mountUnifiedFooter() {
   });
 }
 
-function removeSiteAppearanceSections() {
-  document.querySelectorAll('#settingsModal .settings-section').forEach((section) => {
-    const heading = section.querySelector(':scope > h3, :scope > .settings-section-toggle .settings-section-title, :scope > .settings-section-head > .settings-section-toggle .settings-section-title');
-    const label = heading?.textContent?.trim().toLowerCase() || '';
-    if (label === 'site appearance') {
-      section.remove();
-    }
-  });
-}
-
 function ensureSettingsModalScrollBody() {
   const modalContent = document.querySelector('#settingsModal .settings-modal-content');
   if (!modalContent || modalContent.querySelector(':scope > .settings-modal-scroll')) return;
@@ -4015,6 +4006,269 @@ function ensureStandardSettingsSections() {
       modalContent.appendChild(section);
     }
   });
+}
+
+// ============================================================
+// SITE APPEARANCE (Settings): the two colors of the site gradient
+// ============================================================
+
+const SITE_THEME_DEFAULT = { start: '#69140e', end: '#202834' };
+
+function siteThemeHexToRgb(hex) {
+  const v = (window.poolproTheme?.normalizeHex(hex) || hex || '#000000').slice(1);
+  return { r: parseInt(v.slice(0, 2), 16), g: parseInt(v.slice(2, 4), 16), b: parseInt(v.slice(4, 6), 16) };
+}
+
+function siteThemeRgbToHex({ r, g, b }) {
+  return '#' + [r, g, b].map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
+}
+
+// h: 0–360, s and v: 0–1
+function siteThemeHsvToRgb(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x]
+    : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
+}
+
+function siteThemeRgbToHsv({ r, g, b }) {
+  const rn = r / 255; const gn = g / 255; const bn = b / 255;
+  const max = Math.max(rn, gn, bn); const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === rn) h = 60 * (((gn - bn) / d) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / d + 2);
+    else h = 60 * ((rn - gn) / d + 4);
+  }
+  return { h: (h + 360) % 360, s: max ? d / max : 0, v: max };
+}
+
+function ensureSiteAppearanceSettingsSection() {
+  const modalContent = document.querySelector('#settingsModal .settings-modal-content');
+  if (!modalContent || document.getElementById('siteAppearanceSettings')) return;
+
+  const section = document.createElement('section');
+  section.className = 'settings-section settings-group site-appearance-section';
+  section.id = 'siteAppearanceSettings';
+  section.innerHTML = `
+    <h3>Site Appearance</h3>
+    <p class="section-subtitle">Choose the two colors of the site's gradient (page headers, buttons and table headings). Click the left or right side of the preview, then pick its color on the wheel.</p>
+    <div class="theme-editor">
+      <div class="theme-preview" id="siteThemePreview">
+        <button type="button" class="theme-side theme-side--left is-active" data-theme-side="start" aria-pressed="true">
+          <span class="theme-side-swatch"></span>
+          <span class="theme-side-text"><span class="theme-side-label">Left color</span><span class="theme-side-hex"></span></span>
+        </button>
+        <div class="theme-preview-sample" aria-hidden="true">
+          <span class="theme-preview-title">PoolPro</span>
+          <span class="theme-preview-button">Submit</span>
+        </div>
+        <button type="button" class="theme-side theme-side--right" data-theme-side="end" aria-pressed="false">
+          <span class="theme-side-text"><span class="theme-side-label">Right color</span><span class="theme-side-hex"></span></span>
+          <span class="theme-side-swatch"></span>
+        </button>
+      </div>
+      <div class="theme-picker">
+        <div class="theme-wheel-wrap">
+          <canvas class="theme-wheel" width="440" height="440" aria-label="Color wheel"></canvas>
+          <span class="theme-wheel-marker" aria-hidden="true"></span>
+        </div>
+        <div class="theme-picker-controls">
+          <p class="theme-editing-label">Editing: <strong class="theme-editing-side">Left color</strong></p>
+          <label class="theme-control-label" for="siteThemeBrightness">Brightness</label>
+          <input type="range" id="siteThemeBrightness" class="theme-brightness" min="0" max="100" step="1" />
+          <label class="theme-control-label" for="siteThemeHex">Hex code</label>
+          <input type="text" id="siteThemeHex" class="theme-hex" maxlength="7" spellcheck="false" autocomplete="off" />
+          <button type="button" class="theme-default-btn editAndSave" id="siteThemeDefaultBtn">Use default colors</button>
+        </div>
+      </div>
+      <div class="theme-actions">
+        <button type="button" class="submit-btn theme-save-btn" id="siteThemeSaveBtn" hidden>Save</button>
+        <p class="form-message theme-status" id="siteThemeStatus" role="status"></p>
+      </div>
+    </div>
+  `;
+
+  const securitySection = findSettingsSectionByTitle('Security');
+  const scrollBody = modalContent.querySelector(':scope > .settings-modal-scroll');
+  if (securitySection) securitySection.insertAdjacentElement('afterend', section);
+  else if (scrollBody) scrollBody.appendChild(section);
+  else modalContent.appendChild(section);
+
+  setupSiteAppearanceEditor(section);
+}
+
+function setupSiteAppearanceEditor(section) {
+  const preview = section.querySelector('#siteThemePreview');
+  const canvas = section.querySelector('.theme-wheel');
+  const marker = section.querySelector('.theme-wheel-marker');
+  const brightness = section.querySelector('#siteThemeBrightness');
+  const hexInput = section.querySelector('#siteThemeHex');
+  const saveBtn = section.querySelector('#siteThemeSaveBtn');
+  const status = section.querySelector('#siteThemeStatus');
+  const editingLabel = section.querySelector('.theme-editing-side');
+  const ctx = canvas.getContext('2d');
+
+  const currentTheme = () => window.poolproTheme?.get() || { ...SITE_THEME_DEFAULT };
+  let saved = currentTheme();
+  let draft = { ...saved };
+  let side = 'start';
+  // Hue / saturation / brightness of the color being edited (kept separately so a hue survives
+  // dragging the brightness to black and back)
+  let hsv = siteThemeRgbToHsv(siteThemeHexToRgb(draft[side]));
+  let wheelBrightness = -1;
+
+  const isDirty = () => draft.start !== saved.start || draft.end !== saved.end;
+
+  const drawWheel = () => {
+    if (wheelBrightness === hsv.v) return;
+    wheelBrightness = hsv.v;
+    const size = canvas.width;
+    const radius = size / 2;
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const dx = x - radius + 0.5;
+        const dy = y - radius + 0.5;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const i = (y * size + x) * 4;
+        if (dist > radius) { image.data[i + 3] = 0; continue; }
+        const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+        const { r, g, b } = siteThemeHsvToRgb(hue, Math.min(1, dist / radius), hsv.v);
+        image.data[i] = r; image.data[i + 1] = g; image.data[i + 2] = b;
+        image.data[i + 3] = dist > radius - 1.5 ? Math.round(255 * (radius - dist) / 1.5) : 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  };
+
+  const render = () => {
+    preview.style.setProperty('--theme-preview-start', draft.start);
+    preview.style.setProperty('--theme-preview-end', draft.end);
+    preview.querySelectorAll('.theme-side').forEach((btn) => {
+      const key = btn.dataset.themeSide;
+      const active = key === side;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.querySelector('.theme-side-swatch').style.background = draft[key];
+      btn.querySelector('.theme-side-hex').textContent = draft[key].toUpperCase();
+    });
+    editingLabel.textContent = side === 'start' ? 'Left color' : 'Right color';
+    drawWheel();
+    const angle = hsv.h * Math.PI / 180;
+    marker.style.left = `${50 + Math.cos(angle) * hsv.s * 50}%`;
+    marker.style.top = `${50 + Math.sin(angle) * hsv.s * 50}%`;
+    marker.style.background = draft[side];
+    brightness.value = String(Math.round(hsv.v * 100));
+    const full = siteThemeRgbToHex(siteThemeHsvToRgb(hsv.h, hsv.s, 1));
+    brightness.style.background = `linear-gradient(to right, #000, ${full})`;
+    if (document.activeElement !== hexInput) hexInput.value = draft[side].toUpperCase();
+    // The Save button only shows when the colors differ from the saved ones
+    const dirty = isDirty();
+    if (saveBtn.hidden === dirty) poolproFadeToggle(saveBtn, dirty);
+  };
+
+  const setColorFromHsv = () => {
+    draft[side] = siteThemeRgbToHex(siteThemeHsvToRgb(hsv.h, hsv.s, hsv.v));
+    status.textContent = '';
+    render();
+  };
+
+  const selectSide = (next) => {
+    side = next;
+    hsv = siteThemeRgbToHsv(siteThemeHexToRgb(draft[side]));
+    render();
+  };
+
+  preview.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-theme-side]');
+    if (btn) selectSide(btn.dataset.themeSide);
+  });
+
+  const pickFromPointer = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    const radius = rect.width / 2;
+    hsv.h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+    hsv.s = Math.min(1, Math.sqrt(dx * dx + dy * dy) / radius);
+    if (hsv.v === 0) hsv.v = 1; // picking on a black wheel would show nothing
+    setColorFromHsv();
+  };
+  canvas.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    pickFromPointer(event);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (canvas.hasPointerCapture(event.pointerId)) pickFromPointer(event);
+  });
+
+  brightness.addEventListener('input', () => {
+    hsv.v = Number(brightness.value) / 100;
+    setColorFromHsv();
+  });
+
+  hexInput.addEventListener('input', () => {
+    const value = hexInput.value.trim();
+    const hex = window.poolproTheme?.normalizeHex(value.startsWith('#') ? value : `#${value}`);
+    if (!hex || hex.length !== 7) return;
+    draft[side] = hex;
+    hsv = siteThemeRgbToHsv(siteThemeHexToRgb(hex));
+    status.textContent = '';
+    render();
+  });
+  hexInput.addEventListener('blur', () => { hexInput.value = draft[side].toUpperCase(); });
+
+  section.querySelector('#siteThemeDefaultBtn').addEventListener('click', () => {
+    draft = { ...SITE_THEME_DEFAULT };
+    hsv = siteThemeRgbToHsv(siteThemeHexToRgb(draft[side]));
+    status.textContent = '';
+    render();
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    const next = { ...draft };
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+    status.classList.remove('error');
+    try {
+      await setDoc(doc(db, 'settings', 'siteTheme'), {
+        start: next.start,
+        end: next.end,
+        updatedAt: new Date().toISOString(),
+        updatedBy: auth.currentUser?.email || '',
+      });
+      saved = { ...next };
+      // Fade the new colors in across this page (other open tabs follow)
+      window.poolproTheme?.applySaved(next);
+      status.textContent = 'Colors saved.';
+    } catch (err) {
+      console.error('[PoolPro] Could not save the site colors:', err);
+      status.classList.add('error');
+      status.textContent = 'Could not save the colors. Please try again.';
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save';
+      render();
+    }
+  });
+
+  // The saved colors arrived from Firestore (or another tab): follow them unless mid-edit
+  window.addEventListener('poolpro-theme-change', (event) => {
+    const wasDirty = isDirty();
+    saved = { ...event.detail };
+    if (!wasDirty) {
+      draft = { ...saved };
+      hsv = siteThemeRgbToHsv(siteThemeHexToRgb(draft[side]));
+    }
+    render();
+  });
+
+  render();
 }
 
 function getSettingsSectionTitle(section) {
@@ -15051,6 +15305,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.setupDropdownVisibility();
   ensureStandardSettingsSections();
   ensureDataStorageSettingsSection();
+  ensureSiteAppearanceSettingsSection();
   ensureAlertsRemindersSettingsSection();
   ensureSettingsModalScrollBody();
   resetOrphanedSharedModalOverlay();
@@ -15116,7 +15371,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   normalizeSharedHeaderCopy();
   setupFloatingHeaders();
-  removeSiteAppearanceSections();
   // Settings page: lay out the sections now; they fill in as their data loads
   if (isSettingsPage() && hasActivePoolProSession() && canAccessPage('settings')) {
     window.openSettings();

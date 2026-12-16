@@ -599,7 +599,7 @@ body.dark-mode .duties-shift-option.active {
 .duties-upload-progress-bar {
   width: 0%;
   height: 100%;
-  background: linear-gradient(135deg, #69140e, #202834);
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
   transition: width 0.2s ease;
 }
 

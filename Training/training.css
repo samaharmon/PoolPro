@@ -1,7 +1,11 @@
 /* Base page styling to match main ChemLog app */
 
 html {
-  --poolpro-accent-gradient: linear-gradient(135deg, #69140e, #202834);
+  /* Site theme: the two gradient colors (left, right). Changed in Settings > Site Appearance;
+     poolpro-theme.js applies the saved choice. */
+  --poolpro-accent-start: #69140e;
+  --poolpro-accent-end: #202834;
+  --poolpro-accent-gradient: linear-gradient(135deg, var(--poolpro-accent-start), var(--poolpro-accent-end));
   background-color: #000;
   min-height: 100%;
 }
@@ -4158,7 +4162,7 @@ body {
   justify-content: space-between;
   gap: 16px;
   padding: 22px 24px 14px;
-  background: linear-gradient(135deg, #69140e, #202834);
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834));
   border-bottom: 2px solid #ff8080;
 }
 
@@ -5502,7 +5506,7 @@ body.dark-mode .settings-section-caret,
 #saveTrainingSessionBtn,
 #adminDownloadAttendanceBtn,
 #attendanceAddBtn {
-  background: linear-gradient(135deg, #69140e, #202834) !important;
+  background: var(--poolpro-accent-gradient, linear-gradient(135deg, #69140e, #202834)) !important;
   color: #fff !important;
   border: none !important;
   border-radius: 0 !important;
@@ -6236,4 +6240,36 @@ select:not([multiple]):not([size]) {
   width: 1% !important;
   white-space: nowrap;
   text-align: center !important;
+}
+
+/* Scheduled Trainings on wide screens (laptops and up): the table fits the page without sideways
+   scrolling. Notes keeps its width; Training Type, Date & Time and Location share the rest and wrap;
+   Spots Filled and Actions stay compact. Narrower screens keep the scrolling table. */
+@media (min-width: 1100px) {
+  .table-scroll-wrap > .training-schedule-table:not(.my-trainings-table) {
+    table-layout: fixed !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .training-schedule-table:not(.my-trainings-table) th,
+  .training-schedule-table:not(.my-trainings-table) td {
+    min-width: 0 !important;
+  }
+
+  .training-schedule-table--admin:not(.my-trainings-table) th:nth-child(-n+3),
+  .training-schedule-table--public:not(.my-trainings-table) th:nth-child(-n+3) {
+    width: auto !important;
+  }
+
+  .training-schedule-table--admin:not(.my-trainings-table) th:nth-child(4),
+  .training-schedule-table--public:not(.my-trainings-table) th:nth-child(4) {
+    width: 362px !important; /* about 380px with its padding, its width before this change */
+    max-width: none !important;
+  }
+
+  .training-schedule-table--admin:not(.my-trainings-table) th:nth-child(5),
+  .training-schedule-table--public:not(.my-trainings-table) th:nth-child(5) {
+    width: 104px !important;
+  }
 }
